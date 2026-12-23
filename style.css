@@ -1305,3 +1305,21 @@ input:focus { border-color: var(--primary); }
   border: 2px solid #86efac;
   box-shadow: none;
 }
+
+.p-role {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 5px;
+  margin-top: 2px;
+}
+.p-badge {
+  font-size: 10.5px;
+  padding: 1px 6px;
+}
+.p-rm {
+  flex-shrink: 0;
+  align-self: flex-start;
+  padding: 2px 4px;
+  line-height: 1;
+}
