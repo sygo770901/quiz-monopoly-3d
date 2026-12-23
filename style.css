@@ -1043,3 +1043,50 @@ input:focus { border-color: var(--primary); }
   .hud-top { padding: 12px 18px 8px; }
   .hud-bottom { padding: 8px 18px 16px; }
 }
+
+/* ===== 骰子點數標籤 ===== */
+.board-container { position: absolute; }
+.dice-badge {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 5;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.3);
+}
+.dice-badge.landed {
+  background: #f97316;
+  font-size: 20px;
+  border: 2px solid #fff;
+}
+
+/* ===== 落點提示 ===== */
+.land-callout {
+  position: absolute;
+  left: 50%;
+  top: 36%;
+  transform: translate(-50%, -50%);
+  max-width: min(92vw, 520px);
+  padding: 12px 20px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 3px solid #f97316;
+  box-shadow: 0 14px 40px rgba(15, 23, 42, 0.3);
+  text-align: center;
+  z-index: 20;
+  pointer-events: none;
+}
+.land-callout.pop { animation: calloutPop 0.28s ease-out; }
+@keyframes calloutPop {
+  from { transform: translate(-50%, -50%) scale(0.7); opacity: 0; }
+  to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+}
+.land-callout .lc-dice { font-size: 14px; font-weight: 800; color: #ea580c; margin-bottom: 4px; }
+.land-callout .lc-main { font-size: clamp(16px, 4.4vw, 21px); font-weight: 900; color: #0f172a; line-height: 1.4; }
+.land-callout .lc-sub { margin-top: 4px; font-size: 15px; font-weight: 800; color: #b45309; }

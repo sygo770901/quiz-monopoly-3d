@@ -1,4 +1,4 @@
-import { PartyBoard3D } from "./board3d.js?v=2";
+import { PartyBoard3D } from "./board3d.js?v=3";
 
 /* =========================================================
    大富翁搶答競速 3D — 完整多人連線與遊戲主引擎
@@ -282,6 +282,10 @@ let R = null; // 本地連線
 let S = null; // 房主廣播的權威狀態
 const L = {
   lastAnimSeq: 0,
+  pendingAnims: [],
+  animBusy: false,
+  holdModalUntil: 0,
+  holdTimer: null,
   lastBannerSeq: 0,
   lastPhaseKey: "",
   deadline: 0,
@@ -1263,31 +1267,19 @@ function handleClientEffects() {
     if (curScreen !== "room") showScreen("room");
   }
 
-  // 執行 3D 動畫
+  // 執行 3D 動畫（排隊播放：同一時間只播一段，棋子不會先瞬移到終點）
   if (S.anim && S.anim.seq > L.lastAnimSeq) {
     L.lastAnimSeq = S.anim.seq;
-    const a = S.anim;
-    if (board3d) {
-      if (a.type === "roll") {
-        window.QM_SFX.dice();
-        board3d.animateDice(a.dice).then(() => {
-          board3d.animateMove(a.playerId, a.from, a.steps, (tileIdx) => {
-            window.QM_SFX.hop();
-            if (tileIdx === 0) window.QM_SFX.lap();
-          });
-        });
-      } else if (a.type === "move") {
-        board3d.animateMove(a.playerId, a.from, a.steps, (tileIdx) => {
-          window.QM_SFX.hop();
-          if (tileIdx === 0) window.QM_SFX.lap();
-        });
-      } else if (a.type === "teleport") {
-        window.QM_SFX.item();
-        board3d.animateTeleport(a.playerId, a.to).then(() => {
-          if (a.lap) window.QM_SFX.lap();
-        });
-      }
-    }
+    if (board3d) L.pendingAnims.push(S.anim);
+    else if (S.anim.type === "roll" || S.anim.type === "move") L.holdModalUntil = 0;
+  }
+  if (board3d && S.status === "playing") {
+    const next = L.pendingAnims[0];
+    if (next && (next.type === "roll" || next.type === "move")) board3d.holdPawn(next.playerId, next.from);
+    board3d.syncPlayers(S.roster, currentTurnPlayer()?.id);
+    if (!L.animBusy) playNextAnim();
+  } else if (board3d && L.pendingAnims.length) {
+    L.pendingAnims.length = 0;
   }
 
   // 音效觸發
@@ -1313,6 +1305,94 @@ function handleClientEffects() {
     window.QM_SFX.chance();
   }
   L.lastBannerSeq = S.bannerSeq || 0;
+}
+
+
+function tileLabel(t) {
+  if (t.type === "START") return "🏁 起點";
+  if (t.type === "BUZZ") return "⚡ 全場搶答";
+  if (t.type === "SOLO") return "🎯 個人獨享題";
+  if (t.type === "CATEGORY") return "分類題：" + CATS[t.catIdx].name;
+  if (t.type === "ITEM") return "🎁 道具格";
+  return "🎴 機會命運";
+}
+function tileNext(t) {
+  if (t.type === "START") return "起點大獎！";
+  if (t.type === "BUZZ") return "準備搶答！";
+  if (t.type === "SOLO") return "只有他能作答！";
+  if (t.type === "CATEGORY") return "全場搶答這類題目！";
+  if (t.type === "ITEM") return "抽一張道具！";
+  return "抽一張命運卡！";
+}
+
+let calloutTimer = null;
+function showLandCallout(html, ms) {
+  let el = document.getElementById("land-callout");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "land-callout";
+    el.className = "land-callout";
+    $("scr-game").appendChild(el);
+  }
+  el.innerHTML = html;
+  el.classList.remove("hidden");
+  el.classList.remove("pop");
+  void el.offsetWidth;
+  el.classList.add("pop");
+  clearTimeout(calloutTimer);
+  calloutTimer = setTimeout(() => el.classList.add("hidden"), ms || 1700);
+}
+
+function describeLanding(a) {
+  const p = rosterP(a.playerId);
+  const who = (p ? p.av + " " + esc(p.name) : "玩家");
+  const tile = TILES[a.to];
+  const moved = a.type === "teleport" ? 0 : a.steps;
+  const passed = a.type !== "teleport" && moved > 0 && a.from + moved >= 24 && a.to !== 0;
+  const lines = [];
+  if (passed) lines.push('<div class="lc-sub">🏁 ' + who + " 經過起點 +200 分！</div>");
+  lines.unshift('<div class="lc-main">' + who + (a.type === "teleport" ? " 傳送到「" : " 踩到「") + esc(tileLabel(tile)) + "」— " + esc(tileNext(tile)) + "</div>");
+  if (a.type === "roll") lines.unshift('<div class="lc-dice">🎲 ' + who + " 擲出 " + a.dice + " 點，前進 " + a.steps + " 格</div>");
+  return lines.join("");
+}
+
+async function playNextAnim() {
+  if (L.animBusy || !board3d) return;
+  const a = L.pendingAnims.shift();
+  if (!a) return;
+  L.animBusy = true;
+  try {
+    if (a.type === "roll" || a.type === "move") {
+      board3d.holdPawn(a.playerId, a.from);
+      if (a.type === "roll") {
+        window.QM_SFX.dice();
+        await board3d.animateDice(a.dice);
+        await new Promise((r) => setTimeout(r, 550)); // 停一下讓大家看清楚點數
+      }
+      await board3d.animateMove(a.playerId, a.from, a.steps, (tileIdx) => {
+        window.QM_SFX.hop();
+        if (tileIdx === 0) window.QM_SFX.lap();
+      });
+    } else if (a.type === "teleport") {
+      window.QM_SFX.item();
+      await board3d.animateTeleport(a.playerId, a.to);
+      if (a.lap) window.QM_SFX.lap();
+    }
+    board3d.releasePawn(a.playerId);
+    board3d.pulseTile(a.to);
+    showLandCallout(describeLanding(a), 1700);
+    L.holdModalUntil = Date.now() + 1600;
+    clearTimeout(L.holdTimer);
+    L.holdTimer = setTimeout(() => { L.holdModalUntil = 0; render(); }, 1650);
+  } catch (e) {
+    console.warn("anim error", e);
+  }
+  L.animBusy = false;
+  if (L.pendingAnims.length) playNextAnim();
+}
+
+function modalHeld() {
+  return Date.now() < L.holdModalUntil || L.animBusy || L.pendingAnims.length > 0;
 }
 
 /* ---------- 畫面渲染 ---------- */
@@ -1438,8 +1518,12 @@ function renderGameHUD() {
 function renderQuizModal() {
   const modal = $("modal-quiz");
   const q = S.q;
-  if (S.phase !== "quiz" || !q) {
+  if (S.phase !== "quiz" || !q || modalHeld()) {
     modal.classList.add("hidden");
+    if (S.phase === "quiz" && q && modalHeld()) {
+      clearTimeout(L.holdTimer);
+      L.holdTimer = setTimeout(() => render(), Math.max(120, L.holdModalUntil - Date.now() + 30));
+    }
     return;
   }
   modal.classList.remove("hidden");
@@ -1539,8 +1623,12 @@ function renderQuizModal() {
 
 function renderChanceModal() {
   const modal = $("modal-chance");
-  if (S.phase !== "chance" || !S.chance) {
+  if (S.phase !== "chance" || !S.chance || modalHeld()) {
     modal.classList.add("hidden");
+    if (S.phase === "chance" && S.chance && modalHeld()) {
+      clearTimeout(L.holdTimer);
+      L.holdTimer = setTimeout(() => render(), Math.max(120, L.holdModalUntil - Date.now() + 30));
+    }
     return;
   }
   modal.classList.remove("hidden");
@@ -1807,7 +1895,9 @@ if (DEBUG) {
       const p = rosterP(playerId || myId);
       if (p) { p.pos = pos; pushState(); }
     },
-    getBoard: () => board3d
+    getBoard: () => board3d,
+    animBusy: () => L.animBusy || L.pendingAnims.length > 0,
+    pawnTile: (id) => (board3d ? board3d.pawnTile(id) : -1)
   };
 }
 

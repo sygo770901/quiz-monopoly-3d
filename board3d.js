@@ -117,6 +117,15 @@ const DIE_ROTATIONS = {
   6: new THREE.Euler(Math.PI, 0, 0)
 };
 
+// 格子文字頂端朝外：下排(+Z)朝鏡頭、左排(-X)、上排(-Z)、右排(+X)。角落歸屬：0 下、6 左、12 上、18 右
+function tileOutwardYaw(idx) {
+  const i = ((idx % 24) + 24) % 24;
+  if (i === 0 || i >= 19) return 0;
+  if (i <= 6) return Math.PI / 2;
+  if (i <= 12) return Math.PI;
+  return -Math.PI / 2;
+}
+
 export class PartyBoard3D {
   constructor(canvas, tiles) {
     this.canvas = canvas;
@@ -234,6 +243,7 @@ export class PartyBoard3D {
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     const sideMatCache = new Map();
     const tileGeo = new THREE.BoxGeometry(1.68, 0.34, 1.68);
+    this.tileMeshes = [];
 
     this.tiles.forEach((tile, idx) => {
       const pos = tileGridPos(idx);
@@ -257,9 +267,12 @@ export class PartyBoard3D {
       const mats = [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
       const mesh = new THREE.Mesh(tileGeo, mats);
       mesh.position.set(pos.x, BOARD_Y, pos.z);
+      // 像實體大富翁：每一邊的格子文字都朝外，坐在那一邊的人看得正
+      mesh.rotation.y = tileOutwardYaw(idx);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       this.scene.add(mesh);
+      this.tileMeshes[idx] = mesh;
 
       // Decorative 3D accents on special tiles
       if (tile.type === "START") {
@@ -290,10 +303,10 @@ export class PartyBoard3D {
     const ringMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide });
     this.tileHighlight = new THREE.Mesh(ringGeo, ringMat);
     this.tileHighlight.rotation.x = -Math.PI / 2;
-    this.tileHighlight.rotation.z = Math.PI / 4;
     this.tileHighlight.position.y = 0.37;
     this.tileHighlight.visible = false;
     this.scene.add(this.tileHighlight);
+    this.landPulse = null;
   }
 
   _buildStartArch(x, z) {
@@ -468,6 +481,32 @@ export class PartyBoard3D {
     return { group: g, ring, shield, tile: 0, idx, animating: false };
   }
 
+  holdPawn(playerId, tile) {
+    const rec = this.pawns.get(playerId);
+    if (!rec || rec.animating) return;
+    rec.animating = true;
+    rec.tile = tile;
+    const p = tileGridPos(tile);
+    rec.group.position.set(p.x, BOARD_Y + 0.17, p.z);
+  }
+
+  releasePawn(playerId) {
+    const rec = this.pawns.get(playerId);
+    if (rec) rec.animating = false;
+    this._layoutStaticPawns();
+  }
+
+  pawnTile(playerId) {
+    const rec = this.pawns.get(playerId);
+    return rec ? rec.tile : -1;
+  }
+
+  pulseTile(tileIdx) {
+    this.highlightTile(tileIdx);
+    const mesh = this.tileMeshes[tileIdx];
+    if (mesh) this.landPulse = { mesh, t: 0, dur: 1.6 };
+  }
+
   syncPlayers(roster, activePlayerId) {
     const alive = new Set(roster.map(p => p.id));
     for (const [id, rec] of this.pawns.entries()) {
@@ -522,12 +561,66 @@ export class PartyBoard3D {
     }
     const p = tileGridPos(tileIdx);
     this.tileHighlight.position.set(p.x, BOARD_Y + 0.19, p.z);
+    this.tileHighlight.rotation.z = Math.PI / 4 + tileOutwardYaw(tileIdx);
     this.tileHighlight.visible = true;
   }
 
   animateDice(val) {
+    const run = () => this._animateDiceNow(val);
+    const p = (this.diceQueue || Promise.resolve()).then(run, run);
+    this.diceQueue = p.catch(() => {});
+    return p;
+  }
+
+  hideDie() {
+    this.die.visible = false;
+    if (this.dieBadge) this.dieBadge.hidden = true;
+  }
+
+  setDieBadge(val, landed) {
+    if (!this.dieBadge) {
+      const el = document.createElement("div");
+      el.id = "dice-badge";
+      el.className = "dice-badge";
+      (this.canvas.parentElement || document.body).appendChild(el);
+      this.dieBadge = el;
+    }
+    const el = this.dieBadge;
+    el.textContent = landed ? "🎲 " + val + " 點" : "🎲 …";
+    el.classList.toggle("landed", !!landed);
+    el.hidden = false;
+    this._placeDieBadge();
+  }
+
+  _placeDieBadge() {
+    if (!this.dieBadge || this.dieBadge.hidden) return;
+    const v = this.die.position.clone();
+    v.y += 1.15;
+    v.project(this.camera);
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    this.dieBadge.style.left = ((v.x * 0.5 + 0.5) * w) + "px";
+    this.dieBadge.style.top = ((-v.y * 0.5 + 0.5) * h) + "px";
+  }
+
+  topFaceValue() {
+    // which face normal points up in world space
+    const faceVal = [2, 5, 1, 6, 3, 4];
+    const normals = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+    this.die.updateMatrixWorld(true);
+    const q = this.die.getWorldQuaternion(new THREE.Quaternion());
+    let best = -1, bestY = -2;
+    normals.forEach((n, i) => {
+      const w = new THREE.Vector3(...n).applyQuaternion(q);
+      if (w.y > bestY) { bestY = w.y; best = faceVal[i]; }
+    });
+    return { value: best, upDot: bestY };
+  }
+
+  _animateDiceNow(val) {
     return new Promise((resolve) => {
+      clearTimeout(this.dieHideTimer); // 上一顆骰子的隱藏計時不能把這一顆藏掉
       this.die.visible = true;
+      this.setDieBadge(val, false);
       const targetEuler = DIE_ROTATIONS[val] || DIE_ROTATIONS[1];
       const startRot = { x: Math.random() * 6, y: Math.random() * 6, z: Math.random() * 6 };
       const spinsX = Math.PI * 4;
@@ -549,7 +642,10 @@ export class PartyBoard3D {
         if (t >= 1) {
           this.die.rotation.copy(targetEuler);
           this.die.position.set(0, 2.3, 0);
-          setTimeout(() => { this.die.visible = false; }, 900);
+          this.landedValue = val;
+          this.setDieBadge(val, true);
+          clearTimeout(this.dieHideTimer);
+          this.dieHideTimer = setTimeout(() => this.hideDie(), 4500);
           resolve();
           return true;
         }
@@ -743,12 +839,26 @@ export class PartyBoard3D {
       }
     }
 
+    if (this.landPulse) {
+      const lp = this.landPulse;
+      lp.t += dt;
+      const k = Math.min(1, lp.t / lp.dur);
+      const s = 1 + Math.abs(Math.sin(k * Math.PI * 3)) * (1 - k) * 0.14;
+      lp.mesh.scale.set(s, 1 + (s - 1) * 2.2, s);
+      lp.mesh.position.y = BOARD_Y + (s - 1) * 0.6;
+      if (k >= 1) { lp.mesh.scale.set(1, 1, 1); lp.mesh.position.y = BOARD_Y; this.landPulse = null; }
+    }
+
     // Step active animations
     if (this.activeAnims.length) {
-      this.activeAnims = this.activeAnims.filter(fn => !fn(dt));
+      // 動畫結束時可能排入下一段動畫（例如下一跳）；先取出本幀清單，避免新排入的動畫被丟掉
+      const running = this.activeAnims;
+      this.activeAnims = this.activeAnims.filter(fn => !running.includes(fn));
+      for (const fn of running) if (!fn(dt)) this.activeAnims.push(fn);
     }
 
     this.renderer.render(this.scene, this.camera);
+    this._placeDieBadge();
   }
 
   dispose() {
