@@ -665,7 +665,8 @@ function hostRoll(playerId, forcedDice) {
   setBanner("🎲 " + p.name + " 擲出 " + dice + " 點！" + bonusText);
   pushState();
 
-  const waitMs = 920 + dice * 250 + 250;
+  // 等骰子動畫 + 棋子跳格 + 落點提示（約 1.6 秒）播完，所有人才看得到題目並開始搶答
+  const waitMs = 3500 + dice * 300;
   setHostTimer(waitMs, () => {
     if (checkImmediateScoreEnd()) return;
     hostTriggerTile(p.id, to);
@@ -803,7 +804,7 @@ function hostUseItem(playerId, idx, targetId, val) {
     S.anim = { seq: S.animSeq, type: "teleport", playerId: p.id, to, lap: to === 0 };
     setBanner("🌀 " + p.name + " 瞬移到 #" + to + " " + TILES[to].short + "！" + extra);
     pushState();
-    setHostTimer(750, () => {
+    setHostTimer(2700, () => {
       if (checkImmediateScoreEnd()) return;
       hostTriggerTile(p.id, to);
     });
@@ -933,7 +934,7 @@ function hostTriggerChance(p) {
       S.anim = { seq: S.animSeq, type: "move", playerId: p.id, from, steps: moveSteps, to, lap: passedStart };
       setBanner((moveSteps > 0 ? "🚀 " : "🍌 ") + p.name + (moveSteps > 0 ? " 前進 " + moveSteps : " 後退 " + Math.abs(moveSteps)) + " 格！" + (passedStart ? " 經過起點 +200 分！" : ""));
       pushState();
-      setHostTimer(Math.abs(moveSteps) * 260 + 500, () => {
+      setHostTimer(Math.abs(moveSteps) * 280 + 2300, () => {
         if (checkImmediateScoreEnd()) return;
         hostEndTurn();
       });
