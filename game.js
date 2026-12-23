@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS } from "./board3d.js?v=6";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS } from "./board3d.js?v=7";
 
 /* =========================================================
    大富翁搶答競速 3D — 完整多人連線與遊戲主引擎
@@ -37,7 +37,7 @@ const TW_LEN = TW_QUESTIONS.length;
 const QUESTIONS = TW_QUESTIONS.concat(BANK_QUESTIONS);
 const CATS = window.CATS;
 const DIFF_META = {
-  easy: { label: "輕鬆派對", desc: "台灣日常派對題庫 360 題" },
+  easy: { label: "輕鬆派對", desc: "台灣日常派對題庫 3,000 題" },
   mix:  { label: "綜合混搭", desc: "台灣派對題＋精選簡單題" },
   hard: { label: "硬核挑戰", desc: "完整 3,000 題百科題庫" }
 };
