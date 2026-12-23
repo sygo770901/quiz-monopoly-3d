@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS } from "./board3d.js?v=4";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS } from "./board3d.js?v=5";
 
 /* =========================================================
    大富翁搶答競速 3D — 完整多人連線與遊戲主引擎
@@ -138,9 +138,10 @@ let board3d = null;
 function syncFollowBtn() {
   const btn = $("btn-cam-follow");
   if (!btn || !board3d) return;
-  const following = board3d.isFollowing();
-  btn.textContent = following ? "🎥 跟隨" : "🗺️ 全景";
-  btn.classList.toggle("active", following);
+  // 按鈕代表「模式」：跟隨模式（即使暫時被手動拖曳暫停）顯示跟隨，全景模式顯示全景
+  const followMode = !!board3d.getCameraState().followActive;
+  btn.textContent = followMode ? "🎥 跟隨" : "🗺️ 全景";
+  btn.classList.toggle("active", followMode);
 }
 
 function ensureBoard3D() {
@@ -161,8 +162,8 @@ function showScreen(name) {
   if (name === "game") {
     requestAnimationFrame(() => {
       ensureBoard3D();
-      if (S) board3d.syncPlayers(S.roster, currentTurnPlayer()?.id);
-      board3d.setFollowMode(true);
+      if (S) board3d.syncPlayers(S.roster, currentTurnPlayer()?.id, followTurnKey());
+      board3d.setFollowMode(true, true);
       syncFollowBtn();
     });
   }
@@ -179,7 +180,7 @@ syncMuteBtn();
 
 $("btn-cam-follow").addEventListener("click", () => {
   if (!board3d) return;
-  board3d.setFollowMode(!board3d.isFollowing());
+  board3d.setFollowMode(!board3d.getCameraState().followActive);
   syncFollowBtn();
 });
 
@@ -349,6 +350,10 @@ function presentList() {
   return Object.keys(R.present)
     .map((k) => R.present[k])
     .sort((a, b) => (a.joinedAt - b.joinedAt) || (a.id < b.id ? -1 : 1));
+}
+function followTurnKey() {
+  if (!S || !S.roster.length) return null;
+  return S.roster.reduce((n, r) => n + (r.turnsDone || 0), 0) + ":" + (S.turnIdx % S.roster.length);
 }
 function currentTurnPlayer() {
   if (!S || !S.roster.length) return null;
@@ -1385,7 +1390,7 @@ function handleClientEffects() {
   if (!S) return;
   if (S.status === "playing") {
     if (curScreen !== "game") showScreen("game");
-    if (board3d) board3d.syncPlayers(S.roster, currentTurnPlayer()?.id);
+    if (board3d) board3d.syncPlayers(S.roster, currentTurnPlayer()?.id, followTurnKey());
   } else if (S.status === "result") {
     if (curScreen !== "result") {
       showScreen("result");
@@ -1404,7 +1409,7 @@ function handleClientEffects() {
   if (board3d && S.status === "playing") {
     const next = L.pendingAnims[0];
     if (next && (next.type === "roll" || next.type === "move")) board3d.holdPawn(next.playerId, next.from);
-    board3d.syncPlayers(S.roster, currentTurnPlayer()?.id);
+    board3d.syncPlayers(S.roster, currentTurnPlayer()?.id, followTurnKey());
     if (!L.animBusy) playNextAnim();
   } else if (board3d && L.pendingAnims.length) {
     L.pendingAnims.length = 0;

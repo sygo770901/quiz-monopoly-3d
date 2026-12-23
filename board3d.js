@@ -419,6 +419,7 @@ export class PartyBoard3D {
     this.followActive = true;     // 預設開啟跟隨行動棋子
     this.manualPause = false;     // 使用者手動拖曳時暫停跟隨，下一輪自動恢復
     this.followPlayerId = null;
+    this.followTurnKey = null;    // 回合識別（單人時玩家 id 不會變，所以用回合數判斷新回合）
     this.diceFocus = false;
     this.isDragging = false;
     this.pointers = new Map();
@@ -874,7 +875,15 @@ export class PartyBoard3D {
     if (mesh) this.landPulse = { mesh, t: 0, dur: 1.6 };
   }
 
-  syncPlayers(roster, activePlayerId) {
+  // 跟隨模式中若被手動拖曳暫停，恢復自動跟隨（全景模式不動）
+  resumeFollow() {
+    if (this.followActive && this.manualPause) {
+      this.manualPause = false;
+      this._emitFollowChange();
+    }
+  }
+
+  syncPlayers(roster, activePlayerId, turnKey) {
     const alive = new Set(roster.map((p) => p.id));
     for (const [id, rec] of this.pawns.entries()) {
       if (!alive.has(id)) {
@@ -907,13 +916,12 @@ export class PartyBoard3D {
       }
     });
 
-    if (activePlayerId && activePlayerId !== this.followPlayerId) {
-      this.followPlayerId = activePlayerId;
-      // 新回合輪到下一位玩家時，若使用者只是暫時手動拖曳過，自動恢復跟隨
-      if (this.followActive && this.manualPause) {
-        this.manualPause = false;
-        this._emitFollowChange();
-      }
+    if (activePlayerId) this.followPlayerId = activePlayerId;
+    // 新回合開始（不論是不是同一位玩家，例如單人玩）就恢復自動跟隨
+    if (turnKey != null && turnKey !== this.followTurnKey) {
+      const first = this.followTurnKey === null;
+      this.followTurnKey = turnKey;
+      if (!first) this.resumeFollow();
     }
 
     this._layoutStaticPawns();
@@ -996,6 +1004,7 @@ export class PartyBoard3D {
       clearTimeout(this.dieHideTimer);
       this.die.visible = true;
       this.diceFocus = true;
+      this.resumeFollow(); // 開始擲骰就恢復跟隨
       const targetEuler = DIE_ROTATIONS[val] || DIE_ROTATIONS[1];
       const startRot = { x: Math.random() * 6, y: Math.random() * 6, z: Math.random() * 6 };
       const spinsX = Math.PI * 4;
@@ -1033,6 +1042,7 @@ export class PartyBoard3D {
     if (!rec || steps === 0) return Promise.resolve();
     this.diceFocus = false;
     this.followPlayerId = playerId;
+    this.resumeFollow();
     rec.animating = true;
     const dir = steps > 0 ? 1 : -1;
     const count = Math.abs(steps);
@@ -1082,6 +1092,7 @@ export class PartyBoard3D {
     if (!rec) return Promise.resolve();
     this.diceFocus = false;
     this.followPlayerId = playerId;
+    this.resumeFollow();
     rec.animating = true;
     const dest = tileGridPos(toTile);
     let elapsed = 0;
@@ -1160,7 +1171,8 @@ export class PartyBoard3D {
     this._updateCamera();
   }
 
-  setFollowMode(enabled) {
+  setFollowMode(enabled, resetTurnKey) {
+    if (resetTurnKey) this.followTurnKey = null;
     this.followActive = !!enabled;
     this.manualPause = false;
     if (!this.followActive) {
