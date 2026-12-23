@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<link rel="icon" href="data:," />
+<title>大富翁搶答競速 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+
+<!-- ===== 大廳 ===== -->
+<section id="scr-lobby" class="screen screen-scroll">
+  <div class="lobby-wrap">
+    <header class="hero">
+      <div class="hero-badge">🎲 3D 派對桌遊 × 知識搶答</div>
+      <h1>大富翁搶答競速 <span class="badge-3d">3D</span></h1>
+      <p>輪流擲骰繞圈衝分，踩格子觸發全場搶答、分類題、命運事件，再用 9 種道具互整翻盤！最多 8 人同樂，也能加電腦對手單人試玩。</p>
+      <div class="rule-chips">
+        <span>🏁 繞圈 +200 分</span>
+        <span>⚡ 全場搶答</span>
+        <span>🎒 9 種道具</span>
+        <span>📚 3,000 題庫</span>
+      </div>
+    </header>
+
+    <div class="card lobby-me">
+      <label class="field-label" for="nick">你的暱稱</label>
+      <input id="nick" maxlength="10" placeholder="例如：骰子王" autocomplete="nickname">
+      <div id="join-target" class="join-target hidden"></div>
+      <div class="lobby-actions">
+        <button class="btn btn-primary btn-lg" id="btn-create" type="button">🎲 開新房間</button>
+        <div class="code-join">
+          <input id="code-in" maxlength="5" placeholder="輸入房號" autocapitalize="characters" autocomplete="off">
+          <button class="btn btn-secondary" id="btn-code-join" type="button">加入</button>
+        </div>
+      </div>
+      <p class="err-msg" id="lobby-err"></p>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>正在開的房間</h2>
+        <span class="live-dot" id="lobby-status">連線中…</span>
+      </div>
+      <p class="sub">點一下就能加入；遊戲中的房間會先進入觀戰，下一局自動加入。</p>
+      <div id="room-list" class="room-list">
+        <div class="empty">目前沒有房間，按「開新房間」開第一間吧！</div>
+      </div>
+    </div>
+
+    <footer class="lobby-footer">
+      <a href="CREDITS.md" target="_blank" rel="noopener">題庫與開源授權（OpenTDB CC BY-SA 4.0 / Three.js MIT）</a>
+    </footer>
+  </div>
+</section>
+
+<!-- ===== 等待室 ===== -->
+<section id="scr-room" class="screen screen-scroll hidden">
+  <div class="lobby-wrap">
+    <div class="card room-header-card">
+      <div class="room-top-row">
+        <div>
+          <div class="sub-label">房間代碼</div>
+          <div class="room-code-big" id="room-code">----</div>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="btn-leave-room" type="button">離開房間</button>
+      </div>
+      <div class="share-row">
+        <button class="btn btn-secondary btn-sm" id="btn-copy-link" type="button">📋 複製連結</button>
+        <a class="btn btn-line btn-sm" id="btn-line" target="_blank" rel="noopener">LINE 分享</a>
+        <button class="btn btn-secondary btn-sm hidden" id="btn-native-share" type="button">📤 分享</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>玩家名單 <span id="room-count">0/8</span></h2>
+        <button class="btn btn-accent btn-sm hidden" id="btn-add-bot" type="button">+ 加電腦對手</button>
+      </div>
+      <div id="room-players" class="player-grid"></div>
+      <p class="sub" id="room-hint">最少 1 人即可加電腦試玩，最多 8 人一起玩。</p>
+    </div>
+
+    <div class="card" id="settings-card">
+      <h2>本局結束條件（先達成任一條件即結算）</h2>
+      <div class="setting-group">
+        <div class="setting-label">每人輪數</div>
+        <div class="seg-row" id="opt-rounds">
+          <button type="button" class="seg-btn" data-val="3">3 輪</button>
+          <button type="button" class="seg-btn active" data-val="5">5 輪</button>
+          <button type="button" class="seg-btn" data-val="8">8 輪</button>
+          <button type="button" class="seg-btn" data-val="0">不限</button>
+        </div>
+      </div>
+      <div class="setting-group">
+        <div class="setting-label">目標分數</div>
+        <div class="seg-row" id="opt-target">
+          <button type="button" class="seg-btn" data-val="1500">1,500 分</button>
+          <button type="button" class="seg-btn active" data-val="2000">2,000 分</button>
+          <button type="button" class="seg-btn" data-val="3000">3,000 分</button>
+          <button type="button" class="seg-btn" data-val="0">不限</button>
+        </div>
+      </div>
+      <p class="sub" id="settings-summary">預設：每人 5 輪，或有人先達到 2,000 分就結算。</p>
+    </div>
+
+    <div class="room-start-wrap">
+      <button class="btn btn-primary btn-lg btn-block" id="btn-start-game" type="button">🚀 開始遊戲</button>
+      <p class="sub center" id="wait-host-hint"></p>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 3D 遊戲畫面 ===== -->
+<section id="scr-game" class="screen screen-game hidden">
+  <div id="board-container" class="board-container">
+    <canvas id="board-canvas"></canvas>
+  </div>
+
+  <!-- 頂部 HUD -->
+  <header class="hud-top">
+    <div class="hud-top-row">
+      <div class="hud-pill hud-progress" id="hud-progress">第 1/5 輪 · 目標 2,000</div>
+      <div class="hud-tools">
+        <span class="hud-code" id="hud-code">----</span>
+        <button class="icon-btn" id="btn-cam-reset" type="button" title="重置視角">🎯</button>
+        <button class="icon-btn" id="btn-mute" type="button" title="開關音效">🔊</button>
+        <button class="icon-btn" id="btn-leave-game" type="button" title="離開房間">🚪</button>
+      </div>
+    </div>
+    <div class="hud-players" id="hud-players"></div>
+  </header>
+
+  <!-- 中上事件條 -->
+  <div class="event-banner hidden" id="event-banner"></div>
+
+  <!-- 底部操作列 -->
+  <footer class="hud-bottom">
+    <div class="item-tray" id="item-tray"></div>
+    <div class="action-bar" id="action-bar">
+      <button class="btn btn-roll hidden" id="btn-roll" type="button">🎲 擲骰子</button>
+      <div class="turn-status" id="turn-status">準備中…</div>
+    </div>
+  </footer>
+
+  <!-- 搶答 / 獨享題 Modal -->
+  <div class="modal-backdrop hidden" id="modal-quiz">
+    <div class="modal-card quiz-card">
+      <div class="quiz-head">
+        <span class="quiz-badge" id="quiz-badge">全場搶答</span>
+        <span class="quiz-pts" id="quiz-pts">+150 分</span>
+        <span class="quiz-timer-num" id="quiz-timer-num">10</span>
+      </div>
+      <div class="timer-track"><div class="timer-fill" id="quiz-timer-fill"></div></div>
+      <div class="quiz-cat" id="quiz-cat"></div>
+      <p class="quiz-question" id="quiz-question"></p>
+      <div class="quiz-status" id="quiz-status"></div>
+
+      <div class="buzz-area hidden" id="buzz-area">
+        <button class="btn-buzz" id="btn-buzz" type="button">⚡ 搶答！</button>
+        <div class="buzz-hint" id="buzz-hint">最快按下的人先作答；答錯換人搶</div>
+      </div>
+
+      <div class="options-grid hidden" id="quiz-options"></div>
+      <div class="quiz-reveal hidden" id="quiz-reveal"></div>
+    </div>
+  </div>
+
+  <!-- 機會命運 Modal -->
+  <div class="modal-backdrop hidden" id="modal-chance">
+    <div class="modal-card chance-card">
+      <div class="chance-icon" id="chance-icon">🎴</div>
+      <div class="chance-tag">機會命運</div>
+      <h3 class="chance-title" id="chance-title"></h3>
+      <p class="chance-desc" id="chance-desc"></p>
+      <div class="chance-delta" id="chance-delta"></div>
+    </div>
+  </div>
+
+  <!-- 道具使用 Modal -->
+  <div class="modal-backdrop hidden" id="modal-item">
+    <div class="modal-card item-modal-card">
+      <div class="item-modal-head">
+        <span class="item-modal-icon" id="im-icon">🎒</span>
+        <div>
+          <h3 id="im-title">使用道具</h3>
+          <p class="sub" id="im-desc"></p>
+        </div>
+      </div>
+      <div id="im-body" class="im-body"></div>
+      <div class="im-actions">
+        <button class="btn btn-ghost" id="im-cancel" type="button">取消</button>
+        <button class="btn btn-primary hidden" id="im-confirm" type="button">確認使用</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 結算畫面 ===== -->
+<section id="scr-result" class="screen screen-scroll hidden">
+  <div class="lobby-wrap">
+    <div class="card result-hero">
+      <div class="result-trophy">🏆</div>
+      <div class="result-label" id="res-reason">本局結束</div>
+      <h1 id="res-winner">冠軍</h1>
+      <p class="sub" id="res-sub"></p>
+    </div>
+
+    <div class="card">
+      <h2>最終排名</h2>
+      <div id="res-rank" class="rank-list"></div>
+    </div>
+
+    <div class="result-actions">
+      <button class="btn btn-primary btn-lg" id="btn-again" type="button">🔄 再來一局</button>
+      <button class="btn btn-secondary btn-lg" id="btn-leave-result" type="button">離開房間</button>
+    </div>
+    <p class="sub center" id="again-hint"></p>
+  </div>
+</section>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
+<script src="bank.js?v=1"></script>
+<script src="sfx.js?v=1"></script>
+<script type="module" src="board3d.js?v=1"></script>
+<script type="module" src="game.js?v=1"></script>
+</body>
+</html>
