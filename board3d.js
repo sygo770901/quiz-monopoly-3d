@@ -598,3 +598,162 @@ export class PartyBoard3D {
             nextHop();
             return true;
           }
+          return false;
+        });
+      };
+      nextHop();
+    });
+  }
+
+  animateTeleport(playerId, toTile) {
+    const rec = this.pawns.get(playerId);
+    if (!rec) return Promise.resolve();
+    rec.animating = true;
+    const dest = tileGridPos(toTile);
+    let elapsed = 0;
+    const dur = 0.48;
+    const startPos = rec.group.position.clone();
+
+    return new Promise((resolve) => {
+      this.activeAnims.push((dt) => {
+        elapsed += dt;
+        const t = Math.min(1, elapsed / dur);
+        rec.group.position.set(
+          THREE.MathUtils.lerp(startPos.x, dest.x, t),
+          BOARD_Y + 0.17 + Math.sin(t * Math.PI) * 3.5,
+          THREE.MathUtils.lerp(startPos.z, dest.z, t)
+        );
+        rec.group.rotation.y = t * Math.PI * 4;
+        if (t >= 1) {
+          rec.group.rotation.y = 0;
+          rec.animating = false;
+          rec.tile = toTile;
+          this._layoutStaticPawns();
+          this.highlightTile(toTile);
+          resolve();
+          return true;
+        }
+        return false;
+      });
+    });
+  }
+
+  resetCamera() {
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
+    const aspect = w / Math.max(1, h);
+    if (aspect < 0.85) {
+      // Portrait mobile: fit full 7x7 board cleanly between top HUD and bottom bar
+      this.yaw = 0.14;
+      this.pitch = 1.02;
+      this.radius = Math.min(48, Math.max(30, 19.8 / Math.max(0.42, aspect)));
+      this.target.set(0, -0.4, 0.35);
+    } else {
+      this.yaw = 0.34;
+      this.pitch = 0.84;
+      this.radius = 23.0;
+      this.target.set(0, -0.3, 0.35);
+    }
+    this._updateCamera();
+  }
+
+  _updateCamera() {
+    const cp = Math.cos(this.pitch);
+    const sp = Math.sin(this.pitch);
+    this.camera.position.set(
+      this.target.x + this.radius * cp * Math.sin(this.yaw),
+      this.target.y + this.radius * sp,
+      this.target.z + this.radius * cp * Math.cos(this.yaw)
+    );
+    this.camera.lookAt(this.target);
+  }
+
+  _initControls() {
+    const el = this.canvas;
+    el.addEventListener("pointerdown", (e) => {
+      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.pointers.size === 1) this.isDragging = true;
+      el.setPointerCapture(e.pointerId);
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (!this.pointers.has(e.pointerId)) return;
+      const prev = this.pointers.get(e.pointerId);
+      const dx = e.clientX - prev.x;
+      const dy = e.clientY - prev.y;
+      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (this.pointers.size === 1 && this.isDragging) {
+        this.yaw -= dx * 0.007;
+        this.pitch = THREE.MathUtils.clamp(this.pitch + dy * 0.006, 0.42, 1.38);
+        this._updateCamera();
+      } else if (this.pointers.size === 2) {
+        const pts = Array.from(this.pointers.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        if (this.lastPinchDist > 0) {
+          this.radius = THREE.MathUtils.clamp(this.radius - (dist - this.lastPinchDist) * 0.04, 12, 54);
+          this._updateCamera();
+        }
+        this.lastPinchDist = dist;
+      }
+    });
+    const endPtr = (e) => {
+      this.pointers.delete(e.pointerId);
+      if (this.pointers.size < 2) this.lastPinchDist = 0;
+      if (this.pointers.size === 0) this.isDragging = false;
+    };
+    el.addEventListener("pointerup", endPtr);
+    el.addEventListener("pointercancel", endPtr);
+    el.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      this.radius = THREE.MathUtils.clamp(this.radius + e.deltaY * 0.015, 12, 54);
+      this._updateCamera();
+    }, { passive: false });
+
+    this._onResize = () => this.resize();
+    window.addEventListener("resize", this._onResize);
+  }
+
+  resize() {
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
+    if (w < 10 || h < 10) return;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h, false);
+    this._updateCamera();
+  }
+
+  _loop() {
+    if (this.disposed) return;
+    requestAnimationFrame(() => this._loop());
+    const dt = Math.min(0.05, this.clock.getDelta());
+    const t = this.clock.elapsedTime;
+
+    for (const f of this.floaters) {
+      f.mesh.position.y = f.baseY + Math.sin(t * 2.1 + f.phase) * (f.amp || 0.1);
+      f.mesh.rotation.y += dt * (f.spin || 0.8);
+    }
+
+    // Subtle pawn bobbing
+    for (const rec of this.pawns.values()) {
+      if (!rec.animating && rec.ring.visible) {
+        rec.ring.rotation.z = t * 1.6;
+        const s = 1 + Math.sin(t * 5) * 0.06;
+        rec.ring.scale.set(s, s, 1);
+      }
+    }
+
+    // Step active animations
+    if (this.activeAnims.length) {
+      this.activeAnims = this.activeAnims.filter(fn => !fn(dt));
+    }
+
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  dispose() {
+    this.disposed = true;
+    window.removeEventListener("resize", this._onResize);
+    this.renderer.dispose();
+  }
+}
