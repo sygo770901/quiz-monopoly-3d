@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 
@@ -23,7 +23,7 @@
         <span>🏁 繞圈 +200 分</span>
         <span>⚡ 全場搶答</span>
         <span>🎒 9 種道具</span>
-        <span>📚 3,000 題庫</span>
+        <span>📚 台灣派對＋3,000 題</span>
       </div>
     </header>
 
@@ -61,6 +61,7 @@
 <!-- ===== 等待室 ===== -->
 <section id="scr-room" class="screen screen-scroll hidden">
   <div class="lobby-wrap">
+    <div class="room-guide" id="room-guide"></div>
     <div class="card room-header-card">
       <div class="room-top-row">
         <div>
@@ -97,7 +98,15 @@
     </div>
 
     <div class="card" id="settings-card">
-      <h2>本局結束條件（先達成任一條件即結算）</h2>
+      <h2>本局規則設定</h2>
+      <div class="setting-group" style="margin-top:8px">
+        <div class="setting-label">題庫難度</div>
+        <div class="seg-row seg-row-3" id="opt-difficulty">
+          <button type="button" class="seg-btn active" data-val="easy">🎉 輕鬆派對</button>
+          <button type="button" class="seg-btn" data-val="mix">🎲 綜合混搭</button>
+          <button type="button" class="seg-btn" data-val="hard">🔥 硬核挑戰</button>
+        </div>
+      </div>
       <div class="setting-group">
         <div class="setting-label">每人輪數</div>
         <div class="seg-row" id="opt-rounds">
@@ -120,7 +129,8 @@
     </div>
 
     <div class="room-start-wrap">
-      <button class="btn btn-primary btn-lg btn-block" id="btn-start-game" type="button">🚀 開始遊戲</button>
+      <button class="btn btn-primary btn-lg btn-block" id="btn-start-game" type="button">🚀 開始遊戲！</button>
+      <button class="btn btn-ready btn-lg btn-block hidden" id="btn-ready" type="button">✅ 我準備好了！</button>
       <p class="sub center" id="wait-host-hint"></p>
     </div>
   </div>
@@ -238,9 +248,10 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
-<script src="bank.js?v=5"></script>
-<script src="sfx.js?v=5"></script>
-<script type="module" src="board3d.js?v=5"></script>
-<script type="module" src="game.js?v=5"></script>
+<script src="bank.js?v=6"></script>
+<script src="tw-bank.js?v=6"></script>
+<script src="sfx.js?v=6"></script>
+<script type="module" src="board3d.js?v=6"></script>
+<script type="module" src="game.js?v=6"></script>
 </body>
 </html>

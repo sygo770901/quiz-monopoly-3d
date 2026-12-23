@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS } from "./board3d.js?v=5";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS } from "./board3d.js?v=6";
 
 /* =========================================================
    大富翁搶答競速 3D — 完整多人連線與遊戲主引擎
@@ -31,8 +31,16 @@ const BOT_POOL = [
   { name: "兔子糖", av: "🐰" }
 ];
 
-const QUESTIONS = window.BANK.qs;
+const TW_QUESTIONS = (window.TW_BANK && window.TW_BANK.qs) ? window.TW_BANK.qs : [];
+const BANK_QUESTIONS = (window.BANK && window.BANK.qs) ? window.BANK.qs : [];
+const TW_LEN = TW_QUESTIONS.length;
+const QUESTIONS = TW_QUESTIONS.concat(BANK_QUESTIONS);
 const CATS = window.CATS;
+const DIFF_META = {
+  easy: { label: "輕鬆派對", desc: "台灣日常派對題庫 360 題" },
+  mix:  { label: "綜合混搭", desc: "台灣派對題＋精選簡單題" },
+  hard: { label: "硬核挑戰", desc: "完整 3,000 題百科題庫" }
+};
 
 // 24 格派對棋盤（順時針）
 const TILES = [
@@ -245,7 +253,7 @@ function publishLobby() {
     const totalN = S.status === "lobby"
       ? Math.max(1, presentList().length + (S.bots ? S.bots.length : 0))
       : Math.max(1, S.roster.length);
-    const meta = { room: R.code, host: myName() || "房主", n: totalN, max: MAX_PLAYERS, status: S.status };
+    const meta = { room: R.code, host: myName() || "房主", n: totalN, max: MAX_PLAYERS, status: S.status, diff: (S.settings && S.settings.difficulty) || "easy" };
     const key = JSON.stringify(meta);
     if (key === lastLobbyMeta) return;
     const wait = lastLobbyTrack + 7000 - Date.now();
@@ -288,9 +296,11 @@ function renderRoomList() {
     const tag = m.status === "lobby"
       ? '<span class="tag wait">等待中</span>'
       : '<span class="tag play">遊戲中</span>';
+    const dMeta = DIFF_META[m.diff] || DIFF_META.easy;
+    const dTag = '<span class="tag diff">' + esc(dMeta.label) + '</span>';
     return '<button type="button" class="room-item" data-room="' + esc(m.room) + '"' + (full ? " disabled" : "") + '>' +
       '<span class="rc">' + esc(m.room) + '</span>' +
-      '<span class="rh">房主：' + esc(m.host || "?") + '</span>' + tag +
+      '<span class="rh">房主：' + esc(m.host || "?") + '</span>' + dTag + tag +
       '<span class="rn">' + m.n + "/" + (m.max || MAX_PLAYERS) + "</span></button>";
   }).join("");
   $("room-list").querySelectorAll(".room-item").forEach((b) => {
@@ -327,8 +337,9 @@ function freshState() {
     v: 0,
     hostId: myId,
     status: "lobby", // lobby | playing | result
-    settings: { maxRounds: 5, targetScore: 2000 },
+    settings: { maxRounds: 5, targetScore: 2000, difficulty: "easy" },
     picks: {},       // 等待室玩家棋子選擇 { [playerId]: { shape, color } }
+    readyMap: {},    // 等待室非房主真人玩家的準備狀態 { [playerId]: boolean }
     bots: [],        // 等待室中的電腦對手 [{ id, name, av, shape, color }]
     roster: [],      // 遊戲中玩家 [{ id, name, av, isBot, pos, score, laps, turnsDone, items, shield, doubleNext, fiftyFifty, frozen, right, itemsUsed }]
     turnIdx: 0,
@@ -505,6 +516,7 @@ function migrateHost() {
         scheduleBotTurnIfNeeded();
       }
     } else {
+      hostSyncPicks();
       pushState();
     }
     publishLobby();
@@ -635,6 +647,17 @@ function hostSyncPicks() {
     if (!b.color) b.color = nextColor();
     b.av = shapeOf(b.shape).icon;
   });
+
+  // 同步非房主真人玩家的準備狀態（新加入預設 false，離開自動清除）
+  if (!S.readyMap) S.readyMap = {};
+  Object.keys(S.readyMap).forEach((id) => {
+    if (!humanIds.has(id) || id === S.hostId) delete S.readyMap[id];
+  });
+  humans.forEach((h) => {
+    if (h.id !== S.hostId && typeof S.readyMap[h.id] !== "boolean") {
+      S.readyMap[h.id] = false;
+    }
+  });
 }
 
 function hostOnPresence(prev, p) {
@@ -703,6 +726,16 @@ function onIntent(m) {
     if (changed) pushState();
     return;
   }
+  if (m.type === "set_ready") {
+    if (S.status !== "lobby" || !R || !R.present[m.from] || m.from === S.hostId) return;
+    if (!S.readyMap) S.readyMap = {};
+    const nextReady = !!m.ready;
+    if (S.readyMap[m.from] !== nextReady) {
+      S.readyMap[m.from] = nextReady;
+      pushState();
+    }
+    return;
+  }
   if (S.status !== "playing") return;
   const p = rosterP(m.from);
   if (!p) return;
@@ -726,6 +759,11 @@ function hostStartGame() {
   const total = humans.length + S.bots.length;
   if (total < 1) {
     toast("至少需要 1 位玩家");
+    return;
+  }
+  const unready = humans.filter((h) => h.id !== S.hostId && !(S.readyMap && S.readyMap[h.id]));
+  if (unready.length > 0) {
+    toast("還有玩家還沒按「準備」：" + unready.map((h) => h.name).join("、"));
     return;
   }
   stopHostTimer();
@@ -1077,15 +1115,29 @@ function hostTriggerChance(p) {
 }
 
 /* ---------- 題目抽取與搶答流程 ---------- */
+function inDiffPool(i, diff) {
+  if (diff === "easy") return i < TW_LEN;
+  if (diff === "mix") return i < TW_LEN || (i >= TW_LEN && QUESTIONS[i][1] === 0);
+  return i >= TW_LEN;
+}
+
 function pickQuestionIdx(catIdx) {
+  const diff = (S.settings && S.settings.difficulty) || "easy";
   const used = new Set(S.usedQs);
   let pool = [];
   for (let i = 0; i < QUESTIONS.length; i++) {
+    if (!inDiffPool(i, diff)) continue;
     if (catIdx != null && QUESTIONS[i][0] !== catIdx) continue;
     if (!used.has(i)) pool.push(i);
   }
   if (!pool.length) {
     S.usedQs = [];
+    for (let i = 0; i < QUESTIONS.length; i++) {
+      if (!inDiffPool(i, diff)) continue;
+      if (catIdx == null || QUESTIONS[i][0] === catIdx) pool.push(i);
+    }
+  }
+  if (!pool.length) {
     for (let i = 0; i < QUESTIONS.length; i++) {
       if (catIdx == null || QUESTIONS[i][0] === catIdx) pool.push(i);
     }
@@ -1545,20 +1597,32 @@ function renderWaitingRoom() {
   const canAddBot = isHost() && bots.length < 3 && total < MAX_PLAYERS;
   $("btn-add-bot").classList.toggle("hidden", !canAddBot);
 
+  // 頂部步驟導引條（依房主 / 加入玩家顯示專屬操作導引）
+  $("room-guide").innerHTML = isHost()
+    ? "<b>房主導引：</b>① 選好棋子造型與規則 → ② 分享連結邀朋友（或加電腦）→ ③ 等大家按下「準備」即可開始！"
+    : "<b>加入導引：</b>① 先挑喜歡的 3D 棋子造型與顏色 → ② 按下「✅ 我準備好了！」→ ③ 等房主按「開始遊戲」";
+
   const picks = S.picks || {};
+  const readyMap = S.readyMap || {};
   const chips = humans.map((h, i) => {
     const pk = picks[h.id] || { shape: PAWN_SHAPES[i % PAWN_SHAPES.length].id, color: PAWN_COLORS[i % PAWN_COLORS.length].id };
     const sh = shapeOf(pk.shape);
     const co = colorOf(pk.color);
-    const role = h.id === S.hostId ? "👑 房主" : (h.id === myId ? "你" : "玩家");
-    return '<div class="p-chip"><span class="p-av" style="border-color:' + co.hex + ';background:' + co.hex + '22">' + esc(sh.icon) + '</span>' +
-      '<div class="p-meta"><div class="p-name">' + esc(h.name) + '</div><div class="p-role">' + role + " · " + esc(sh.name) + "</div></div></div>";
+    const isH = h.id === S.hostId;
+    const isR = !!readyMap[h.id];
+    const badge = isH
+      ? '<span class="p-badge host">👑 房主</span>'
+      : (isR ? '<span class="p-badge ready">✅ 已準備</span>' : '<span class="p-badge wait">⏳ 準備中</span>');
+    const chipCls = isH ? "" : (isR ? " is-ready" : " is-wait");
+    const meTag = h.id === myId ? "（你）" : "";
+    return '<div class="p-chip' + chipCls + '" data-pid="' + esc(h.id) + '"><span class="p-av" style="border-color:' + co.hex + ';background:' + co.hex + '22">' + esc(sh.icon) + '</span>' +
+      '<div class="p-meta"><div class="p-name">' + esc(h.name) + meTag + '</div><div class="p-role">' + badge + " · " + esc(sh.name) + "</div></div></div>";
   }).concat(bots.map((b, i) => {
     const sh = shapeOf(b.shape || PAWN_SHAPES[(humans.length + i) % PAWN_SHAPES.length].id);
     const co = colorOf(b.color || PAWN_COLORS[(humans.length + i) % PAWN_COLORS.length].id);
     const rm = isHost() ? '<button type="button" class="p-rm" data-bot="' + esc(b.id) + '" title="移除電腦">✕</button>' : "";
-    return '<div class="p-chip"><span class="p-av" style="border-color:' + co.hex + ';background:' + co.hex + '22">' + esc(sh.icon) + '</span>' +
-      '<div class="p-meta"><div class="p-name">' + esc(b.name) + '</div><div class="p-role">🤖 電腦 · ' + esc(sh.name) + "</div></div>" + rm + "</div>";
+    return '<div class="p-chip is-ready"><span class="p-av" style="border-color:' + co.hex + ';background:' + co.hex + '22">' + esc(sh.icon) + '</span>' +
+      '<div class="p-meta"><div class="p-name">' + esc(b.name) + '</div><div class="p-role"><span class="p-badge bot">🤖 電腦・就緒</span> · ' + esc(sh.name) + "</div></div>" + rm + "</div>";
   }));
   $("room-players").innerHTML = chips.join("");
   $("room-players").querySelectorAll(".p-rm").forEach((btn) => {
@@ -1625,7 +1689,13 @@ function renderWaitingRoom() {
     });
   });
 
-  // A+C 結束條件按鈕同步
+  // 規則與難度按鈕同步
+  const diff = (S.settings && S.settings.difficulty) || "easy";
+  $("opt-difficulty").querySelectorAll(".seg-btn").forEach((b) => {
+    b.classList.toggle("active", b.getAttribute("data-val") === diff);
+    b.disabled = !isHost();
+  });
+
   const setSeg = (containerId, activeVal) => {
     $(containerId).querySelectorAll(".seg-btn").forEach((b) => {
       b.classList.toggle("active", Number(b.getAttribute("data-val")) === activeVal);
@@ -1635,12 +1705,41 @@ function renderWaitingRoom() {
   setSeg("opt-rounds", S.settings.maxRounds);
   setSeg("opt-target", S.settings.targetScore);
 
+  const dMeta = DIFF_META[diff] || DIFF_META.easy;
   const rTxt = S.settings.maxRounds > 0 ? "每人 " + S.settings.maxRounds + " 輪" : "輪數不限";
   const tTxt = S.settings.targetScore > 0 ? "先達 " + S.settings.targetScore.toLocaleString() + " 分" : "分數不限";
-  $("settings-summary").textContent = "目前規則：" + rTxt + "，或 " + tTxt + " 即結算。";
+  $("settings-summary").textContent = "題庫：" + dMeta.label + "（" + dMeta.desc + "）｜結算：" + rTxt + "，或 " + tTxt + "。";
 
-  $("btn-start-game").classList.toggle("hidden", !isHost());
-  $("wait-host-hint").textContent = isHost() ? "" : "等待房主調整設定並開始遊戲…";
+  const joiners = humans.filter((h) => h.id !== S.hostId);
+  const unready = joiners.filter((h) => !readyMap[h.id]);
+  const startBtn = $("btn-start-game");
+  const readyBtn = $("btn-ready");
+
+  if (isHost()) {
+    startBtn.classList.remove("hidden");
+    readyBtn.classList.add("hidden");
+    if (unready.length > 0) {
+      startBtn.disabled = true;
+      const readyCount = joiners.length - unready.length;
+      startBtn.textContent = "⏳ 等待玩家準備 (" + readyCount + "/" + joiners.length + ")";
+      $("wait-host-hint").textContent = "⏳ 等待 " + unready.length + " 位玩家按「準備」（" + unready.map((h) => h.name).join("、") + "）";
+    } else {
+      startBtn.disabled = false;
+      startBtn.textContent = "🚀 開始遊戲！";
+      $("wait-host-hint").textContent = joiners.length > 0
+        ? "✅ 所有玩家都已準備完成，可以開局囉！"
+        : "可直接開局（也可以加電腦對手或分享連結邀朋友）";
+    }
+  } else {
+    startBtn.classList.add("hidden");
+    readyBtn.classList.remove("hidden");
+    const myReady = !!readyMap[myId];
+    readyBtn.classList.toggle("is-ready", myReady);
+    readyBtn.textContent = myReady ? "✅ 已準備（點此取消）" : "✅ 我準備好了！";
+    $("wait-host-hint").textContent = myReady
+      ? "你已準備完成！等待房主按下「開始遊戲」…"
+      : "選好棋子後，請按下上方「✅ 我準備好了！」";
+  }
 }
 
 function renderGameHUD() {
@@ -1992,6 +2091,22 @@ $("btn-add-bot").addEventListener("click", () => {
   pushState();
 });
 
+$("opt-difficulty").querySelectorAll(".seg-btn").forEach((b) => {
+  b.addEventListener("click", () => {
+    if (!isHost() || !S) return;
+    const v = b.getAttribute("data-val");
+    if (!DIFF_META[v]) return;
+    S.settings.difficulty = v;
+    pushState();
+  });
+});
+
+$("btn-ready").addEventListener("click", () => {
+  if (!S || S.status !== "lobby" || isHost()) return;
+  const cur = !!(S.readyMap && S.readyMap[myId]);
+  sendIntent({ type: "set_ready", ready: !cur });
+});
+
 $("opt-rounds").querySelectorAll(".seg-btn").forEach((b) => {
   b.addEventListener("click", () => {
     if (!isHost() || !S) return;
@@ -2026,6 +2141,7 @@ $("btn-again").addEventListener("click", () => {
   S.roster = [];
   S.q = null;
   S.chance = null;
+  S.readyMap = {};
   hostSyncPicks();
   pushState();
 });
@@ -2088,7 +2204,18 @@ if (DEBUG) {
     },
     getBoard: () => board3d,
     animBusy: () => L.animBusy || L.pendingAnims.length > 0,
-    pawnTile: (id) => (board3d ? board3d.pawnTile(id) : -1)
+    pawnTile: (id) => (board3d ? board3d.pawnTile(id) : -1),
+    getQuestionMeta: () => ({
+      twLen: TW_LEN,
+      bankLen: BANK_QUESTIONS.length,
+      total: QUESTIONS.length,
+      current: S && S.q ? { idx: S.q.idx, source: S.q.idx < TW_LEN ? "tw" : "opentdb", cat: QUESTIONS[S.q.idx][0], text: QUESTIONS[S.q.idx][3] } : null
+    }),
+    forceQuiz: (mode, catIdx) => {
+      if (isHost() && S && S.status === "playing") {
+        hostStartQuiz(mode || "BUZZ", currentTurnPlayer()?.id || myId, catIdx == null ? null : catIdx, 150);
+      }
+    }
   };
 }
 

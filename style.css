@@ -1223,3 +1223,85 @@ input:focus { border-color: var(--primary); }
     max-width: min(50vw, 480px);
   }
 }
+
+
+/* ===== v6: Onboarding Guide, Ready Flow & Difficulty Selector ===== */
+.room-guide {
+  background: linear-gradient(135deg, #fff7ed, #fef3c7);
+  border: 1.5px solid #fdba74;
+  border-radius: 14px;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #9a3412;
+  line-height: 1.5;
+  box-shadow: 0 4px 12px rgba(249, 115, 22, 0.12);
+}
+.room-guide b {
+  color: #c2410c;
+  font-weight: 900;
+}
+
+.seg-row-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.p-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.p-badge.host { background: #fef3c7; color: #b45309; }
+.p-badge.bot { background: #ede9fe; color: #6d28d9; }
+.p-badge.ready { background: #dcfce7; color: #15803d; }
+.p-badge.wait { background: #ffedd5; color: #c2410c; }
+
+.p-chip.is-ready {
+  background: #f0fdf4;
+  border-color: #86efac;
+}
+.p-chip.is-wait {
+  background: #fffbeb;
+  border-color: #fcd34d;
+}
+
+.tag.diff {
+  background: #fef3c7;
+  color: #b45309;
+  font-size: 11px;
+}
+
+.room-start-wrap {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  background: linear-gradient(180deg, rgba(255, 248, 238, 0.85), rgba(255, 248, 238, 0.98) 28%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  padding: 10px 4px calc(10px + env(safe-area-inset-bottom, 0px));
+  margin-top: 4px;
+  border-top: 1px solid rgba(251, 146, 60, 0.25);
+  border-radius: 16px 16px 0 0;
+}
+.room-start-wrap #wait-host-hint {
+  margin-top: 6px;
+  font-weight: 700;
+  color: #475569;
+}
+
+.btn-ready {
+  background: linear-gradient(135deg, #16a34a, #22c55e);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(22, 163, 74, 0.38);
+}
+.btn-ready.is-ready {
+  background: #f1f5f9;
+  color: #15803d;
+  border: 2px solid #86efac;
+  box-shadow: none;
+}
