@@ -1205,3 +1205,21 @@ input:focus { border-color: var(--primary); }
   .shape-btn .sh-ic { font-size: 23px; }
   .shape-btn .sh-nm { font-size: 11.5px; }
 }
+
+/* ===== v4.1 頂部列手機精簡與系統訊息位置微調 ===== */
+.event-banner {
+  top: calc(max(6px, env(safe-area-inset-top)) + 88px);
+}
+@media (max-width: 719px) {
+  .hud-pill { padding: 4px 8px; font-size: 11px; }
+  .hud-code { display: none; }
+  .hud-tools { gap: 4px; }
+  .hud-follow-btn { padding: 4px 8px; font-size: 11px; }
+  .icon-btn { width: 30px; height: 30px; font-size: 14px; }
+}
+@media (min-width: 720px) {
+  .event-banner {
+    top: 14px;
+    max-width: min(50vw, 480px);
+  }
+}
