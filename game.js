@@ -1,4 +1,4 @@
-import { PartyBoard3D } from "./board3d.js?v=1";
+import { PartyBoard3D } from "./board3d.js?v=2";
 
 /* =========================================================
    大富翁搶答競速 3D — 完整多人連線與遊戲主引擎
@@ -992,16 +992,16 @@ function hostStartQuiz(mode, activePlayerId, catIdx, basePts) {
   if (mode === "SOLO") {
     applyFiftyFiftyIfArmed(activePlayerId);
     setBanner("🎯 " + nameOf(activePlayerId) + " 個人獨享題！");
-    pushState();
     setHostTimer(SOLO_MS, () => hostAnswer(activePlayerId, -1));
+    pushState();
     scheduleBotAnswerIfNeeded(activePlayerId);
   } else {
     buzzPending = [];
     if (buzzWinTimer) { clearTimeout(buzzWinTimer); buzzWinTimer = null; }
     const label = mode === "CATEGORY" ? CATS[catIdx].name + "主題搶答！" : "全場搶答！";
     setBanner("⚡ " + label);
-    pushState();
     setHostTimer(BUZZ_MS, hostBuzzTimeout);
+    pushState();
     scheduleBotBuzzes();
   }
 }
@@ -1036,8 +1036,8 @@ function hostBuzz(playerId, rt) {
       S.q.remain = ANS_MS;
       applyFiftyFiftyIfArmed(winner.id);
       setBanner("⚡ " + nameOf(winner.id) + " 搶答成功！請作答！");
-      pushState();
       setHostTimer(ANS_MS, () => hostAnswer(winner.id, -1));
+      pushState();
       scheduleBotAnswerIfNeeded(winner.id);
     }, BUZZ_WINDOW);
   }
@@ -1052,8 +1052,8 @@ function hostBuzzTimeout() {
   S.q.dur = REVEAL_MS;
   S.q.remain = REVEAL_MS;
   setBanner("⏰ 沒有人搶答，公佈答案！");
-  pushState();
   setHostTimer(REVEAL_MS, finishQuiz);
+  pushState();
 }
 
 function hostAnswer(playerId, opt) {
@@ -1081,8 +1081,8 @@ function hostAnswer(playerId, opt) {
     q.dur = REVEAL_MS;
     q.remain = REVEAL_MS;
     setBanner("🎉 " + p.name + " 答對了！+" + pts + " 分" + (doubled ? "（雙倍卡 ×2！）" : "！"));
-    pushState();
     setHostTimer(REVEAL_MS, finishQuiz);
+    pushState();
     return;
   }
 
@@ -1094,8 +1094,8 @@ function hostAnswer(playerId, opt) {
     q.dur = REVEAL_MS;
     q.remain = REVEAL_MS;
     setBanner("❌ " + nameOf(playerId) + (opt < 0 ? " 作答超時！" : " 答錯了！"));
-    pushState();
     setHostTimer(REVEAL_MS, finishQuiz);
+    pushState();
     return;
   }
 
@@ -1109,8 +1109,8 @@ function hostAnswer(playerId, opt) {
     q.dur = REVEAL_MS;
     q.remain = REVEAL_MS;
     setBanner("❌ 全部答錯，公佈正解！");
-    pushState();
     setHostTimer(REVEAL_MS, finishQuiz);
+    pushState();
   } else {
     q.phase = "buzz";
     q.answering = null;
@@ -1121,8 +1121,8 @@ function hostAnswer(playerId, opt) {
     q.remain = BUZZ_MS;
     buzzPending = [];
     setBanner("❌ " + nameOf(playerId) + (opt < 0 ? " 超時！" : " 答錯！") + "重新開放搶答！");
-    pushState();
     setHostTimer(BUZZ_MS, hostBuzzTimeout);
+    pushState();
     scheduleBotBuzzes();
   }
 }
@@ -1198,617 +1198,3 @@ function scheduleBotTurnIfNeeded() {
       if (iid === "remote_dice") {
         hostUseItem(cur.id, idx, null, Math.floor(Math.random() * 6) + 1);
         return;
-      } else if (iid === "teleport") {
-        hostUseItem(cur.id, idx, null, 0);
-        return;
-      } else if (["steal", "freeze", "swap_score"].includes(iid) && opp.length) {
-        if (iid !== "swap_score" || opp[0].score > cur.score + 100) {
-          hostUseItem(cur.id, idx, opp[0].id, null);
-        }
-      } else if (["double", "shield", "fifty_fifty", "rob_leader"].includes(iid)) {
-        hostUseItem(cur.id, idx, null, null);
-      }
-    }
-    if (S.status === "playing" && S.phase === "turn_ready" && currentTurnPlayer()?.id === cur.id) {
-      addBotTimer(650, () => {
-        if (S && S.status === "playing" && S.phase === "turn_ready" && currentTurnPlayer()?.id === cur.id) {
-          hostRoll(cur.id, null);
-        }
-      });
-    }
-  });
-}
-
-function scheduleBotBuzzes() {
-  if (!isHost() || !S || !S.q || S.q.phase !== "buzz") return;
-  const qSeq = S.q.seq;
-  const qRound = S.q.round;
-  S.roster.filter((r) => r.isBot && !S.q.locked.includes(r.id)).forEach((bot) => {
-    const isFrozen = S.q.frozenIds.includes(bot.id) && qRound === 1;
-    const delay = (isFrozen ? 3200 : 1200) + Math.floor(Math.random() * 2400);
-    addBotTimer(delay, () => {
-      if (S && S.q && S.q.seq === qSeq && S.q.round === qRound && S.q.phase === "buzz") {
-        hostBuzz(bot.id, delay);
-      }
-    });
-  });
-}
-
-function scheduleBotAnswerIfNeeded(playerId) {
-  const p = rosterP(playerId);
-  if (!isHost() || !p || !p.isBot || !S.q) return;
-  const qSeq = S.q.seq;
-  const qRound = S.q.round;
-  addBotTimer(1200 + Math.floor(Math.random() * 1400), () => {
-    if (!S || !S.q || S.q.seq !== qSeq || S.q.round !== qRound || S.q.phase !== "answer" || S.q.answering !== playerId) return;
-    const correctIdx = S.q.perm.indexOf(0);
-    const valid = [0, 1, 2, 3].filter((i) => !S.q.eliminated.includes(i));
-    const pick = Math.random() < 0.65 ? correctIdx : valid[Math.floor(Math.random() * valid.length)];
-    hostAnswer(playerId, pick);
-  });
-}
-
-/* ---------- 客戶端動畫與音效同步 ---------- */
-function handleClientEffects() {
-  if (!S) return;
-  if (S.status === "playing") {
-    if (curScreen !== "game") showScreen("game");
-    if (board3d) board3d.syncPlayers(S.roster, currentTurnPlayer()?.id);
-  } else if (S.status === "result") {
-    if (curScreen !== "result") {
-      showScreen("result");
-      window.QM_SFX.win();
-    }
-  } else if (S.status === "lobby") {
-    if (curScreen !== "room") showScreen("room");
-  }
-
-  // 執行 3D 動畫
-  if (S.anim && S.anim.seq > L.lastAnimSeq) {
-    L.lastAnimSeq = S.anim.seq;
-    const a = S.anim;
-    if (board3d) {
-      if (a.type === "roll") {
-        window.QM_SFX.dice();
-        board3d.animateDice(a.dice).then(() => {
-          board3d.animateMove(a.playerId, a.from, a.steps, (tileIdx) => {
-            window.QM_SFX.hop();
-            if (tileIdx === 0) window.QM_SFX.lap();
-          });
-        });
-      } else if (a.type === "move") {
-        board3d.animateMove(a.playerId, a.from, a.steps, (tileIdx) => {
-          window.QM_SFX.hop();
-          if (tileIdx === 0) window.QM_SFX.lap();
-        });
-      } else if (a.type === "teleport") {
-        window.QM_SFX.item();
-        board3d.animateTeleport(a.playerId, a.to).then(() => {
-          if (a.lap) window.QM_SFX.lap();
-        });
-      }
-    }
-  }
-
-  // 音效觸發
-  if (S.q) {
-    const pk = S.q.seq + ":" + S.q.phase + ":" + S.q.round;
-    if (pk !== L.lastPhaseKey) {
-      L.lastPhaseKey = pk;
-      if (S.q.phase === "buzz") {
-        L.openedAt = performance.now();
-        L.buzzedKey = "";
-      } else if (S.q.phase === "answer") {
-        window.QM_SFX.buzz();
-      } else if (S.q.phase === "reveal") {
-        if (S.q.winnerId) window.QM_SFX.good();
-        else window.QM_SFX.bad();
-      }
-    }
-  } else {
-    L.lastPhaseKey = "";
-  }
-
-  if (S.phase === "chance" && S.bannerSeq !== L.lastBannerSeq) {
-    window.QM_SFX.chance();
-  }
-  L.lastBannerSeq = S.bannerSeq || 0;
-}
-
-/* ---------- 畫面渲染 ---------- */
-function render() {
-  if (!R || !S) return;
-  if (S.status === "lobby") renderWaitingRoom();
-  else if (S.status === "playing") renderGameHUD();
-  else if (S.status === "result") renderResult();
-}
-
-function renderWaitingRoom() {
-  const humans = presentList();
-  const bots = S.bots || [];
-  const total = humans.length + bots.length;
-  $("room-count").textContent = total + "/" + MAX_PLAYERS;
-
-  const canAddBot = isHost() && bots.length < 3 && total < MAX_PLAYERS;
-  $("btn-add-bot").classList.toggle("hidden", !canAddBot);
-
-  const chips = humans.map((h, i) => {
-    const c = COLORS[i % COLORS.length];
-    const role = h.id === S.hostId ? "👑 房主" : (h.id === myId ? "你" : "玩家");
-    return '<div class="p-chip"><span class="p-av" style="border-color:' + c + ';background:' + c + '22">' + esc(h.av) + '</span>' +
-      '<div class="p-meta"><div class="p-name">' + esc(h.name) + '</div><div class="p-role">' + role + "</div></div></div>";
-  }).concat(bots.map((b, i) => {
-    const c = COLORS[(humans.length + i) % COLORS.length];
-    const rm = isHost() ? '<button type="button" class="p-rm" data-bot="' + esc(b.id) + '" title="移除電腦">✕</button>' : "";
-    return '<div class="p-chip"><span class="p-av" style="border-color:' + c + ';background:' + c + '22">' + esc(b.av) + '</span>' +
-      '<div class="p-meta"><div class="p-name">' + esc(b.name) + '</div><div class="p-role">🤖 電腦對手</div></div>' + rm + "</div>";
-  }));
-  $("room-players").innerHTML = chips.join("");
-  $("room-players").querySelectorAll(".p-rm").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (!isHost()) return;
-      const bid = btn.getAttribute("data-bot");
-      S.bots = S.bots.filter((b) => b.id !== bid);
-      pushState();
-    });
-  });
-
-  // A+C 結束條件按鈕同步
-  const setSeg = (containerId, activeVal) => {
-    $(containerId).querySelectorAll(".seg-btn").forEach((b) => {
-      b.classList.toggle("active", Number(b.getAttribute("data-val")) === activeVal);
-      b.disabled = !isHost();
-    });
-  };
-  setSeg("opt-rounds", S.settings.maxRounds);
-  setSeg("opt-target", S.settings.targetScore);
-
-  const rTxt = S.settings.maxRounds > 0 ? "每人 " + S.settings.maxRounds + " 輪" : "輪數不限";
-  const tTxt = S.settings.targetScore > 0 ? "先達 " + S.settings.targetScore.toLocaleString() + " 分" : "分數不限";
-  $("settings-summary").textContent = "目前規則：" + rTxt + "，或 " + tTxt + " 即結算。";
-
-  $("btn-start-game").classList.toggle("hidden", !isHost());
-  $("wait-host-hint").textContent = isHost() ? "" : "等待房主調整設定並開始遊戲…";
-}
-
-function renderGameHUD() {
-  const cur = currentTurnPlayer();
-  const maxR = S.settings.maxRounds;
-  const minTurns = S.roster.length ? Math.min(...S.roster.map((r) => r.turnsDone)) + 1 : 1;
-  const rPart = maxR > 0 ? "第 " + Math.min(minTurns, maxR) + "/" + maxR + " 輪" : "第 " + minTurns + " 輪";
-  const tPart = S.settings.targetScore > 0 ? "目標 " + S.settings.targetScore.toLocaleString() + " 分" : "比總分";
-  $("hud-progress").textContent = rPart + " · " + tPart;
-
-  // 玩家分數條
-  $("hud-players").innerHTML = S.roster.map((p, i) => {
-    const c = COLORS[i % COLORS.length];
-    const isAct = cur && cur.id === p.id;
-    const badges = (p.shield ? "🛡️" : "") + (p.doubleNext ? "✨" : "") + (p.fiftyFifty ? "✂️" : "") + (p.frozen ? "❄️" : "");
-    return '<div class="hp-pill' + (isAct ? " active" : "") + '">' +
-      '<span class="hp-dot" style="background:' + c + '">' + esc(p.av) + "</span>" +
-      '<div class="hp-info"><span class="hp-name">' + esc(p.name) + '</span><span class="hp-score">' + p.score + "</span></div>" +
-      (badges ? '<span class="hp-badges">' + badges + "</span>" : "") +
-      "</div>";
-  }).join("");
-
-  // 中上事件條
-  const banner = $("event-banner");
-  if (S.banner) {
-    banner.textContent = S.banner;
-    banner.classList.remove("hidden");
-  } else {
-    banner.classList.add("hidden");
-  }
-
-  // 底部道具列與擲骰鈕
-  const me = rosterP(myId);
-  const myTurnReady = !!(me && cur && cur.id === myId && S.phase === "turn_ready");
-  const tray = $("item-tray");
-  if (!me) {
-    tray.innerHTML = '<div class="item-empty">👀 觀戰中（下一局自動加入）</div>';
-  } else if (!me.items.length) {
-    tray.innerHTML = '<div class="item-empty">🎒 目前沒有道具（踩道具格可獲得）</div>';
-  } else {
-    tray.innerHTML = me.items.map((iid, idx) => {
-      const it = ITEMS[iid];
-      return '<button type="button" class="item-btn' + (myTurnReady ? " usable" : "") + '" data-i="' + idx + '"' + (myTurnReady ? "" : " disabled") + '>' +
-        it.icon + " " + esc(it.name) + "</button>";
-    }).join("");
-    tray.querySelectorAll(".item-btn").forEach((b) => {
-      b.addEventListener("click", () => openItemModal(Number(b.getAttribute("data-i"))));
-    });
-  }
-
-  $("btn-roll").classList.toggle("hidden", !myTurnReady);
-  const statusEl = $("turn-status");
-  statusEl.classList.toggle("hidden", myTurnReady);
-  if (!myTurnReady) {
-    if (!me) statusEl.textContent = "👀 觀戰中 · 輪到 " + (cur ? cur.name : "");
-    else if (S.phase === "turn_ready") statusEl.textContent = "等待 " + (cur ? cur.name : "") + " 擲骰子…";
-    else if (S.phase === "moving") statusEl.textContent = "🎲 棋子移動中…";
-    else if (S.phase === "quiz") statusEl.textContent = "⚡ 搶答進行中…";
-    else if (S.phase === "chance") statusEl.textContent = "🎴 命運事件…";
-  }
-
-  // Modals
-  renderQuizModal();
-  renderChanceModal();
-}
-
-function renderQuizModal() {
-  const modal = $("modal-quiz");
-  const q = S.q;
-  if (S.phase !== "quiz" || !q) {
-    modal.classList.add("hidden");
-    return;
-  }
-  modal.classList.remove("hidden");
-  const qq = QUESTIONS[q.idx];
-  const cat = CATS[qq[0]];
-  const me = rosterP(myId);
-
-  const badgeText = q.mode === "SOLO" ? "🎯 個人獨享題" : (q.mode === "CATEGORY" ? "🏷️ " + cat.name + "分類搶答" : "⚡ 全場搶答");
-  $("quiz-badge").textContent = badgeText;
-  $("quiz-badge").style.background = q.mode === "SOLO" ? "#0ea5e9" : (q.mode === "CATEGORY" ? cat.color : "#ef4444");
-  $("quiz-pts").textContent = "+" + q.basePts + " 分" + (me && me.doubleNext ? " (✨×2)" : "");
-  $("quiz-cat").textContent = "分類：" + cat.name;
-  $("quiz-question").textContent = qq[3];
-
-  const buzzArea = $("buzz-area");
-  const optsGrid = $("quiz-options");
-  const revealEl = $("quiz-reveal");
-
-  if (q.phase === "buzz") {
-    buzzArea.classList.remove("hidden");
-    optsGrid.classList.add("hidden");
-    revealEl.classList.add("hidden");
-
-    const locked = !me || q.locked.includes(myId);
-    const frozen = !!(me && q.frozenIds.includes(myId) && q.round === 1);
-    const elapsedMs = performance.now() - L.openedAt;
-    const freezeRemain = frozen ? Math.max(0, 3000 - elapsedMs) : 0;
-    const buzzKey = q.seq + ":" + q.round;
-    const alreadyBuzzed = L.buzzedKey === buzzKey;
-
-    const btn = $("btn-buzz");
-    btn.disabled = locked || alreadyBuzzed || freezeRemain > 0;
-    if (!me) {
-      btn.textContent = "👀 觀戰中";
-      $("quiz-status").textContent = "大家正在搶答！";
-    } else if (locked) {
-      btn.textContent = "🔒 本題已答錯鎖定";
-      $("quiz-status").textContent = "等待其他玩家搶答…";
-    } else if (freezeRemain > 0) {
-      btn.textContent = "❄️ 冰凍中 " + Math.ceil(freezeRemain / 1000) + " 秒…";
-      $("quiz-status").textContent = "你被凍結卡影響，3 秒後解鎖搶答！";
-    } else if (alreadyBuzzed) {
-      btn.textContent = "⏳ 判定最速搶答中…";
-      $("quiz-status").textContent = "已按下搶答！";
-    } else {
-      btn.textContent = "⚡ 搶答！";
-      $("quiz-status").textContent = "搶答開放中！最快按的人先答！";
-    }
-  } else if (q.phase === "answer") {
-    buzzArea.classList.add("hidden");
-    optsGrid.classList.remove("hidden");
-    revealEl.classList.add("hidden");
-
-    const canAnswer = q.answering === myId;
-    $("quiz-status").textContent = canAnswer
-      ? "🔥 輪到你作答！快選一個答案！"
-      : "👀 " + nameOf(q.answering) + " 正在作答中…";
-
-    const labels = ["A", "B", "C", "D"];
-    optsGrid.innerHTML = [0, 1, 2, 3].map((i) => {
-      const elim = q.eliminated.includes(i);
-      const text = qq[4 + q.perm[i]];
-      return '<button type="button" class="opt-btn' + (elim ? " eliminated" : "") + '" data-opt="' + i + '"' +
-        ((!canAnswer || elim) ? " disabled" : "") + '>' +
-        '<span class="opt-k">' + labels[i] + "</span><span>" + esc(text) + "</span></button>";
-    }).join("");
-    if (canAnswer) {
-      optsGrid.querySelectorAll(".opt-btn").forEach((b) => {
-        b.addEventListener("click", () => {
-          const opt = Number(b.getAttribute("data-opt"));
-          sendIntent({ type: "answer", opt });
-        });
-      });
-    }
-  } else {
-    // reveal
-    buzzArea.classList.add("hidden");
-    optsGrid.classList.remove("hidden");
-    revealEl.classList.remove("hidden");
-
-    const labels = ["A", "B", "C", "D"];
-    optsGrid.innerHTML = [0, 1, 2, 3].map((i) => {
-      const isRight = q.perm[i] === 0;
-      const isPickedWrong = i === q.chosenOpt && !isRight;
-      const cls = isRight ? " correct" : (isPickedWrong ? " wrong" : "");
-      return '<button type="button" class="opt-btn' + cls + '" disabled>' +
-        '<span class="opt-k">' + labels[i] + "</span><span>" + esc(qq[4 + q.perm[i]]) + "</span></button>";
-    }).join("");
-
-    $("quiz-status").textContent = q.winnerId
-      ? "🎉 " + nameOf(q.winnerId) + " 答對得分 +" + q.pointsAwarded + " 分！"
-      : "公佈正解：";
-    revealEl.innerHTML = '<div class="rev-main">正解：' + esc(qq[4]) + "</div>" +
-      (qq[8] ? '<div class="rev-en">' + esc(qq[8]) + " → " + esc(qq[9] || "") + "</div>" : "");
-  }
-}
-
-function renderChanceModal() {
-  const modal = $("modal-chance");
-  if (S.phase !== "chance" || !S.chance) {
-    modal.classList.add("hidden");
-    return;
-  }
-  modal.classList.remove("hidden");
-  $("chance-icon").textContent = S.chance.icon;
-  $("chance-title").textContent = S.chance.title;
-  $("chance-desc").textContent = S.chance.playerName + "：" + S.chance.desc;
-  $("chance-delta").textContent = S.chance.delta;
-}
-
-function renderResult() {
-  const sorted = S.roster.slice().sort((a, b) => b.score - a.score || b.right - a.right);
-  const champ = sorted[0];
-  $("res-reason").textContent = S.endReason || "本局結束";
-  $("res-winner").textContent = champ ? ("冠軍：" + champ.av + " " + champ.name) : "本局結束";
-  $("res-sub").textContent = champ ? ("最終得分 " + champ.score.toLocaleString() + " 分 · 繞圈 " + champ.laps + " 次") : "";
-
-  const medals = ["🥇", "🥈", "🥉"];
-  $("res-rank").innerHTML = sorted.map((p, i) => {
-    return '<div class="rank-row' + (i === 0 ? " first" : "") + '">' +
-      '<div class="rank-medal">' + (medals[i] || "#" + (i + 1)) + "</div>" +
-      '<div class="rank-info"><div class="rank-name">' + esc(p.av + " " + p.name) + '</div>' +
-      '<div class="rank-stats">答對 ' + p.right + " 題 · 繞圈 " + p.laps + " 次 · 道具 " + p.itemsUsed + " 次</div></div>" +
-      '<div class="rank-score">' + p.score.toLocaleString() + "</div></div>";
-  }).join("");
-
-  $("btn-again").classList.toggle("hidden", !isHost());
-  $("again-hint").textContent = isHost() ? "" : "等待房主按「再來一局」…";
-}
-
-/* ---------- 道具使用 Modal ---------- */
-function openItemModal(idx) {
-  const me = rosterP(myId);
-  if (!me || idx < 0 || idx >= me.items.length) return;
-  const item = ITEMS[me.items[idx]];
-  if (!item) return;
-
-  L.modalItemIdx = idx;
-  $("im-icon").textContent = item.icon;
-  $("im-title").textContent = item.name;
-  $("im-desc").textContent = item.desc;
-  const body = $("im-body");
-  const confirmBtn = $("im-confirm");
-  body.innerHTML = "";
-  confirmBtn.classList.add("hidden");
-
-  if (item.mode === "instant") {
-    confirmBtn.classList.remove("hidden");
-    confirmBtn.onclick = () => {
-      closeItemModal();
-      sendIntent({ type: "use_item", idx });
-    };
-  } else if (item.mode === "target") {
-    const opponents = S.roster.filter((r) => r.id !== myId);
-    if (!opponents.length) {
-      body.innerHTML = '<p class="sub">場上目前沒有其他對手。</p>';
-    } else {
-      body.innerHTML = '<div class="target-list">' + opponents.map((o) =>
-        '<button type="button" class="target-btn" data-tid="' + esc(o.id) + '">' +
-        '<span>' + esc(o.av + " " + o.name) + (o.shield ? " 🛡️" : "") + '</span><span>' + o.score + " 分</span></button>"
-      ).join("") + "</div>";
-      body.querySelectorAll(".target-btn").forEach((b) => {
-        b.addEventListener("click", () => {
-          const tid = b.getAttribute("data-tid");
-          closeItemModal();
-          sendIntent({ type: "use_item", idx, targetId: tid });
-        });
-      });
-    }
-  } else if (item.mode === "dice") {
-    body.innerHTML = '<div class="dice-pick-grid">' + [1, 2, 3, 4, 5, 6].map((n) =>
-      '<button type="button" class="dice-pick-btn" data-d="' + n + '">🎲 ' + n + "</button>"
-    ).join("") + "</div>";
-    body.querySelectorAll(".dice-pick-btn").forEach((b) => {
-      b.addEventListener("click", () => {
-        const val = Number(b.getAttribute("data-d"));
-        closeItemModal();
-        sendIntent({ type: "use_item", idx, val });
-      });
-    });
-  } else if (item.mode === "tile") {
-    body.innerHTML = '<div class="tile-pick-grid">' + TILES.map((t, ti) =>
-      '<button type="button" class="tile-pick-btn" data-ti="' + ti + '">' +
-      '<span>' + t.icon + '</span><span>#' + ti + " " + esc(t.short) + "</span></button>"
-    ).join("") + "</div>";
-    body.querySelectorAll(".tile-pick-btn").forEach((b) => {
-      b.addEventListener("click", () => {
-        const val = Number(b.getAttribute("data-ti"));
-        closeItemModal();
-        sendIntent({ type: "use_item", idx, val });
-      });
-    });
-  }
-
-  $("modal-item").classList.remove("hidden");
-}
-
-function closeItemModal() {
-  $("modal-item").classList.add("hidden");
-  L.modalItemIdx = -1;
-}
-$("im-cancel").addEventListener("click", closeItemModal);
-
-/* ---------- 倒數計時條動畫 ---------- */
-setInterval(() => {
-  if (!S || S.phase !== "quiz" || !S.q) return;
-  const rem = Math.max(0, L.deadline - Date.now());
-  const pct = L.dur > 0 ? Math.min(100, (rem / L.dur) * 100) : 0;
-  const sec = Math.ceil(rem / 1000);
-  $("quiz-timer-num").textContent = String(sec);
-  $("quiz-timer-fill").style.width = pct + "%";
-
-  // 冰凍 3 秒倒數即時刷新
-  if (S.q.phase === "buzz" && S.q.frozenIds.includes(myId) && S.q.round === 1) {
-    renderQuizModal();
-  }
-  if (S.q.phase !== "reveal" && sec <= 3 && sec > 0 && sec !== L.lastTickSec) {
-    L.lastTickSec = sec;
-    window.QM_SFX.tick();
-  }
-}, 100);
-
-/* ---------- 按鈕綁定 ---------- */
-$("btn-create").addEventListener("click", () => {
-  if (!needName()) return;
-  const taken = {};
-  lobbyRooms().forEach((m) => { taken[m.room] = 1; });
-  let code;
-  do { code = rid(4); } while (taken[code]);
-  enterRoom(code, true);
-});
-
-$("btn-code-join").addEventListener("click", () => {
-  if (!needName()) return;
-  const c = ($("code-in").value || "").trim().toUpperCase();
-  if (!/^[A-Z0-9]{4,5}$/.test(c)) {
-    $("lobby-err").textContent = "房號是 4 個英數字，再檢查一下。";
-    return;
-  }
-  enterRoom(c, false);
-});
-$("code-in").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btn-code-join").click(); });
-
-$("btn-leave-room").addEventListener("click", () => leaveRoom(false));
-$("btn-leave-game").addEventListener("click", () => leaveRoom(false));
-$("btn-leave-result").addEventListener("click", () => leaveRoom(false));
-
-$("btn-copy-link").addEventListener("click", async () => {
-  if (!R) return;
-  const url = roomLink(R.code);
-  try {
-    await navigator.clipboard.writeText(url);
-    toast("已複製房間連結！");
-  } catch (e) {
-    toast("房號：" + R.code);
-  }
-});
-
-$("btn-native-share").addEventListener("click", async () => {
-  if (!R || !navigator.share) return;
-  try {
-    await navigator.share({ title: "大富翁搶答競速 3D", text: "快來加入房間 " + R.code + " 一起搶答！", url: roomLink(R.code) });
-  } catch (e) {}
-});
-
-$("btn-add-bot").addEventListener("click", () => {
-  if (!isHost() || !S || S.status !== "lobby") return;
-  if (S.bots.length >= 3 || presentList().length + S.bots.length >= MAX_PLAYERS) return;
-  const usedNames = new Set(S.bots.map((b) => b.name));
-  const pick = BOT_POOL.find((b) => !usedNames.has(b.name)) || BOT_POOL[S.bots.length % BOT_POOL.length];
-  S.bots.push({ id: "bot-" + rid(4), name: pick.name, av: pick.av });
-  pushState();
-});
-
-$("opt-rounds").querySelectorAll(".seg-btn").forEach((b) => {
-  b.addEventListener("click", () => {
-    if (!isHost() || !S) return;
-    const v = Number(b.getAttribute("data-val"));
-    if (v === 0 && S.settings.targetScore === 0) {
-      toast("輪數與目標分數不能同時不限！");
-      return;
-    }
-    S.settings.maxRounds = v;
-    pushState();
-  });
-});
-
-$("opt-target").querySelectorAll(".seg-btn").forEach((b) => {
-  b.addEventListener("click", () => {
-    if (!isHost() || !S) return;
-    const v = Number(b.getAttribute("data-val"));
-    if (v === 0 && S.settings.maxRounds === 0) {
-      toast("輪數與目標分數不能同時不限！");
-      return;
-    }
-    S.settings.targetScore = v;
-    pushState();
-  });
-});
-
-$("btn-start-game").addEventListener("click", hostStartGame);
-$("btn-again").addEventListener("click", () => {
-  if (!isHost() || !S) return;
-  S.status = "lobby";
-  S.phase = "turn_ready";
-  S.roster = [];
-  S.q = null;
-  S.chance = null;
-  pushState();
-});
-
-$("btn-roll").addEventListener("click", () => {
-  sendIntent({ type: "roll" });
-});
-
-$("btn-buzz").addEventListener("click", () => {
-  if (!S || !S.q || S.q.phase !== "buzz") return;
-  const buzzKey = S.q.seq + ":" + S.q.round;
-  if (L.buzzedKey === buzzKey) return;
-  L.buzzedKey = buzzKey;
-  const rt = Math.max(1, Math.round(performance.now() - L.openedAt));
-  renderQuizModal();
-  sendIntent({ type: "buzz", rt });
-});
-
-/* ---------- 分享連結自動帶入房號 ---------- */
-const joinRoomParam = (params.get("room") || "").trim().toUpperCase();
-if (/^[A-Z0-9]{4,5}$/.test(joinRoomParam)) {
-  const jt = $("join-target");
-  jt.classList.remove("hidden");
-  jt.innerHTML = '<span>📨 受邀加入房間 <b>' + esc(joinRoomParam) + '</b></span>' +
-    '<button type="button" class="btn btn-secondary btn-sm" id="btn-direct-join">立即加入</button>';
-  $("code-in").value = joinRoomParam;
-  $("btn-direct-join").addEventListener("click", () => {
-    if (needName()) enterRoom(joinRoomParam, false);
-  });
-}
-
-/* ---------- Debug 測試介面 (?debug=1) ---------- */
-if (DEBUG) {
-  window.__qm3d = {
-    myId,
-    getState: () => (S ? JSON.parse(JSON.stringify(S)) : null),
-    forceRoll: (dice) => {
-      if (isHost() && S && S.phase === "turn_ready") {
-        hostRoll(currentTurnPlayer().id, dice);
-      }
-    },
-    giveItem: (playerId, itemId) => {
-      if (!isHost() || !S) return;
-      const p = rosterP(playerId || myId);
-      if (p) {
-        if (p.items.length >= MAX_ITEMS) p.items.pop();
-        p.items.push(itemId);
-        pushState();
-      }
-    },
-    setScore: (playerId, score) => {
-      if (!isHost() || !S) return;
-      const p = rosterP(playerId || myId);
-      if (p) { p.score = score; pushState(); }
-    },
-    setPos: (playerId, pos) => {
-      if (!isHost() || !S) return;
-      const p = rosterP(playerId || myId);
-      if (p) { p.pos = pos; pushState(); }
-    },
-    getBoard: () => board3d
-  };
-}
-
-joinLobby();
