@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 
@@ -29,7 +29,7 @@
 
     <div class="card lobby-me">
       <label class="field-label" for="nick">你的暱稱</label>
-      <input id="nick" maxlength="10" placeholder="例如：骰子王" autocomplete="nickname">
+      <input id="nick" maxlength="10" placeholder="例如：搶答王" autocomplete="nickname">
       <div id="join-target" class="join-target hidden"></div>
       <div class="lobby-actions">
         <button class="btn btn-primary btn-lg" id="btn-create" type="button">🎲 開新房間</button>
@@ -85,6 +85,17 @@
       <p class="sub" id="room-hint">最少 1 人即可加電腦試玩，最多 8 人一起玩。</p>
     </div>
 
+    <div class="card pawn-picker-card" id="pawn-picker-card">
+      <div class="card-head">
+        <h2>選擇棋子造型與顏色</h2>
+        <span class="picker-preview" id="picker-preview">👑 皇冠騎士</span>
+      </div>
+      <div class="setting-label">3D 棋子造型（10 種，不可與他人重複）</div>
+      <div class="shape-grid" id="shape-grid"></div>
+      <div class="setting-label" style="margin-top:10px">棋子顏色（10 色，不可與他人重複）</div>
+      <div class="color-grid" id="color-grid"></div>
+    </div>
+
     <div class="card" id="settings-card">
       <h2>本局結束條件（先達成任一條件即結算）</h2>
       <div class="setting-group">
@@ -127,6 +138,7 @@
       <div class="hud-pill hud-progress" id="hud-progress">第 1/5 輪 · 目標 2,000</div>
       <div class="hud-tools">
         <span class="hud-code" id="hud-code">----</span>
+        <button class="hud-follow-btn active" id="btn-cam-follow" type="button" title="切換鏡頭跟隨 / 全景">🎥 跟隨</button>
         <button class="icon-btn" id="btn-cam-reset" type="button" title="重置視角">🎯</button>
         <button class="icon-btn" id="btn-mute" type="button" title="開關音效">🔊</button>
         <button class="icon-btn" id="btn-leave-game" type="button" title="離開房間">🚪</button>
@@ -226,9 +238,9 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
-<script src="bank.js?v=3"></script>
-<script src="sfx.js?v=3"></script>
-<script type="module" src="board3d.js?v=3"></script>
-<script type="module" src="game.js?v=3"></script>
+<script src="bank.js?v=4"></script>
+<script src="sfx.js?v=4"></script>
+<script type="module" src="board3d.js?v=4"></script>
+<script type="module" src="game.js?v=4"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-import { PartyBoard3D } from "./board3d.js?v=3";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS } from "./board3d.js?v=4";
 
 /* =========================================================
    大富翁搶答競速 3D — 完整多人連線與遊戲主引擎
@@ -17,7 +17,11 @@ const CHANCE_MS = 2800;
 const BUZZ_WINDOW = 280;
 
 const AVATARS = ["🦊", "🐧", "🐱", "🐶", "🐼", "🐰", "🐸", "🦁"];
-const COLORS = ["#ef4444", "#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#06b6d4", "#ec4899", "#84cc16"];
+const COLORS = PAWN_COLORS.map((c) => c.hex);
+const SHAPE_BY_ID = Object.fromEntries(PAWN_SHAPES.map((s) => [s.id, s]));
+const COLOR_BY_ID = Object.fromEntries(PAWN_COLORS.map((c) => [c.id, c]));
+function shapeOf(id) { return SHAPE_BY_ID[id] || PAWN_SHAPES[0]; }
+function colorOf(id) { return COLOR_BY_ID[id] || PAWN_COLORS[0]; }
 const BOT_POOL = [
   { name: "小狐狸", av: "🦊" },
   { name: "企鵝君", av: "🐧" },
@@ -67,7 +71,7 @@ const ITEMS = {
   shield:      { id: "shield",      name: "防護罩",     icon: "🛡️", desc: "套上護盾，擋掉下一次負面道具或扣分命運卡。", mode: "instant" },
   freeze:      { id: "freeze",      name: "凍結卡",     icon: "❄️", desc: "指定一名對手，下一題全場搶答鈕晚 3 秒解鎖（護盾可擋）。", mode: "target" },
   fifty_fifty: { id: "fifty_fifty", name: "刪選項卡",   icon: "✂️", desc: "你下一題作答時自動刪掉 2 個錯誤選項。", mode: "instant" },
-  teleport:    { id: "teleport",    name: "傳送卡",     icon: "🌀", desc: "瞬移到棋盤上任意一格並觸發該格效果。", mode: "tile" },
+  teleport:    { id: "teleport",    name: "傳送卡",     icon: "🌀", desc: "隨機傳送到棋盤上另一個格子並觸發效果。", mode: "random_teleport" },
   swap_score:  { id: "swap_score",  name: "分數互換卡", icon: "🔄", desc: "指定一名對手，兩人總分直接互換（護盾可擋）。", mode: "target" }
 };
 const ITEM_IDS = Object.keys(ITEMS);
@@ -131,12 +135,21 @@ function toast(msg) {
 }
 
 let board3d = null;
+function syncFollowBtn() {
+  const btn = $("btn-cam-follow");
+  if (!btn || !board3d) return;
+  const following = board3d.isFollowing();
+  btn.textContent = following ? "🎥 跟隨" : "🗺️ 全景";
+  btn.classList.toggle("active", following);
+}
+
 function ensureBoard3D() {
   if (!board3d) {
-    board3d = new PartyBoard3D($("board-canvas"), TILES);
+    board3d = new PartyBoard3D($("board-canvas"), TILES, { onFollowChange: syncFollowBtn });
   } else {
     board3d.resize();
   }
+  syncFollowBtn();
 }
 
 function showScreen(name) {
@@ -148,8 +161,9 @@ function showScreen(name) {
   if (name === "game") {
     requestAnimationFrame(() => {
       ensureBoard3D();
-      board3d.resetCamera();
       if (S) board3d.syncPlayers(S.roster, currentTurnPlayer()?.id);
+      board3d.setFollowMode(true);
+      syncFollowBtn();
     });
   }
 }
@@ -163,8 +177,16 @@ $("btn-mute").addEventListener("click", () => {
 });
 syncMuteBtn();
 
+$("btn-cam-follow").addEventListener("click", () => {
+  if (!board3d) return;
+  board3d.setFollowMode(!board3d.isFollowing());
+  syncFollowBtn();
+});
+
 $("btn-cam-reset").addEventListener("click", () => {
-  if (board3d) board3d.resetCamera();
+  if (!board3d) return;
+  board3d.resetCamera();
+  syncFollowBtn();
 });
 
 /* ---------- 大廳 Presence ---------- */
@@ -305,7 +327,8 @@ function freshState() {
     hostId: myId,
     status: "lobby", // lobby | playing | result
     settings: { maxRounds: 5, targetScore: 2000 },
-    bots: [],        // 等待室中的電腦對手 [{ id, name, av }]
+    picks: {},       // 等待室玩家棋子選擇 { [playerId]: { shape, color } }
+    bots: [],        // 等待室中的電腦對手 [{ id, name, av, shape, color }]
     roster: [],      // 遊戲中玩家 [{ id, name, av, isBot, pos, score, laps, turnsDone, items, shield, doubleNext, fiftyFifty, frozen, right, itemsUsed }]
     turnIdx: 0,
     phase: "turn_ready", // turn_ready | moving | quiz | chance | result
@@ -549,12 +572,73 @@ function sendIntent(payload) {
   else if (R && R.ch) R.ch.send({ type: "broadcast", event: "intent", payload });
 }
 
+function hostSyncPicks() {
+  if (!S) return;
+  if (!S.picks) S.picks = {};
+  const humans = presentList();
+  const humanIds = new Set(humans.map((h) => h.id));
+  // 移除已離開玩家的佔位
+  Object.keys(S.picks).forEach((id) => {
+    if (!humanIds.has(id)) delete S.picks[id];
+  });
+
+  const usedShapes = new Set();
+  const usedColors = new Set();
+
+  // 先保留既有有效且不重複的真人選擇
+  humans.forEach((h) => {
+    const pk = S.picks[h.id];
+    if (pk && SHAPE_BY_ID[pk.shape] && !usedShapes.has(pk.shape)) {
+      usedShapes.add(pk.shape);
+    } else if (pk) {
+      pk.shape = null;
+    }
+    if (pk && COLOR_BY_ID[pk.color] && !usedColors.has(pk.color)) {
+      usedColors.add(pk.color);
+    } else if (pk) {
+      pk.color = null;
+    }
+  });
+
+  // 保留既有有效且不重複的電腦選擇
+  (S.bots || []).forEach((b) => {
+    if (b.shape && SHAPE_BY_ID[b.shape] && !usedShapes.has(b.shape)) usedShapes.add(b.shape);
+    else b.shape = null;
+    if (b.color && COLOR_BY_ID[b.color] && !usedColors.has(b.color)) usedColors.add(b.color);
+    else b.color = null;
+  });
+
+  const nextShape = () => {
+    const f = PAWN_SHAPES.find((s) => !usedShapes.has(s.id)) || PAWN_SHAPES[0];
+    usedShapes.add(f.id);
+    return f.id;
+  };
+  const nextColor = () => {
+    const f = PAWN_COLORS.find((c) => !usedColors.has(c.id)) || PAWN_COLORS[0];
+    usedColors.add(f.id);
+    return f.id;
+  };
+
+  humans.forEach((h) => {
+    if (!S.picks[h.id]) S.picks[h.id] = { shape: null, color: null };
+    if (!S.picks[h.id].shape) S.picks[h.id].shape = nextShape();
+    if (!S.picks[h.id].color) S.picks[h.id].color = nextColor();
+  });
+
+  (S.bots || []).forEach((b) => {
+    if (!b.shape) b.shape = nextShape();
+    if (!b.color) b.color = nextColor();
+    b.av = shapeOf(b.shape).icon;
+  });
+}
+
 function hostOnPresence(prev, p) {
   if (!S) return;
   if (S.status === "lobby") {
     // 若真人加入導致超過 8 人，自動移除多餘電腦
     const humans = presentList().length;
     while (humans + S.bots.length > MAX_PLAYERS && S.bots.length) S.bots.pop();
+    hostSyncPicks();
     pushState();
     return;
   }
@@ -586,6 +670,34 @@ let buzzWinTimer = null;
 
 function onIntent(m) {
   if (!isHost() || !S) return;
+  if (m.type === "pick_pawn") {
+    if (S.status !== "lobby" || !R || !R.present[m.from]) return;
+    hostSyncPicks();
+    const takenShapes = new Set();
+    const takenColors = new Set();
+    Object.entries(S.picks || {}).forEach(([id, pk]) => {
+      if (id === m.from || !pk) return;
+      if (pk.shape) takenShapes.add(pk.shape);
+      if (pk.color) takenColors.add(pk.color);
+    });
+    (S.bots || []).forEach((b) => {
+      if (b.shape) takenShapes.add(b.shape);
+      if (b.color) takenColors.add(b.color);
+    });
+    const cur = S.picks[m.from] || { shape: PAWN_SHAPES[0].id, color: PAWN_COLORS[0].id };
+    let changed = false;
+    if (m.shape && SHAPE_BY_ID[m.shape] && !takenShapes.has(m.shape) && cur.shape !== m.shape) {
+      cur.shape = m.shape;
+      changed = true;
+    }
+    if (m.color && COLOR_BY_ID[m.color] && !takenColors.has(m.color) && cur.color !== m.color) {
+      cur.color = m.color;
+      changed = true;
+    }
+    S.picks[m.from] = cur;
+    if (changed) pushState();
+    return;
+  }
   if (S.status !== "playing") return;
   const p = rosterP(m.from);
   if (!p) return;
@@ -620,17 +732,27 @@ function hostStartGame() {
   S.chance = null;
   S.usedQs = [];
   S.endReason = "";
-  S.roster = humans.map((h) => ({
-    id: h.id, name: h.name, av: h.av, isBot: false,
-    pos: 0, score: 0, laps: 0, turnsDone: 0,
-    items: [randItem()], shield: false, doubleNext: false, fiftyFifty: false, frozen: false,
-    right: 0, itemsUsed: 0
-  })).concat(S.bots.map((b) => ({
-    id: b.id, name: b.name, av: b.av, isBot: true,
-    pos: 0, score: 0, laps: 0, turnsDone: 0,
-    items: [randItem()], shield: false, doubleNext: false, fiftyFifty: false, frozen: false,
-    right: 0, itemsUsed: 0
-  })));
+  hostSyncPicks();
+  S.roster = humans.map((h) => {
+    const pk = (S.picks && S.picks[h.id]) || { shape: PAWN_SHAPES[0].id, color: PAWN_COLORS[0].id };
+    const sh = shapeOf(pk.shape);
+    const co = colorOf(pk.color);
+    return {
+      id: h.id, name: h.name, av: sh.icon, shape: sh.id, color: co.id, colorHex: co.hex, isBot: false,
+      pos: 0, score: 0, laps: 0, turnsDone: 0,
+      items: [randItem()], shield: false, doubleNext: false, fiftyFifty: false, frozen: false,
+      right: 0, itemsUsed: 0
+    };
+  }).concat(S.bots.map((b) => {
+    const sh = shapeOf(b.shape);
+    const co = colorOf(b.color);
+    return {
+      id: b.id, name: b.name, av: sh.icon, shape: sh.id, color: co.id, colorHex: co.hex, isBot: true,
+      pos: 0, score: 0, laps: 0, turnsDone: 0,
+      items: [randItem()], shield: false, doubleNext: false, fiftyFifty: false, frozen: false,
+      right: 0, itemsUsed: 0
+    };
+  }));
   setBanner("🎉 遊戲開始！輪到 " + S.roster[0].name + " 擲骰子！");
   pushState();
   scheduleBotTurnIfNeeded();
@@ -791,7 +913,12 @@ function hostUseItem(playerId, idx, targetId, val) {
   }
 
   if (itemId === "teleport") {
-    const to = Math.max(0, Math.min(23, Number(val) || 0));
+    const from = p.pos;
+    const candidates = [];
+    for (let ti = 0; ti < TILES.length; ti++) {
+      if (ti !== from) candidates.push(ti);
+    }
+    const to = candidates[Math.floor(Math.random() * candidates.length)];
     S.phase = "moving";
     p.pos = to;
     let extra = "";
@@ -801,8 +928,8 @@ function hostUseItem(playerId, idx, targetId, val) {
       extra = " 獲得起點大獎 +300 分！";
     }
     S.animSeq++;
-    S.anim = { seq: S.animSeq, type: "teleport", playerId: p.id, to, lap: to === 0 };
-    setBanner("🌀 " + p.name + " 瞬移到 #" + to + " " + TILES[to].short + "！" + extra);
+    S.anim = { seq: S.animSeq, type: "teleport", playerId: p.id, from, to, lap: to === 0 };
+    setBanner("🌀 " + p.name + " 隨機傳送到 #" + to + "「" + TILES[to].short + "」！" + extra);
     pushState();
     setHostTimer(2700, () => {
       if (checkImmediateScoreEnd()) return;
@@ -1204,7 +1331,7 @@ function scheduleBotTurnIfNeeded() {
         hostUseItem(cur.id, idx, null, Math.floor(Math.random() * 6) + 1);
         return;
       } else if (iid === "teleport") {
-        hostUseItem(cur.id, idx, null, 0);
+        hostUseItem(cur.id, idx, null, null);
         return;
       } else if (["steal", "freeze", "swap_score"].includes(iid) && opp.length) {
         if (iid !== "swap_score" || opp[0].score > cur.score + 100) {
@@ -1352,7 +1479,7 @@ function describeLanding(a) {
   const passed = a.type !== "teleport" && moved > 0 && a.from + moved >= 24 && a.to !== 0;
   const lines = [];
   if (passed) lines.push('<div class="lc-sub">🏁 ' + who + " 經過起點 +200 分！</div>");
-  lines.unshift('<div class="lc-main">' + who + (a.type === "teleport" ? " 傳送到「" : " 踩到「") + esc(tileLabel(tile)) + "」— " + esc(tileNext(tile)) + "</div>");
+  lines.unshift('<div class="lc-main">' + who + (a.type === "teleport" ? " 隨機傳送到「" : " 踩到「") + esc(tileLabel(tile)) + "」— " + esc(tileNext(tile)) + "</div>");
   if (a.type === "roll") lines.unshift('<div class="lc-dice">🎲 ' + who + " 擲出 " + a.dice + " 點，前進 " + a.steps + " 格</div>");
   return lines.join("");
 }
@@ -1413,16 +1540,20 @@ function renderWaitingRoom() {
   const canAddBot = isHost() && bots.length < 3 && total < MAX_PLAYERS;
   $("btn-add-bot").classList.toggle("hidden", !canAddBot);
 
+  const picks = S.picks || {};
   const chips = humans.map((h, i) => {
-    const c = COLORS[i % COLORS.length];
+    const pk = picks[h.id] || { shape: PAWN_SHAPES[i % PAWN_SHAPES.length].id, color: PAWN_COLORS[i % PAWN_COLORS.length].id };
+    const sh = shapeOf(pk.shape);
+    const co = colorOf(pk.color);
     const role = h.id === S.hostId ? "👑 房主" : (h.id === myId ? "你" : "玩家");
-    return '<div class="p-chip"><span class="p-av" style="border-color:' + c + ';background:' + c + '22">' + esc(h.av) + '</span>' +
-      '<div class="p-meta"><div class="p-name">' + esc(h.name) + '</div><div class="p-role">' + role + "</div></div></div>";
+    return '<div class="p-chip"><span class="p-av" style="border-color:' + co.hex + ';background:' + co.hex + '22">' + esc(sh.icon) + '</span>' +
+      '<div class="p-meta"><div class="p-name">' + esc(h.name) + '</div><div class="p-role">' + role + " · " + esc(sh.name) + "</div></div></div>";
   }).concat(bots.map((b, i) => {
-    const c = COLORS[(humans.length + i) % COLORS.length];
+    const sh = shapeOf(b.shape || PAWN_SHAPES[(humans.length + i) % PAWN_SHAPES.length].id);
+    const co = colorOf(b.color || PAWN_COLORS[(humans.length + i) % PAWN_COLORS.length].id);
     const rm = isHost() ? '<button type="button" class="p-rm" data-bot="' + esc(b.id) + '" title="移除電腦">✕</button>' : "";
-    return '<div class="p-chip"><span class="p-av" style="border-color:' + c + ';background:' + c + '22">' + esc(b.av) + '</span>' +
-      '<div class="p-meta"><div class="p-name">' + esc(b.name) + '</div><div class="p-role">🤖 電腦對手</div></div>' + rm + "</div>";
+    return '<div class="p-chip"><span class="p-av" style="border-color:' + co.hex + ';background:' + co.hex + '22">' + esc(sh.icon) + '</span>' +
+      '<div class="p-meta"><div class="p-name">' + esc(b.name) + '</div><div class="p-role">🤖 電腦 · ' + esc(sh.name) + "</div></div>" + rm + "</div>";
   }));
   $("room-players").innerHTML = chips.join("");
   $("room-players").querySelectorAll(".p-rm").forEach((btn) => {
@@ -1430,7 +1561,62 @@ function renderWaitingRoom() {
       if (!isHost()) return;
       const bid = btn.getAttribute("data-bot");
       S.bots = S.bots.filter((b) => b.id !== bid);
+      hostSyncPicks();
       pushState();
+    });
+  });
+
+  // 渲染棋子造型與顏色選擇器（已被其他人/電腦選走的鎖定不可重複）
+  const myPick = picks[myId] || { shape: PAWN_SHAPES[0].id, color: PAWN_COLORS[0].id };
+  const mySh = shapeOf(myPick.shape);
+  const myCo = colorOf(myPick.color);
+  const takenShapes = new Set();
+  const takenColors = new Set();
+  Object.entries(picks).forEach(([id, pk]) => {
+    if (id === myId || !pk) return;
+    if (pk.shape) takenShapes.add(pk.shape);
+    if (pk.color) takenColors.add(pk.color);
+  });
+  bots.forEach((b) => {
+    if (b.shape) takenShapes.add(b.shape);
+    if (b.color) takenColors.add(b.color);
+  });
+
+  $("picker-preview").innerHTML = '<span class="pp-dot" style="background:' + myCo.hex + '"></span>' + esc(mySh.icon + " " + mySh.name + " · " + myCo.name);
+
+  $("shape-grid").innerHTML = PAWN_SHAPES.map((sh) => {
+    const isSel = myPick.shape === sh.id;
+    const isTaken = !isSel && takenShapes.has(sh.id);
+    return '<button type="button" class="shape-btn' + (isSel ? " selected" : "") + (isTaken ? " taken" : "") +
+      '" data-shape="' + sh.id + '"' + (isTaken ? " disabled" : "") +
+      (isSel ? ' style="border-color:' + myCo.hex + '"' : "") + '>' +
+      (isTaken ? '<span class="sh-lock">🔒</span>' : "") +
+      '<span class="sh-ic">' + sh.icon + '</span>' +
+      '<span class="sh-nm">' + esc(sh.name) + "</span></button>";
+  }).join("");
+  $("shape-grid").querySelectorAll(".shape-btn:not(:disabled)").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const shape = btn.getAttribute("data-shape");
+      if (shape && shape !== myPick.shape) {
+        sendIntent({ type: "pick_pawn", shape });
+      }
+    });
+  });
+
+  $("color-grid").innerHTML = PAWN_COLORS.map((co) => {
+    const isSel = myPick.color === co.id;
+    const isTaken = !isSel && takenColors.has(co.id);
+    return '<button type="button" class="color-swatch' + (isSel ? " selected" : "") + (isTaken ? " taken" : "") +
+      '" data-color="' + co.id + '" title="' + esc(co.name) + (isTaken ? "（已被選擇）" : "") +
+      '" style="background:' + co.hex + '"' + (isTaken ? " disabled" : "") + '>' +
+      (isSel ? "✓" : (isTaken ? "✕" : "")) + "</button>";
+  }).join("");
+  $("color-grid").querySelectorAll(".color-swatch:not(:disabled)").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const color = btn.getAttribute("data-color");
+      if (color && color !== myPick.color) {
+        sendIntent({ type: "pick_pawn", color });
+      }
     });
   });
 
@@ -1462,7 +1648,7 @@ function renderGameHUD() {
 
   // 玩家分數條
   $("hud-players").innerHTML = S.roster.map((p, i) => {
-    const c = COLORS[i % COLORS.length];
+    const c = p.colorHex || COLORS[i % COLORS.length];
     const isAct = cur && cur.id === p.id;
     const badges = (p.shield ? "🛡️" : "") + (p.doubleNext ? "✨" : "") + (p.fiftyFifty ? "✂️" : "") + (p.frozen ? "❄️" : "");
     return '<div class="hp-pill' + (isAct ? " active" : "") + '">' +
@@ -1496,7 +1682,16 @@ function renderGameHUD() {
         it.icon + " " + esc(it.name) + "</button>";
     }).join("");
     tray.querySelectorAll(".item-btn").forEach((b) => {
-      b.addEventListener("click", () => openItemModal(Number(b.getAttribute("data-i"))));
+      b.addEventListener("click", () => {
+        const idx = Number(b.getAttribute("data-i"));
+        const curMe = rosterP(myId);
+        const iid = curMe && curMe.items[idx];
+        if (iid && ITEMS[iid] && ITEMS[iid].mode === "random_teleport") {
+          sendIntent({ type: "use_item", idx });
+        } else {
+          openItemModal(idx);
+        }
+      });
     });
   }
 
@@ -1709,18 +1904,6 @@ function openItemModal(idx) {
         sendIntent({ type: "use_item", idx, val });
       });
     });
-  } else if (item.mode === "tile") {
-    body.innerHTML = '<div class="tile-pick-grid">' + TILES.map((t, ti) =>
-      '<button type="button" class="tile-pick-btn" data-ti="' + ti + '">' +
-      '<span>' + t.icon + '</span><span>#' + ti + " " + esc(t.short) + "</span></button>"
-    ).join("") + "</div>";
-    body.querySelectorAll(".tile-pick-btn").forEach((b) => {
-      b.addEventListener("click", () => {
-        const val = Number(b.getAttribute("data-ti"));
-        closeItemModal();
-        sendIntent({ type: "use_item", idx, val });
-      });
-    });
   }
 
   $("modal-item").classList.remove("hidden");
@@ -1799,7 +1982,8 @@ $("btn-add-bot").addEventListener("click", () => {
   if (S.bots.length >= 3 || presentList().length + S.bots.length >= MAX_PLAYERS) return;
   const usedNames = new Set(S.bots.map((b) => b.name));
   const pick = BOT_POOL.find((b) => !usedNames.has(b.name)) || BOT_POOL[S.bots.length % BOT_POOL.length];
-  S.bots.push({ id: "bot-" + rid(4), name: pick.name, av: pick.av });
+  S.bots.push({ id: "bot-" + rid(4), name: pick.name, av: pick.av, shape: null, color: null });
+  hostSyncPicks();
   pushState();
 });
 
@@ -1837,6 +2021,7 @@ $("btn-again").addEventListener("click", () => {
   S.roster = [];
   S.q = null;
   S.chance = null;
+  hostSyncPicks();
   pushState();
 });
 
