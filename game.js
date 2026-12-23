@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS } from "./board3d.js?v=7";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS } from "./board3d.js?v=8";
 
 /* =========================================================
    大富翁搶答競速 3D — 完整多人連線與遊戲主引擎
@@ -961,7 +961,9 @@ function hostUseItem(playerId, idx, targetId, val) {
     for (let ti = 0; ti < TILES.length; ti++) {
       if (ti !== from) candidates.push(ti);
     }
-    const to = candidates[Math.floor(Math.random() * candidates.length)];
+    let to = candidates[Math.floor(Math.random() * candidates.length)];
+    if (forcedTeleportTo != null && candidates.includes(forcedTeleportTo)) to = forcedTeleportTo;
+    forcedTeleportTo = null;
     S.phase = "moving";
     p.pos = to;
     let extra = "";
@@ -981,7 +983,7 @@ function hostUseItem(playerId, idx, targetId, val) {
   }
 }
 
-function hostTriggerTile(playerId, tileIdx) {
+function hostTriggerTile(playerId, tileIdx, chainDepth) {
   const p = rosterP(playerId);
   const tile = TILES[tileIdx];
   if (!p || !tile) { hostEndTurn(); return; }
@@ -1009,7 +1011,7 @@ function hostTriggerTile(playerId, tileIdx) {
   }
 
   if (tile.type === "CHANCE") {
-    hostTriggerChance(p);
+    hostTriggerChance(p, chainDepth || 0);
     return;
   }
 
@@ -1027,8 +1029,31 @@ function hostTriggerTile(playerId, tileIdx) {
   hostStartQuiz("BUZZ", p.id, null, 150);
 }
 
-function hostTriggerChance(p) {
-  const card = CHANCE_CARDS[Math.floor(Math.random() * CHANCE_CARDS.length)];
+// 命運卡移動（香蕉皮後退／火箭前進）或傳送卡落地後，要結算「新格子」的效果。
+// chainDepth：這一回合已經因為移動而結算過幾次格子；>=1 時若又落在命運格，不再抽第二張命運卡（防止連鎖）。
+const MAX_TILE_CHAIN = 1;
+let forcedChanceId = null;   // 僅 debug=1 測試用
+let forcedTeleportTo = null; // 僅 debug=1 測試用
+
+function hostResolveLanding(playerId, tileIdx, chainDepth) {
+  const tile = TILES[tileIdx];
+  if (tile && tile.type === "CHANCE" && chainDepth >= MAX_TILE_CHAIN) {
+    const p = rosterP(playerId);
+    setBanner("🎴 " + (p ? p.name : "玩家") + " 又停在命運格，本回合不再抽卡，回合結束。");
+    pushState();
+    setHostTimer(1500, hostEndTurn);
+    return;
+  }
+  hostTriggerTile(playerId, tileIdx, chainDepth);
+}
+
+function hostTriggerChance(p, chainDepth) {
+  chainDepth = chainDepth || 0;
+  let card = CHANCE_CARDS[Math.floor(Math.random() * CHANCE_CARDS.length)];
+  if (forcedChanceId) {
+    card = CHANCE_CARDS.find((c) => c.id === forcedChanceId) || card;
+    forcedChanceId = null;
+  }
   let desc = card.desc;
   let delta = card.delta;
   let moveSteps = 0;
@@ -1095,18 +1120,30 @@ function hostTriggerChance(p) {
     if (moveSteps !== 0) {
       const from = p.pos;
       const rawTo = from + moveSteps;
-      const passedStart = moveSteps > 0 && rawTo >= 24;
       const to = ((rawTo % 24) + 24) % 24;
+      // 繞圈獎勵只算「往前」經過或踩中起點；後退（香蕉皮）一律不給
+      const landedStart = moveSteps > 0 && to === 0;
+      const passedStart = moveSteps > 0 && rawTo >= 24 && to !== 0;
       p.pos = to;
-      if (passedStart) { p.score += 200; p.laps++; }
+      let lapText = "";
+      if (landedStart) {
+        p.score += 300;
+        p.laps++;
+        lapText = " 踩中起點大獎 +300 分！";
+      } else if (passedStart) {
+        p.score += 200;
+        p.laps++;
+        lapText = " 經過起點 +200 分！";
+      }
       S.phase = "moving";
       S.animSeq++;
-      S.anim = { seq: S.animSeq, type: "move", playerId: p.id, from, steps: moveSteps, to, lap: passedStart };
-      setBanner((moveSteps > 0 ? "🚀 " : "🍌 ") + p.name + (moveSteps > 0 ? " 前進 " + moveSteps : " 後退 " + Math.abs(moveSteps)) + " 格！" + (passedStart ? " 經過起點 +200 分！" : ""));
+      S.anim = { seq: S.animSeq, type: "move", playerId: p.id, from, steps: moveSteps, to, lap: landedStart || passedStart };
+      setBanner((moveSteps > 0 ? "🚀 " : "🍌 ") + p.name + (moveSteps > 0 ? " 前進 " + moveSteps : " 後退 " + Math.abs(moveSteps)) + " 格！" + lapText);
       pushState();
+      // 移動動畫＋落點提示播完後，結算新格子的效果（題目、道具、起點…），不再直接結束回合
       setHostTimer(Math.abs(moveSteps) * 280 + 2300, () => {
         if (checkImmediateScoreEnd()) return;
-        hostEndTurn();
+        hostResolveLanding(p.id, to, chainDepth + 1);
       });
     } else {
       hostEndTurn();
@@ -2211,6 +2248,8 @@ if (DEBUG) {
       total: QUESTIONS.length,
       current: S && S.q ? { idx: S.q.idx, source: S.q.idx < TW_LEN ? "tw" : "opentdb", cat: QUESTIONS[S.q.idx][0], text: QUESTIONS[S.q.idx][3] } : null
     }),
+    forceChance: (cardId) => { if (isHost()) forcedChanceId = cardId; },
+    forceTeleportTo: (tile) => { if (isHost()) forcedTeleportTo = tile; },
     forceQuiz: (mode, catIdx) => {
       if (isHost() && S && S.status === "playing") {
         hostStartQuiz(mode || "BUZZ", currentTurnPlayer()?.id || myId, catIdx == null ? null : catIdx, 150);
