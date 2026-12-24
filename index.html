@@ -8,7 +8,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
 </head>
 <body>
 
@@ -83,9 +91,9 @@
     <div class="card pawn-picker-card" id="pawn-picker-card">
       <div class="card-head">
         <h2>選擇棋子造型與顏色</h2>
-        <span class="picker-preview" id="picker-preview">👑 皇冠騎士</span>
+        <span class="picker-preview" id="picker-preview">🐱 小貓咪</span>
       </div>
-      <div class="setting-label">3D 棋子造型（10 種，不可與他人重複）</div>
+      <div class="setting-label">3D 棋子造型（8 種可愛動物，不可與他人重複）</div>
       <div class="shape-grid" id="shape-grid"></div>
       <div class="setting-label" style="margin-top:10px">棋子顏色（10 色，不可與他人重複）</div>
       <div class="color-grid" id="color-grid"></div>
@@ -149,11 +157,10 @@
         <button class="icon-btn" id="btn-leave-game" type="button" title="離開房間">🚪</button>
       </div>
     </div>
-    <div class="hud-players" id="hud-players"></div>
+    <div class="hud-players player-bar" id="hud-players"></div>
+    <div class="event-banner hidden" id="event-banner"></div>
+    <div class="emote-feed" id="emote-feed" aria-live="polite"></div>
   </header>
-
-  <!-- 中上事件條 -->
-  <div class="event-banner hidden" id="event-banner"></div>
 
   <!-- 表情嗆聲快捷列 -->
   <div class="emote-dock" id="emote-dock">
@@ -392,11 +399,11 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
-<script src="bank.js?v=15"></script>
-<script src="tw-bank.js?v=15"></script>
-<script src="sfx.js?v=15"></script>
-<script src="minority-bank.js?v=15"></script>
-<script type="module" src="board3d.js?v=15"></script>
-<script type="module" src="game.js?v=15"></script>
+<script src="bank.js?v=16"></script>
+<script src="tw-bank.js?v=16"></script>
+<script src="sfx.js?v=16"></script>
+<script src="minority-bank.js?v=16"></script>
+<script type="module" src="board3d.js?v=16"></script>
+<script type="module" src="game.js?v=16"></script>
 </body>
 </html>

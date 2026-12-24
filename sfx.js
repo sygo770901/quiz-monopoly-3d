@@ -56,12 +56,215 @@
     src.start(t);
   }
 
+  /* ===== v16 聖誕八音盒 BGM：Jingle Bells + We Wish You a Merry Christmas ===== */
+  var BGM_VOL = 0.18;
+  var BGM_BPM = 122;
+  var bgmGain = null;
+  var bgmTimer = null;
+  var bgmPlaying = false;
+  var bgmUnlocked = false;
+  var bgmStep = 0;
+  var bgmNextTime = 0;
+  var bgmStepDur = (60 / BGM_BPM) / 2; // 八分音符
+
+  function midiFreq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+
+  // [midi 或 0=休止, 八分音符長度]
+  var JINGLE = [
+    [76,2],[76,2],[76,4],
+    [76,2],[76,2],[76,4],
+    [76,2],[79,2],[72,3],[74,1],
+    [76,8],
+    [77,2],[77,2],[77,3],[77,1],
+    [77,2],[76,2],[76,2],[76,1],[76,1],
+    [76,2],[74,2],[74,2],[76,2],
+    [74,4],[79,4]
+  ];
+  var MERRY = [
+    [67,2],
+    [72,2],[72,1],[74,1],[72,2],[71,2],
+    [69,2],[69,2],[69,2],
+    [74,2],[74,1],[76,1],[74,2],[72,2],
+    [71,2],[67,2],[67,2],
+    [69,2],[74,2],[71,2],
+    [72,6]
+  ];
+  var BGM_SCORE = JINGLE.concat(MERRY);
+  var BGM_BASS = [48, 48, 53, 55, 48, 53, 55, 48];
+
+  function ensureBgmGraph(c) {
+    if (!bgmGain) {
+      bgmGain = c.createGain();
+      bgmGain.gain.value = 0;
+      bgmGain.connect(c.destination);
+    }
+    return bgmGain;
+  }
+
+  function bgmCelesta(c, freq, t, dur) {
+    var out = ensureBgmGraph(c);
+    var partials = [
+      { mul: 1, vol: 0.07, type: "sine" },
+      { mul: 2, vol: 0.018, type: "sine" },
+      { mul: 3, vol: 0.008, type: "sine" }
+    ];
+    for (var i = 0; i < partials.length; i++) {
+      var o = c.createOscillator();
+      var g = c.createGain();
+      o.type = partials[i].type;
+      o.frequency.setValueAtTime(freq * partials[i].mul, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(partials[i].vol, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g);
+      g.connect(out);
+      o.start(t);
+      o.stop(t + dur + 0.03);
+    }
+  }
+
+  function bgmBass(c, midi, t, dur) {
+    var out = ensureBgmGraph(c);
+    var o = c.createOscillator();
+    var o2 = c.createOscillator();
+    var g = c.createGain();
+    o.type = "triangle";
+    o2.type = "sine";
+    o.frequency.setValueAtTime(midiFreq(midi), t);
+    o2.frequency.setValueAtTime(midiFreq(midi + 7), t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.028, t + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g);
+    o2.connect(g);
+    g.connect(out);
+    o.start(t); o2.start(t);
+    o.stop(t + dur + 0.02); o2.stop(t + dur + 0.02);
+  }
+
+  function bgmSleigh(c, t) {
+    var out = ensureBgmGraph(c);
+    var len = Math.max(1, Math.floor(c.sampleRate * 0.07));
+    var buf = c.createBuffer(1, len, c.sampleRate);
+    var data = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    var src = c.createBufferSource();
+    src.buffer = buf;
+    var flt = c.createBiquadFilter();
+    flt.type = "highpass";
+    flt.frequency.setValueAtTime(2400, t);
+    var g = c.createGain();
+    g.gain.setValueAtTime(0.03, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+    src.connect(flt);
+    flt.connect(g);
+    g.connect(out);
+    src.start(t);
+  }
+
+  function scoreEventAt(step) {
+    var cursor = 0;
+    for (var i = 0; i < BGM_SCORE.length; i++) {
+      var len = BGM_SCORE[i][1];
+      if (step === cursor) return BGM_SCORE[i];
+      cursor += len;
+      if (step < cursor) return null;
+    }
+    return null;
+  }
+
+  function scoreLength() {
+    var n = 0;
+    for (var i = 0; i < BGM_SCORE.length; i++) n += BGM_SCORE[i][1];
+    return n;
+  }
+
+  var BGM_STEPS = scoreLength();
+
+  function scheduleBgm() {
+    if (!bgmPlaying || !ctx || muted || document.hidden) return;
+    var horizon = ctx.currentTime + 0.16;
+    while (bgmNextTime < horizon) {
+      var ev = scoreEventAt(bgmStep);
+      if (ev && ev[0]) bgmCelesta(ctx, midiFreq(ev[0]), bgmNextTime, Math.max(0.16, ev[1] * bgmStepDur * 0.92));
+      if (bgmStep % 2 === 1) bgmSleigh(ctx, bgmNextTime);
+      if (bgmStep % 4 === 0) bgmBass(ctx, BGM_BASS[(bgmStep / 4) % BGM_BASS.length], bgmNextTime, bgmStepDur * 3.4);
+      bgmStep = (bgmStep + 1) % BGM_STEPS;
+      bgmNextTime += bgmStepDur;
+    }
+    bgmTimer = setTimeout(scheduleBgm, 40);
+  }
+
+  function setBgmGain(v) {
+    if (!bgmGain || !ctx) return;
+    var now = ctx.currentTime;
+    bgmGain.gain.cancelScheduledValues(now);
+    bgmGain.gain.setTargetAtTime(v, now, 0.03);
+  }
+
+  function stopBgm(resetGain) {
+    bgmPlaying = false;
+    if (bgmTimer) {
+      clearTimeout(bgmTimer);
+      bgmTimer = null;
+    }
+    if (resetGain) setBgmGain(0);
+  }
+
+  function startBgm() {
+    if (muted || document.hidden || !bgmUnlocked) return;
+    var c = ensureCtx();
+    if (!c) return;
+    ensureBgmGraph(c);
+    setBgmGain(BGM_VOL);
+    if (bgmTimer) {
+      bgmPlaying = true;
+      return;
+    }
+    bgmPlaying = true;
+    if (bgmNextTime < c.currentTime) bgmNextTime = c.currentTime + 0.04;
+    scheduleBgm();
+  }
+
+  function unlockAudio() {
+    bgmUnlocked = true;
+    try {
+      if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === "suspended") ctx.resume();
+      ensureBgmGraph(ctx);
+    } catch (e) {}
+    startBgm();
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) stopBgm(true);
+    else if (!muted && bgmUnlocked) startBgm();
+  });
+
   window.QM_SFX = {
     isMuted: function () { return muted; },
     toggleMute: function () {
       muted = !muted;
       localStorage.setItem("qm3d-mute", muted ? "1" : "0");
+      if (muted) stopBgm(true);
+      else {
+        unlockAudio();
+        startBgm();
+      }
       return muted;
+    },
+    unlock: unlockAudio,
+    startBgm: startBgm,
+    bgmState: function () {
+      return {
+        playing: !!bgmPlaying && !muted && !document.hidden,
+        muted: muted,
+        unlocked: bgmUnlocked,
+        scheduler: bgmTimer ? 1 : 0,
+        gain: bgmGain ? bgmGain.gain.value : 0,
+        ctx: ctx ? ctx.state : "none",
+        step: bgmStep
+      };
     },
     dice: function () {
       for (var i = 0; i < 7; i++) {

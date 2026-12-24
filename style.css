@@ -558,10 +558,11 @@ input:focus { border-color: var(--primary); }
 
 /* Event Banner */
 .event-banner {
-  position: absolute;
-  top: calc(max(6px, env(safe-area-inset-top)) + 72px);
-  left: 50%;
-  transform: translateX(-50%);
+  position: relative;
+  top: auto;
+  left: auto;
+  transform: none;
+  align-self: center;
   max-width: min(92vw, 500px);
   padding: 5px 14px;
   border-radius: 999px;
@@ -767,6 +768,17 @@ input:focus { border-color: var(--primary); }
   color: #2563eb;
   min-height: 20px;
   margin-bottom: 10px;
+}
+.quiz-status.quiz-status-watch {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #fff7ed;
+  border: 1.5px solid #fb923c;
+  color: #9a3412;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.4;
 }
 
 .buzz-area {
@@ -1123,7 +1135,7 @@ input:focus { border-color: var(--primary); }
 
 .shape-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
   margin-top: 6px;
 }
@@ -1207,7 +1219,6 @@ input:focus { border-color: var(--primary); }
 }
 
 @media (min-width: 720px) {
-  .event-banner { top: 82px; }
   .shape-btn { padding: 9px 4px; }
   .shape-btn .sh-ic { font-size: 23px; }
   .shape-btn .sh-nm { font-size: 11.5px; }
@@ -1215,7 +1226,7 @@ input:focus { border-color: var(--primary); }
 
 /* ===== v4.1 頂部列手機精簡與系統訊息位置微調 ===== */
 .event-banner {
-  top: calc(max(6px, env(safe-area-inset-top)) + 88px);
+  top: auto;
 }
 @media (max-width: 719px) {
   .hud-pill { padding: 4px 8px; font-size: 11px; }
@@ -1226,7 +1237,7 @@ input:focus { border-color: var(--primary); }
 }
 @media (min-width: 720px) {
   .event-banner {
-    top: 14px;
+    top: auto;
     max-width: min(50vw, 480px);
   }
 }
@@ -1834,9 +1845,9 @@ input:focus { border-color: var(--primary); }
 }
 /* ===== v10 左上角表情訊息列 ===== */
 .emote-feed {
-  position: absolute;
-  left: 10px;
-  top: calc(max(6px, env(safe-area-inset-top)) + 104px);
+  position: relative;
+  left: auto;
+  top: auto;
   z-index: 14;
   pointer-events: none;
   display: flex;
@@ -1844,7 +1855,9 @@ input:focus { border-color: var(--primary); }
   align-items: flex-start;
   gap: 6px;
   max-width: min(62vw, 320px);
+  margin-top: 2px;
 }
+.emote-feed:empty { display: none; }
 .emote-feed-item {
   --pc: #f59e0b;
   display: inline-flex;
@@ -1871,7 +1884,39 @@ input:focus { border-color: var(--primary); }
   to { opacity: 1; transform: translateX(0) scale(1); }
 }
 @media (max-width: 719px) {
-  .emote-feed { top: calc(max(6px, env(safe-area-inset-top)) + 112px); max-width: 78vw; }
+  .hud-players,
+  .player-bar {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    overflow: visible;
+    padding-bottom: 0;
+  }
+  .hp-pill,
+  .pchip {
+    min-width: 0;
+    width: 100%;
+    gap: 3px;
+    padding: 3px 4px 3px 3px;
+    border-radius: 10px;
+    border-width: 1.5px;
+  }
+  .hp-dot {
+    width: 18px;
+    height: 18px;
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+  .hp-info { min-width: 0; flex: 1; }
+  .hp-name {
+    font-size: 10px;
+    max-width: 100%;
+  }
+  .hp-score { font-size: 11px; }
+  .hp-badges { font-size: 9px; }
+  .hp-fever { font-size: 8px; padding: 0 3px; }
+  .hp-forced { font-size: 8px; padding: 0 3px; }
+  .emote-feed { top: auto; max-width: 78vw; margin-top: 6px; }
   .emote-feed-item { font-size: 12px; padding: 4px 10px 4px 8px; }
 }
 

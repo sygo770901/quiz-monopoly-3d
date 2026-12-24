@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS } from "./board3d.js?v=15";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape } from "./board3d.js?v=16";
 
 /* =========================================================
    大富翁搶答競速 3D — 完整多人連線與遊戲主引擎
@@ -67,7 +67,11 @@ const AVATARS = ["🦊", "🐧", "🐱", "🐶", "🐼", "🐰", "🐸", "🦁"]
 const COLORS = PAWN_COLORS.map((c) => c.hex);
 const SHAPE_BY_ID = Object.fromEntries(PAWN_SHAPES.map((s) => [s.id, s]));
 const COLOR_BY_ID = Object.fromEntries(PAWN_COLORS.map((c) => [c.id, c]));
-function shapeOf(id) { return SHAPE_BY_ID[id] || PAWN_SHAPES[0]; }
+function shapeOf(id) { return SHAPE_BY_ID[resolvePawnShape(id)] || PAWN_SHAPES[0]; }
+function preferredShapeId() {
+  try { return resolvePawnShape(localStorage.getItem("qm3d-shape") || PAWN_SHAPES[0].id); }
+  catch (e) { return PAWN_SHAPES[0].id; }
+}
 function colorOf(id) { return COLOR_BY_ID[id] || PAWN_COLORS[0]; }
 const BOT_POOL = [
   { name: "小狐狸", av: "🦊" },
@@ -75,7 +79,9 @@ const BOT_POOL = [
   { name: "貓咪隊長", av: "🐱" },
   { name: "柴犬博士", av: "🐶" },
   { name: "熊貓俠", av: "🐼" },
-  { name: "兔子糖", av: "🐰" }
+  { name: "兔子糖", av: "🐰" },
+  { name: "北極熊", av: "🐻‍❄️" },
+  { name: "小豬仔", av: "🐷" }
 ];
 
 const TW_QUESTIONS = (window.TW_BANK && window.TW_BANK.qs) ? window.TW_BANK.qs : [];
@@ -199,6 +205,7 @@ const shuffle = (arr) => {
 };
 const randItem = () => NORMAL_ITEM_IDS[Math.floor(Math.random() * NORMAL_ITEM_IDS.length)];
 
+let appliedPrefShape = false;
 let myId = sessionStorage.getItem("qm3d-id");
 if (!myId) {
   myId = Math.random().toString(36).slice(2, 10);
@@ -255,7 +262,14 @@ function showScreen(name) {
 function syncMuteBtn() {
   $("btn-mute").textContent = window.QM_SFX.isMuted() ? "🔇" : "🔊";
 }
+function unlockGameAudio() {
+  if (window.QM_SFX && window.QM_SFX.unlock) window.QM_SFX.unlock();
+}
+["pointerdown", "touchstart", "keydown"].forEach((ev) => {
+  document.addEventListener(ev, unlockGameAudio, { passive: true });
+});
 $("btn-mute").addEventListener("click", () => {
+  unlockGameAudio();
   window.QM_SFX.toggleMute();
   syncMuteBtn();
 });
@@ -399,6 +413,7 @@ const L = {
   deadline: 0,
   dur: 0,
   openedAt: 0,
+  openedKey: "",
   buzzedKey: "",
   lastTickSec: -1,
   modalItemIdx: -1,
@@ -494,6 +509,7 @@ function nameOf(id) {
 
 function enterRoom(code, asHost) {
   leaveRoom(true);
+  appliedPrefShape = false;
   const name = myName();
   R = { code, ch: null, present: {}, joinedAt: Date.now(), seenHost: false, asHost, gotState: false, ready: false };
   S = asHost ? freshState() : null;
@@ -662,6 +678,8 @@ function currentTimedObj() {
 function onState(ns) {
   if (!R) return;
   if (S && ns.hostId !== S.hostId && R.present[S.hostId] && ns.hostId !== myId && S.hostId === myId) return;
+  // 忽略延遲抵達的舊狀態封包，避免舊 buzz 蓋掉較新的 answer
+  if (S && ns.hostId === S.hostId && typeof ns.v === "number" && typeof S.v === "number" && ns.v <= S.v) return;
   R.gotState = true;
   S = ns;
   const timedObj = currentTimedObj();
@@ -751,6 +769,7 @@ function hostSyncPicks() {
   // 先保留既有有效且不重複的真人選擇
   humans.forEach((h) => {
     const pk = S.picks[h.id];
+    if (pk && pk.shape) pk.shape = resolvePawnShape(pk.shape);
     if (pk && SHAPE_BY_ID[pk.shape] && !usedShapes.has(pk.shape)) {
       usedShapes.add(pk.shape);
     } else if (pk) {
@@ -765,6 +784,7 @@ function hostSyncPicks() {
 
   // 保留既有有效且不重複的電腦選擇
   (S.bots || []).forEach((b) => {
+    if (b.shape) b.shape = resolvePawnShape(b.shape);
     if (b.shape && SHAPE_BY_ID[b.shape] && !usedShapes.has(b.shape)) usedShapes.add(b.shape);
     else b.shape = null;
     if (b.color && COLOR_BY_ID[b.color] && !usedColors.has(b.color)) usedColors.add(b.color);
@@ -784,7 +804,16 @@ function hostSyncPicks() {
 
   humans.forEach((h) => {
     if (!S.picks[h.id]) S.picks[h.id] = { shape: null, color: null };
-    if (!S.picks[h.id].shape) S.picks[h.id].shape = nextShape();
+    if (!S.picks[h.id].shape) {
+      if (h.id === myId) {
+        const pref = preferredShapeId();
+        if (!usedShapes.has(pref)) {
+          usedShapes.add(pref);
+          S.picks[h.id].shape = pref;
+        }
+      }
+      if (!S.picks[h.id].shape) S.picks[h.id].shape = nextShape();
+    }
     if (!S.picks[h.id].color) S.picks[h.id].color = nextColor();
   });
 
@@ -860,8 +889,9 @@ function onIntent(m) {
     });
     const cur = S.picks[m.from] || { shape: PAWN_SHAPES[0].id, color: PAWN_COLORS[0].id };
     let changed = false;
-    if (m.shape && SHAPE_BY_ID[m.shape] && !takenShapes.has(m.shape) && cur.shape !== m.shape) {
-      cur.shape = m.shape;
+    const nextShapeId = m.shape ? resolvePawnShape(m.shape) : null;
+    if (nextShapeId && SHAPE_BY_ID[nextShapeId] && !takenShapes.has(nextShapeId) && cur.shape !== nextShapeId) {
+      cur.shape = nextShapeId;
       changed = true;
     }
     if (m.color && COLOR_BY_ID[m.color] && !takenColors.has(m.color) && cur.color !== m.color) {
@@ -3579,7 +3609,6 @@ function handleClientEffects() {
     if (pk !== L.lastPhaseKey) {
       L.lastPhaseKey = pk;
       if (S.q.phase === "buzz") {
-        L.openedAt = performance.now();
         L.buzzedKey = "";
       } else if (S.q.phase === "answer") {
         window.QM_SFX.buzz();
@@ -3888,7 +3917,7 @@ function renderWaitingRoom() {
   const total = humans.length + bots.length;
   $("room-count").textContent = total + "/" + MAX_PLAYERS;
 
-  const canAddBot = isHost() && bots.length < 3 && total < MAX_PLAYERS;
+  const canAddBot = isHost() && total < MAX_PLAYERS;
   $("btn-add-bot").classList.toggle("hidden", !canAddBot);
 
   // 頂部步驟導引條（依房主 / 加入玩家顯示專屬操作導引）
@@ -3931,19 +3960,27 @@ function renderWaitingRoom() {
 
   // 渲染棋子造型與顏色選擇器（已被其他人/電腦選走的鎖定不可重複）
   const myPick = picks[myId] || { shape: PAWN_SHAPES[0].id, color: PAWN_COLORS[0].id };
+  myPick.shape = resolvePawnShape(myPick.shape);
   const mySh = shapeOf(myPick.shape);
   const myCo = colorOf(myPick.color);
   const takenShapes = new Set();
   const takenColors = new Set();
   Object.entries(picks).forEach(([id, pk]) => {
     if (id === myId || !pk) return;
-    if (pk.shape) takenShapes.add(pk.shape);
+    if (pk.shape) takenShapes.add(resolvePawnShape(pk.shape));
     if (pk.color) takenColors.add(pk.color);
   });
   bots.forEach((b) => {
-    if (b.shape) takenShapes.add(b.shape);
+    if (b.shape) takenShapes.add(resolvePawnShape(b.shape));
     if (b.color) takenColors.add(b.color);
   });
+  if (!appliedPrefShape) {
+    appliedPrefShape = true;
+    const pref = preferredShapeId();
+    if (pref && pref !== myPick.shape && !takenShapes.has(pref)) {
+      sendIntent({ type: "pick_pawn", shape: pref });
+    }
+  }
 
   $("picker-preview").innerHTML = '<span class="pp-dot" style="background:' + myCo.hex + '"></span>' + esc(mySh.icon + " " + mySh.name + " · " + myCo.name);
 
@@ -3961,6 +3998,7 @@ function renderWaitingRoom() {
     btn.addEventListener("click", () => {
       const shape = btn.getAttribute("data-shape");
       if (shape && shape !== myPick.shape) {
+        try { localStorage.setItem("qm3d-shape", resolvePawnShape(shape)); } catch (e) {}
         sendIntent({ type: "pick_pawn", shape });
       }
     });
@@ -4052,7 +4090,7 @@ function renderGameHUD() {
     const badges = (p.shield ? "🛡️" : "") + (p.doubleNext ? "✨" : "") + (p.goldenDouble ? "⚡" : "") + (p.fiftyFifty ? "✂️" : "") + (p.frozen ? "❄️" : "");
     const feverTag = isFever ? '<span class="hp-fever">🔥×1.5</span>' : ((p.streak || 0) === 2 ? '<span class="hp-badges">🔥2</span>' : "");
     const forcedTag = (p.forcedCat != null && CATS[p.forcedCat]) ? '<span class="hp-forced">🎯' + esc(CATS[p.forcedCat].name) + '</span>' : "";
-    return '<div class="hp-pill' + (isAct ? " active" : "") + (isFever ? " fever" : "") + '">' +
+    return '<div class="hp-pill pchip' + (isAct ? " active" : "") + (isFever ? " fever" : "") + '">' +
       '<span class="hp-dot" style="background:' + c + '">' + esc(p.av) + "</span>" +
       '<div class="hp-info"><span class="hp-name">' + esc(p.name) + '</span><span class="hp-score">' + p.score + "</span></div>" +
       feverTag +
@@ -4154,6 +4192,15 @@ function renderQuizModal() {
   const qq = QUESTIONS[q.idx];
   const cat = (qq && CATS[qq[0]]) || { name: "分類", color: "#7c3aed" };
   const me = rosterP(myId);
+  const quizStatusEl = $("quiz-status");
+  quizStatusEl.classList.remove("quiz-status-watch");
+  if (q.phase === "buzz") {
+    const openKey = q.seq + ":" + q.round;
+    if (L.openedKey !== openKey) {
+      L.openedKey = openKey;
+      L.openedAt = performance.now();
+    }
+  }
 
   const isDuel = q.mode === "DUEL" && q.duel;
   const badgeText = isDuel
@@ -4238,9 +4285,12 @@ function renderQuizModal() {
     revealEl.classList.add("hidden");
 
     const canAnswer = q.answering === myId;
-    $("quiz-status").textContent = canAnswer
-      ? "🔥 輪到你作答！快選一個答案！"
-      : "👀 " + nameOf(q.answering) + " 正在作答中…";
+    if (canAnswer) {
+      $("quiz-status").textContent = "🔥 輪到你作答！快選一個答案！";
+    } else {
+      $("quiz-status").textContent = "👀 " + nameOf(q.answering) + " 搶先作答中（答錯會重開搶答）…";
+      $("quiz-status").classList.add("quiz-status-watch");
+    }
 
     const labels = ["A", "B", "C", "D"];
     optsGrid.innerHTML = [0, 1, 2, 3].map((i) => {
@@ -4920,7 +4970,7 @@ function onRemoteEmote(payload) {
   window.QM_SFX.emote(payload.emoteId);
 }
 
-/* v10: 左上角表情訊息列（最多 3 則，約 3.2 秒後淡出） */
+/* v10: 左上角表情訊息列（約 3.2 秒後淡出；不限制同時顯示則數） */
 function pushEmoteFeed(playerId, emoteId) {
   const em = EMOTE_BY_ID[emoteId];
   if (!em) return;
@@ -4930,7 +4980,7 @@ function pushEmoteFeed(playerId, emoteId) {
     feed.id = "emote-feed";
     feed.className = "emote-feed";
     feed.setAttribute("aria-live", "polite");
-    $("scr-game").appendChild(feed);
+    ($("hud-players")?.parentElement || $("scr-game")).appendChild(feed);
   }
   const p = rosterP(playerId);
   const item = document.createElement("div");
@@ -4939,7 +4989,6 @@ function pushEmoteFeed(playerId, emoteId) {
   if (p && p.colorHex) item.style.setProperty("--pc", p.colorHex);
   item.innerHTML = '<span class="ef-who">' + esc(p ? p.av : "") + " " + esc(p ? p.name : nameOf(playerId)) + '：</span><span class="ef-msg">' + em.icon + " " + esc(em.text) + "</span>";
   feed.appendChild(item);
-  while (feed.children.length > 3) feed.removeChild(feed.firstElementChild);
   setTimeout(() => {
     item.classList.add("fade");
     setTimeout(() => item.remove(), 380);
@@ -5766,7 +5815,7 @@ $("btn-native-share").addEventListener("click", async () => {
 
 $("btn-add-bot").addEventListener("click", () => {
   if (!isHost() || !S || S.status !== "lobby") return;
-  if (S.bots.length >= 3 || presentList().length + S.bots.length >= MAX_PLAYERS) return;
+  if (presentList().length + S.bots.length >= MAX_PLAYERS) return;
   const usedNames = new Set(S.bots.map((b) => b.name));
   const pick = BOT_POOL.find((b) => !usedNames.has(b.name)) || BOT_POOL[S.bots.length % BOT_POOL.length];
   S.bots.push({ id: "bot-" + rid(4), name: pick.name, av: pick.av, shape: null, color: null });
@@ -5899,6 +5948,8 @@ if (DEBUG) {
       if (p) { p.pos = pos; pushState(); }
     },
     getBoard: () => board3d,
+    getArtStatus: () => (board3d && board3d.getArtStatus ? board3d.getArtStatus() : null),
+    waitArt: () => (board3d && board3d.artReady ? board3d.artReady : Promise.resolve(null)),
     animBusy: () => L.animBusy || L.pendingAnims.length > 0,
     pawnTile: (id) => (board3d ? board3d.pawnTile(id) : -1),
     getQuestionMeta: () => ({
