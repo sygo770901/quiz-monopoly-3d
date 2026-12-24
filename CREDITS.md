@@ -6,7 +6,7 @@
 - 3D 繪圖引擎：Three.js（MIT 授權，從 jsDelivr CDN 載入 `three@0.160.0` 與對應 `GLTFLoader`）。
 - 即時連線：Supabase Realtime（supabase-js，MIT 授權，從 jsDelivr CDN 載入）。
 - 字型：Google Fonts — Noto Sans TC、Baloo 2（SIL Open Font License）。
-- 音效：瀏覽器 Web Audio API 即時合成，沒有使用外部音檔。
+- 音效與背景音樂：瀏覽器 Web Audio API 即時合成，沒有使用外部音檔。背景音樂以八音盒音色演奏公有領域聖誕旋律《Jingle Bells》與《We Wish You a Merry Christmas》。
 - 3D 動物棋子：Kenney — Cube Pets（https://kenney.nl/assets/cube-pets），授權 CC0 1.0（https://creativecommons.org/publicdomain/zero/1.0/）。本專案使用貓、狗、企鵝、北極熊、兔子、狐狸、小豬、貓熊共 8 隻模型。
 - 3D 雪景小鎮與中央聖誕樹：Kenney — Holiday Kit（https://kenney.nl/assets/holiday-kit），授權 CC0 1.0（https://creativecommons.org/publicdomain/zero/1.0/）。
 - 3D 格子漂浮道具：Kenney — Platformer Kit（https://kenney.nl/assets/platformer-kit），授權 CC0 1.0（https://creativecommons.org/publicdomain/zero/1.0/）。命運格使用套件內問號箱子 `crate-item`，小遊戲格使用立體星星 `star`。

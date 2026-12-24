@@ -262,7 +262,14 @@ function showScreen(name) {
 function syncMuteBtn() {
   $("btn-mute").textContent = window.QM_SFX.isMuted() ? "🔇" : "🔊";
 }
+function unlockGameAudio() {
+  if (window.QM_SFX && window.QM_SFX.unlock) window.QM_SFX.unlock();
+}
+["pointerdown", "touchstart", "keydown"].forEach((ev) => {
+  document.addEventListener(ev, unlockGameAudio, { passive: true });
+});
 $("btn-mute").addEventListener("click", () => {
+  unlockGameAudio();
   window.QM_SFX.toggleMute();
   syncMuteBtn();
 });
