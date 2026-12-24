@@ -670,6 +670,23 @@ export class PartyBoard3D {
         coin.castShadow = true;
         this.scene.add(coin);
         this.floaters.push({ mesh: coin, baseY: 0.96, phase: idx * 0.8, spin: 2.4 });
+      } else if (tile.type === "MINIGAME") {
+        const mgGrp = new THREE.Group();
+        const die = new THREE.Mesh(
+          new THREE.BoxGeometry(0.32, 0.32, 0.32),
+          new THREE.MeshStandardMaterial({ color: 0xec4899, emissive: 0x9d174d, emissiveIntensity: 0.32, roughness: 0.22, metalness: 0.25 })
+        );
+        die.rotation.set(0.45, 0.6, 0.35);
+        die.castShadow = true;
+        const halo = new THREE.Mesh(
+          new THREE.TorusGeometry(0.28, 0.04, 10, 24),
+          new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xca8a04, emissiveIntensity: 0.45, roughness: 0.2, metalness: 0.65 })
+        );
+        halo.rotation.x = Math.PI / 2.6;
+        mgGrp.add(die, halo);
+        mgGrp.position.set(pos.x + cornerOff.x, 1.0, pos.z + cornerOff.z);
+        this.scene.add(mgGrp);
+        this.floaters.push({ mesh: mgGrp, baseY: 1.0, phase: idx * 0.85, spin: 2.1 });
       }
     });
 

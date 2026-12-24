@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 
@@ -292,6 +292,22 @@
     </div>
   </div>
 
+
+  <!-- 🎪 小遊戲格 3 合 1 Modal (v12) -->
+  <div class="modal-backdrop hidden" id="modal-minigame">
+    <div class="modal-card mg-card" id="mg-card">
+      <div class="duel-head">
+        <span class="duel-badge mg-badge" id="mg-badge">🎪 派對小遊戲</span>
+        <span class="quiz-timer-num" id="mg-timer-num">5</span>
+      </div>
+      <div class="timer-track"><div class="timer-fill mg-fill" id="mg-timer-fill"></div></div>
+      <div class="mg-ready-banner hidden" id="mg-notice"></div>
+      <h3 class="duel-title mg-title" id="mg-title">派對小遊戲</h3>
+      <p class="sub center mg-sub" id="mg-sub"></p>
+      <div id="mg-body" class="mg-body"></div>
+    </div>
+  </div>
+
   <!-- 觀戰起鬨貼紙列與飛過特效層 (v11) -->
   <div class="heckle-bar hidden" id="heckle-bar">
     <span class="heckle-label">起鬨</span>
@@ -329,10 +345,10 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
-<script src="bank.js?v=11"></script>
-<script src="tw-bank.js?v=11"></script>
-<script src="sfx.js?v=11"></script>
-<script type="module" src="board3d.js?v=11"></script>
-<script type="module" src="game.js?v=11"></script>
+<script src="bank.js?v=12"></script>
+<script src="tw-bank.js?v=12"></script>
+<script src="sfx.js?v=12"></script>
+<script type="module" src="board3d.js?v=12"></script>
+<script type="module" src="game.js?v=12"></script>
 </body>
 </html>

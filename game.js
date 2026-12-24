@@ -82,7 +82,7 @@ const TILES = [
   { type: "SOLO",      short: "獨享",     icon: "🎯", color: "#0ea5e9", badge: "個人" },
   { type: "CHANCE",    short: "命運",     icon: "🎴", color: "#f97316", badge: "事件" },
   { type: "DUEL",      short: "單挑PK",   icon: "⚔️", color: "#e11d48", badge: "1v1" },
-  { type: "CATEGORY",  short: "科學",     icon: "🔬", color: "#10b981", badge: "分類", catIdx: 3 },
+  { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "3合1" },
   { type: "MINE_TILE", short: "佈雷站",   icon: "💥", color: "#475569", badge: "埋雷" },
   { type: "CATEGORY",  short: "動漫",     icon: "✨", color: "#ec4899", badge: "分類", catIdx: 2 },
   // Side 1: #10..#19
@@ -98,7 +98,7 @@ const TILES = [
   { type: "ITEM",      short: "道具",     icon: "🎁", color: "#8b5cf6", badge: "抽卡" },
   // Side 2: #20..#29
   { type: "BUZZ",      short: "超級搶答", icon: "⚡", color: "#b91c1c", badge: "+250", pts: 250 },
-  { type: "CATEGORY",  short: "音樂",     icon: "🎵", color: "#db2777", badge: "分類", catIdx: 7 },
+  { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "3合1" },
   { type: "CHANCE",    short: "命運",     icon: "🎴", color: "#f97316", badge: "事件" },
   { type: "SOLO",      short: "獨享",     icon: "🎯", color: "#0ea5e9", badge: "個人" },
   { type: "BOMB",      short: "炸彈接力", icon: "💣", color: "#dc2626", badge: "6秒" },
@@ -113,7 +113,7 @@ const TILES = [
   { type: "ITEM",      short: "道具",     icon: "🎁", color: "#8b5cf6", badge: "抽卡" },
   { type: "SOLO",      short: "獨享",     icon: "🎯", color: "#0ea5e9", badge: "個人" },
   { type: "BOMB",      short: "炸彈接力", icon: "💣", color: "#dc2626", badge: "6秒" },
-  { type: "CATEGORY",  short: "運動",     icon: "⚽", color: "#059669", badge: "分類", catIdx: 6 },
+  { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "3合1" },
   { type: "DUEL",      short: "單挑PK",   icon: "⚔️", color: "#e11d48", badge: "1v1" },
   { type: "BUZZ",      short: "搶答",     icon: "⚡", color: "#ef4444", badge: "全場" },
   { type: "BONUS",     short: "紅利",     icon: "💰", color: "#eab308", badge: "+120" },
@@ -590,6 +590,7 @@ function migrateHost() {
           S.phase = "turn_ready";
           S.q = null;
           S.chance = null;
+          S.mg = null;
         }
         pushState();
         scheduleBotTurnIfNeeded();
@@ -607,7 +608,7 @@ function onState(ns) {
   if (S && ns.hostId !== S.hostId && R.present[S.hostId] && ns.hostId !== myId && S.hostId === myId) return;
   R.gotState = true;
   S = ns;
-  const timedObj = (S.phase === "quiz" && S.q) ? S.q : ((S.phase === "duel_setup" || S.phase === "duel_bet") && S.duel) ? S.duel : (S.phase === "bomb_relay" && S.bomb) ? S.bomb : (S.phase === "cat_pick" && S.catPick) ? S.catPick : (S.phase === "shield_counter" && S.counter) ? S.counter : null;
+  const timedObj = (S.phase === "quiz" && S.q) ? S.q : ((S.phase === "duel_setup" || S.phase === "duel_bet") && S.duel) ? S.duel : (S.phase === "bomb_relay" && S.bomb) ? S.bomb : (S.phase === "cat_pick" && S.catPick) ? S.catPick : (S.phase === "shield_counter" && S.counter) ? S.counter : (S.phase === "minigame" && S.mg) ? S.mg : null;
   if (timedObj && typeof timedObj.remain === "number") {
     L.deadline = Date.now() + timedObj.remain;
     L.dur = timedObj.dur || timedObj.remain;
@@ -655,10 +656,11 @@ function pushState() {
   if (S.bomb && S.phase === "bomb_relay") S.bomb.remain = hostRemain();
   if (S.catPick && S.phase === "cat_pick") S.catPick.remain = hostRemain();
   if (S.counter && S.phase === "shield_counter") S.counter.remain = hostRemain();
+  if (S.mg && S.phase === "minigame") S.mg.remain = hostRemain();
   const snap = JSON.parse(JSON.stringify(S));
   R.ch.send({ type: "broadcast", event: "state", payload: snap });
   R.gotState = true;
-  const timedObj = (S.phase === "quiz" && S.q) ? S.q : ((S.phase === "duel_setup" || S.phase === "duel_bet") && S.duel) ? S.duel : (S.phase === "bomb_relay" && S.bomb) ? S.bomb : (S.phase === "cat_pick" && S.catPick) ? S.catPick : (S.phase === "shield_counter" && S.counter) ? S.counter : null;
+  const timedObj = (S.phase === "quiz" && S.q) ? S.q : ((S.phase === "duel_setup" || S.phase === "duel_bet") && S.duel) ? S.duel : (S.phase === "bomb_relay" && S.bomb) ? S.bomb : (S.phase === "cat_pick" && S.catPick) ? S.catPick : (S.phase === "shield_counter" && S.counter) ? S.counter : (S.phase === "minigame" && S.mg) ? S.mg : null;
   if (timedObj && typeof timedObj.remain === "number") {
     L.deadline = Date.now() + timedObj.remain;
     L.dur = timedObj.dur || timedObj.remain;
@@ -847,6 +849,14 @@ function onIntent(m) {
     hostDuelBet(m.from, m.pick);
   } else if (m.type === "bomb_answer") {
     hostBombAnswer(m.from, m.opt);
+  } else if (m.type === "mg_dice2_roll") {
+    hostMgDice2Roll(m.from);
+  } else if (m.type === "mg_mem_buzz") {
+    hostMgMemBuzz(m.from);
+  } else if (m.type === "mg_mem_flip") {
+    hostMgMemFlip(m.from, m.idx);
+  } else if (m.type === "mg_rps_pick") {
+    hostMgRpsPick(m.from, m.hand);
   }
 }
 
@@ -874,6 +884,7 @@ function hostStartGame() {
   S.bomb = null;
   S.catPick = null;
   S.counter = null;
+  S.mg = null;
   S.lastLiveItem = null;
   S.mines = {};
   S.lastBlast = null;
@@ -1320,6 +1331,11 @@ function hostTriggerTile(playerId, tileIdx, chainDepth) {
     return;
   }
 
+  if (tile.type === "MINIGAME") {
+    hostStartMinigame(p.id);
+    return;
+  }
+
   if (tile.type === "CHANCE") {
     hostTriggerChance(p, chainDepth || 0);
     return;
@@ -1648,6 +1664,443 @@ function scheduleBotBombAnswerIfNeeded(playerId) {
     const pick = Math.random() < 0.70 ? correctIdx : ((correctIdx + 1 + Math.floor(Math.random() * 3)) % 4);
     hostBombAnswer(playerId, pick);
   });
+}
+
+
+/* ---------- v12 🎪 小遊戲格 3 合 1 引擎 ---------- */
+const MEM_ICONS = ["🍕", "🐱", "🚀", "🎸", "🍩", "🐼", "⚽", "👑", "🌈", "🌵"];
+const RPS_META = {
+  scissors: { id: "scissors", icon: "✌️", label: "剪刀" },
+  rock:     { id: "rock",     icon: "✊", label: "石頭" },
+  paper:    { id: "paper",    icon: "✋", label: "布" }
+};
+const RPS_KEYS = ["scissors", "rock", "paper"];
+let forcedMinigameKind = null; // 僅 debug=1 測試用
+let mgSecretRpsHands = {};     // 房主私有：開牌前不廣播給其他玩家
+let mgBotMemPartner = null;    // 電腦記憶配對目標索引
+
+function shuffleArr(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+  }
+  return a;
+}
+
+function hostStartMinigame(playerId) {
+  stopHostTimer();
+  clearBotTimers();
+  const kinds = ["dice2", "memory", "rps"];
+  let kind = (DEBUG && forcedMinigameKind && kinds.includes(forcedMinigameKind))
+    ? forcedMinigameKind
+    : kinds[Math.floor(Math.random() * kinds.length)];
+  forcedMinigameKind = null;
+  S.mgSeq = (S.mgSeq || 0) + 1;
+  S.phase = "minigame";
+  if (kind === "dice2") hostStartMgDice2(playerId);
+  else if (kind === "memory") hostStartMgMemory(playerId);
+  else hostStartMgRps(playerId);
+}
+
+function hostFinishMinigame() {
+  if (!S || S.status !== "playing") return;
+  stopHostTimer();
+  clearBotTimers();
+  S.mg = null;
+  mgSecretRpsHands = {};
+  mgBotMemPartner = null;
+  if (checkImmediateScoreEnd()) return;
+  hostEndTurn();
+}
+
+/* --- 1. 🎲 兩顆骰子比大小 --- */
+function hostStartMgDice2(starterId) {
+  const seq = S.mgSeq;
+  S.mg = {
+    seq,
+    kind: "dice2",
+    sub: "dice2_roll",
+    starterId,
+    dur: 5000,
+    remain: 5000,
+    rolls: {},
+    rollSeq: 0,
+    winners: [],
+    awardEach: 0
+  };
+  setBanner("🎲 小遊戲：兩顆骰子比大小！5 秒內擲出最高點數拿 +150 分！");
+  setHostTimer(5000, () => hostMgDice2Finish(seq));
+  pushState();
+  S.roster.filter((r) => r.isBot).forEach((bot) => {
+    const delay = 800 + Math.floor(Math.random() * 1400);
+    addBotTimer(delay, () => hostMgDice2Roll(bot.id));
+  });
+}
+
+function hostMgDice2Roll(playerId) {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "dice2" || S.mg.sub !== "dice2_roll") return;
+  if (!rosterP(playerId) || S.mg.rolls[playerId]) return;
+  const d1 = 1 + Math.floor(Math.random() * 6);
+  const d2 = 1 + Math.floor(Math.random() * 6);
+  S.mg.rolls[playerId] = { d1, d2, sum: d1 + d2 };
+  S.mg.rollSeq = (S.mg.rollSeq || 0) + 1;
+  const allDone = S.roster.every((r) => !!S.mg.rolls[r.id]);
+  if (allDone) {
+    const seq = S.mg.seq;
+    pushState();
+    setHostTimer(350, () => hostMgDice2Finish(seq));
+  } else {
+    pushState();
+  }
+}
+
+function hostMgDice2Finish(expectedSeq) {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "dice2" || S.mg.sub !== "dice2_roll") return;
+  if (expectedSeq && S.mg.seq !== expectedSeq) return;
+  stopHostTimer();
+  clearBotTimers();
+  S.roster.forEach((r) => {
+    if (!S.mg.rolls[r.id]) {
+      const d1 = 1 + Math.floor(Math.random() * 6);
+      const d2 = 1 + Math.floor(Math.random() * 6);
+      S.mg.rolls[r.id] = { d1, d2, sum: d1 + d2 };
+    }
+  });
+  let maxSum = 0;
+  S.roster.forEach((r) => {
+    if (S.mg.rolls[r.id].sum > maxSum) maxSum = S.mg.rolls[r.id].sum;
+  });
+  const winners = S.roster.filter((r) => S.mg.rolls[r.id].sum === maxSum).map((r) => r.id);
+  const awardEach = Math.round(150 / Math.max(1, winners.length));
+  winners.forEach((wid) => {
+    const wp = rosterP(wid);
+    if (wp) wp.score += awardEach;
+  });
+  S.mg.sub = "dice2_result";
+  S.mg.winners = winners;
+  S.mg.awardEach = awardEach;
+  S.mg.maxSum = maxSum;
+  S.mg.dur = 3500;
+  const winNames = winners.map(nameOf).join("、");
+  setBanner("🎲 骰子比大小揭曉！" + winNames + " 擲出最高 " + maxSum + " 點，獲得 +" + awardEach + " 分！");
+  setHostTimer(3500, hostFinishMinigame);
+  pushState();
+}
+
+/* --- 2. 🃏 記憶翻牌接力（20 張牌 / 10 秒記 / 5 秒搶 / 15 秒翻 / 3 秒緩衝） --- */
+function hostStartMgMemory(starterId) {
+  const seq = S.mgSeq;
+  const deck = shuffleArr(MEM_ICONS.concat(MEM_ICONS)).map((icon) => ({ icon, matchedBy: null }));
+  const scores = {};
+  const pairs = {};
+  S.roster.forEach((r) => { scores[r.id] = 0; pairs[r.id] = 0; });
+  S.mg = {
+    seq,
+    kind: "memory",
+    sub: "mem_peek",
+    starterId,
+    dur: 10000,
+    remain: 10000,
+    cards: deck,
+    open: [],
+    activeId: null,
+    usedIds: [],
+    scores,
+    pairs,
+    buzzWinnerId: null,
+    mismatchLock: false,
+    lastMatch: null,
+    lastMismatchSeq: 0,
+    noticeSeq: 0,
+    noticeText: ""
+  };
+  mgBotMemPartner = null;
+  setBanner("🃏 小遊戲：記憶翻牌接力！全場 10 秒記憶 20 張牌！");
+  setHostTimer(10000, () => hostMgMemStartBuzz(seq));
+  pushState();
+}
+
+function hostMgMemStartBuzz(expectedSeq) {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "memory" || S.mg.sub !== "mem_peek") return;
+  if (expectedSeq && S.mg.seq !== expectedSeq) return;
+  stopHostTimer();
+  clearBotTimers();
+  const seq = S.mg.seq;
+  S.mg.sub = "mem_buzz";
+  S.mg.dur = 5000;
+  S.mg.open = [];
+  setBanner("⚡ 牌蓋上了！5 秒搶答先手翻牌權！");
+  setHostTimer(5000, () => {
+    if (!S || !S.mg || S.mg.seq !== seq || S.mg.sub !== "mem_buzz") return;
+    const pick = S.roster[Math.floor(Math.random() * S.roster.length)];
+    if (pick) {
+      S.mg.buzzWinnerId = pick.id;
+      hostMgMemStartTurn(pick.id, "🎲 無人搶答，系統隨機抽出 " + pick.name + " 先手翻牌！");
+    } else {
+      hostFinishMinigame();
+    }
+  });
+  pushState();
+  S.roster.filter((r) => r.isBot).forEach((bot) => {
+    const delay = 1200 + Math.floor(Math.random() * 2000);
+    addBotTimer(delay, () => hostMgMemBuzz(bot.id));
+  });
+}
+
+function hostMgMemBuzz(playerId) {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "memory" || S.mg.sub !== "mem_buzz") return;
+  const p = rosterP(playerId);
+  if (!p) return;
+  stopHostTimer();
+  clearBotTimers();
+  S.mg.buzzWinnerId = playerId;
+  hostMgMemStartTurn(playerId, "⚡ " + p.name + " 搶到先手！15 秒翻牌開始（每配對 +50 分）！");
+}
+
+function hostMgMemStartReady(nextId) {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "memory") return;
+  stopHostTimer();
+  clearBotTimers();
+  const seq = S.mg.seq;
+  const nextName = nameOf(nextId);
+  S.mg.sub = "mem_ready";
+  S.mg.activeId = nextId;
+  S.mg.open = [];
+  S.mg.mismatchLock = false;
+  S.mg.dur = 3000;
+  S.mg.noticeSeq = (S.mg.noticeSeq || 0) + 1;
+  S.mg.noticeText = "🔔 系統通知：下一位翻牌是【" + nextName + "】！3 秒緩衝準備中…";
+  setBanner(S.mg.noticeText);
+  setHostTimer(3000, () => {
+    if (!S || !S.mg || S.mg.seq !== seq || S.mg.sub !== "mem_ready") return;
+    hostMgMemStartTurn(nextId);
+  });
+  pushState();
+}
+
+function hostMgMemStartTurn(playerId, customBanner) {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "memory") return;
+  stopHostTimer();
+  clearBotTimers();
+  const seq = S.mg.seq;
+  mgBotMemPartner = null;
+  S.mg.sub = "mem_turn";
+  S.mg.activeId = playerId;
+  S.mg.open = [];
+  S.mg.mismatchLock = false;
+  S.mg.dur = 15000;
+  setBanner(customBanner || ("🃏 輪到 " + nameOf(playerId) + " 翻牌！限時 15 秒，每配對 +50 分！"));
+  setHostTimer(15000, () => {
+    if (!S || !S.mg || S.mg.seq !== seq || S.mg.sub !== "mem_turn" || S.mg.activeId !== playerId) return;
+    hostMgMemEndTurn("timeout");
+  });
+  pushState();
+  const p = rosterP(playerId);
+  if (p && p.isBot) scheduleBotMemFlip(playerId, seq);
+}
+
+function scheduleBotMemFlip(botId, seq) {
+  addBotTimer(850, () => {
+    if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.seq !== seq || S.mg.sub !== "mem_turn" || S.mg.activeId !== botId || S.mg.mismatchLock) return;
+    const avail = [];
+    S.mg.cards.forEach((c, i) => {
+      if (!c.matchedBy && !S.mg.open.includes(i)) avail.push(i);
+    });
+    if (!avail.length) return;
+    let pickIdx = avail[Math.floor(Math.random() * avail.length)];
+    if (S.mg.open.length === 0) {
+      mgBotMemPartner = null;
+      if (Math.random() < 0.5) {
+        const first = avail[Math.floor(Math.random() * avail.length)];
+        const partner = avail.find((j) => j !== first && S.mg.cards[j].icon === S.mg.cards[first].icon);
+        if (partner != null) {
+          pickIdx = first;
+          mgBotMemPartner = partner;
+        }
+      }
+    } else if (S.mg.open.length === 1) {
+      if (mgBotMemPartner != null && avail.includes(mgBotMemPartner)) {
+        pickIdx = mgBotMemPartner;
+      }
+      mgBotMemPartner = null;
+    }
+    hostMgMemFlip(botId, pickIdx);
+    if (S && S.mg && S.mg.seq === seq && S.mg.sub === "mem_turn" && S.mg.activeId === botId && !S.mg.mismatchLock) {
+      scheduleBotMemFlip(botId, seq);
+    }
+  });
+}
+
+function hostMgMemFlip(playerId, idx) {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "memory" || S.mg.sub !== "mem_turn") return;
+  if (S.mg.activeId !== playerId || S.mg.mismatchLock) return;
+  const i = Number(idx);
+  if (!Number.isInteger(i) || i < 0 || i >= S.mg.cards.length) return;
+  if (S.mg.cards[i].matchedBy || S.mg.open.includes(i)) return;
+  S.mg.open.push(i);
+  if (S.mg.open.length === 1) {
+    pushState();
+    return;
+  }
+  if (S.mg.open.length >= 2) {
+    const a = S.mg.open[0];
+    const b = S.mg.open[1];
+    const ca = S.mg.cards[a];
+    const cb = S.mg.cards[b];
+    if (ca.icon === cb.icon) {
+      ca.matchedBy = playerId;
+      cb.matchedBy = playerId;
+      S.mg.open = [];
+      const p = rosterP(playerId);
+      if (p) p.score += 50;
+      S.mg.scores[playerId] = (S.mg.scores[playerId] || 0) + 50;
+      S.mg.pairs[playerId] = (S.mg.pairs[playerId] || 0) + 1;
+      S.mg.lastMatch = { seq: ((S.mg.lastMatch && S.mg.lastMatch.seq) || 0) + 1, playerId, icon: ca.icon };
+      setBanner("✨ " + nameOf(playerId) + " 成功配對 " + ca.icon + "！立刻 +50 分，繼續翻牌！");
+      if (S.mg.cards.every((c) => !!c.matchedBy)) {
+        hostMgMemFinish();
+      } else {
+        pushState();
+      }
+    } else {
+      S.mg.mismatchLock = true;
+      S.mg.lastMismatchSeq = (S.mg.lastMismatchSeq || 0) + 1;
+      const seq = S.mg.seq;
+      const curActive = playerId;
+      setBanner("💥 " + nameOf(playerId) + " 翻錯了！換下一位上場！");
+      setHostTimer(850, () => {
+        if (!S || !S.mg || S.mg.seq !== seq || S.mg.sub !== "mem_turn" || S.mg.activeId !== curActive) return;
+        hostMgMemEndTurn("mismatch");
+      });
+      pushState();
+    }
+  }
+}
+
+function hostMgMemEndTurn(reason) {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "memory" || S.mg.sub !== "mem_turn") return;
+  stopHostTimer();
+  clearBotTimers();
+  const endedId = S.mg.activeId;
+  S.mg.open = [];
+  S.mg.mismatchLock = false;
+  if (endedId && !S.mg.usedIds.includes(endedId)) S.mg.usedIds.push(endedId);
+  const allMatched = S.mg.cards.every((c) => !!c.matchedBy);
+  const remaining = S.roster.filter((r) => !S.mg.usedIds.includes(r.id));
+  if (allMatched || !remaining.length) {
+    hostMgMemFinish();
+    return;
+  }
+  const next = remaining[Math.floor(Math.random() * remaining.length)];
+  hostMgMemStartReady(next.id);
+}
+
+function hostMgMemFinish() {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "memory") return;
+  stopHostTimer();
+  clearBotTimers();
+  S.mg.sub = "mem_result";
+  S.mg.open = [];
+  S.mg.mismatchLock = false;
+  S.mg.dur = 3500;
+  const totalPairs = S.mg.cards.filter((c) => !!c.matchedBy).length / 2;
+  setBanner("🃏 記憶翻牌接力結束！全場共配對 " + totalPairs + "/10 組！");
+  setHostTimer(3500, hostFinishMinigame);
+  pushState();
+}
+
+/* --- 3. ✌️ 猜拳大亂鬥 --- */
+function rpsBeats(a, b) {
+  return (a === "rock" && b === "scissors") || (a === "scissors" && b === "paper") || (a === "paper" && b === "rock");
+}
+
+function hostStartMgRps(dealerId) {
+  const seq = S.mgSeq;
+  mgSecretRpsHands = {};
+  S.mg = {
+    seq,
+    kind: "rps",
+    sub: "rps_pick",
+    starterId: dealerId,
+    dealerId,
+    dur: 5000,
+    remain: 5000,
+    pickedIds: [],
+    hands: {},
+    results: {},
+    dealerGain: 0
+  };
+  setBanner("✌️ 小遊戲：猜拳大亂鬥！" + nameOf(dealerId) + " 當莊家，全場 5 秒秘密出拳！");
+  setHostTimer(5000, () => hostMgRpsFinish(seq));
+  pushState();
+  S.roster.filter((r) => r.isBot).forEach((bot) => {
+    const delay = 700 + Math.floor(Math.random() * 1300);
+    const hand = RPS_KEYS[Math.floor(Math.random() * 3)];
+    addBotTimer(delay, () => hostMgRpsPick(bot.id, hand));
+  });
+}
+
+function hostMgRpsPick(playerId, hand) {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "rps" || S.mg.sub !== "rps_pick") return;
+  if (!rosterP(playerId) || !RPS_META[hand] || S.mg.pickedIds.includes(playerId)) return;
+  mgSecretRpsHands[playerId] = hand;
+  S.mg.pickedIds.push(playerId);
+  if (S.roster.every((r) => S.mg.pickedIds.includes(r.id))) {
+    const seq = S.mg.seq;
+    pushState();
+    setHostTimer(250, () => hostMgRpsFinish(seq));
+  } else {
+    pushState();
+  }
+}
+
+function hostMgRpsFinish(expectedSeq) {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "rps" || S.mg.sub !== "rps_pick") return;
+  if (expectedSeq && S.mg.seq !== expectedSeq) return;
+  stopHostTimer();
+  clearBotTimers();
+  S.roster.forEach((r) => {
+    if (!mgSecretRpsHands[r.id]) {
+      mgSecretRpsHands[r.id] = RPS_KEYS[Math.floor(Math.random() * 3)];
+    }
+    if (!S.mg.pickedIds.includes(r.id)) S.mg.pickedIds.push(r.id);
+  });
+  S.mg.hands = Object.assign({}, mgSecretRpsHands);
+  const dealerId = S.mg.dealerId;
+  const dealerHand = S.mg.hands[dealerId];
+  let dealerGain = 0;
+  const results = {};
+  const beatDealerNames = [];
+  S.roster.forEach((r) => {
+    if (r.id === dealerId) return;
+    const h = S.mg.hands[r.id];
+    if (rpsBeats(h, dealerHand)) {
+      r.score += 100;
+      results[r.id] = { outcome: "win", delta: 100 };
+      beatDealerNames.push(r.name);
+    } else if (rpsBeats(dealerHand, h)) {
+      dealerGain += 80;
+      results[r.id] = { outcome: "lose", delta: 0 };
+    } else {
+      results[r.id] = { outcome: "tie", delta: 0 };
+    }
+  });
+  const dealerP = rosterP(dealerId);
+  if (dealerP && dealerGain > 0) dealerP.score += dealerGain;
+  results[dealerId] = { outcome: "dealer", delta: dealerGain };
+  S.mg.results = results;
+  S.mg.dealerGain = dealerGain;
+  S.mg.sub = "rps_result";
+  S.mg.dur = 3500;
+  const dMeta = RPS_META[dealerHand];
+  setBanner(
+    "✌️ 猜拳開牌！莊家 " + nameOf(dealerId) + " 出 " + dMeta.icon + dMeta.label +
+    (dealerGain > 0 ? "（莊家 +" + dealerGain + " 分）" : "") +
+    (beatDealerNames.length ? "；" + beatDealerNames.join("、") + " 贏莊家各 +100 分！" : "！")
+  );
+  setHostTimer(3500, hostFinishMinigame);
+  pushState();
 }
 
 function hostTriggerChance(p, chainDepth) {
@@ -2104,6 +2557,7 @@ function hostEndTurn() {
   S.chance = null;
   S.duel = null;
   S.bomb = null;
+  S.mg = null;
   const next = currentTurnPlayer();
   setBanner("🎲 輪到 " + next.name + " 擲骰子！");
   pushState();
@@ -2119,6 +2573,7 @@ function hostEnd(reason) {
   S.chance = null;
   S.duel = null;
   S.bomb = null;
+  S.mg = null;
   S.endReason = reason || "本局結束";
   pushState();
 }
@@ -2302,6 +2757,26 @@ function handleClientEffects() {
     L.lastShieldBlockSeq = S.shieldBlockSeq;
     window.QM_SFX.shield();
   }
+  if (S.phase === "minigame" && S.mg) {
+    const mk = S.mg.seq + ":" + S.mg.sub;
+    if (mk !== L.lastMgKey) {
+      L.lastMgKey = mk;
+      if (S.mg.sub === "dice2_result" || S.mg.sub === "mem_result" || S.mg.sub === "rps_result") window.QM_SFX.good();
+      else if (S.mg.sub === "mem_ready") { window.QM_SFX.buzz(); if (S.mg.noticeText) toast(S.mg.noticeText); }
+      else if (S.mg.sub === "mem_buzz") window.QM_SFX.chance();
+      else if (S.mg.sub === "dice2_roll" || S.mg.sub === "rps_pick" || S.mg.sub === "mem_peek") window.QM_SFX.item();
+    }
+    if (S.mg.lastMatch && S.mg.lastMatch.seq > (L.lastMgMatchSeq || 0)) {
+      L.lastMgMatchSeq = S.mg.lastMatch.seq;
+      window.QM_SFX.good();
+    }
+    if ((S.mg.lastMismatchSeq || 0) > (L.lastMgMismatchSeq || 0)) {
+      L.lastMgMismatchSeq = S.mg.lastMismatchSeq;
+      window.QM_SFX.bad();
+    }
+  } else {
+    L.lastMgKey = "";
+  }
   L.lastBannerSeq = S.bannerSeq || 0;
 }
 
@@ -2316,6 +2791,7 @@ function tileLabel(t) {
   if (t.type === "BOMB") return "💣 限時炸彈接力";
   if (t.type === "MINE_TILE") return "💥 佈雷站";
   if (t.type === "BONUS") return "💰 紅利格 (+120)";
+  if (t.type === "MINIGAME") return "🎪 小遊戲格";
   return "🎴 機會命運";
 }
 function tileNext(t) {
@@ -2328,6 +2804,7 @@ function tileNext(t) {
   if (t.type === "BOMB") return "6 秒接力快問快答！";
   if (t.type === "MINE_TILE") return "在這裡埋下地雷！";
   if (t.type === "BONUS") return "直接領取紅利分數！";
+  if (t.type === "MINIGAME") return "隨機挑戰 3 合 1 派對小遊戲！";
   return "抽一張命運卡！";
 }
 
@@ -2687,6 +3164,7 @@ function renderGameHUD() {
     else if (S.phase === "shield_counter") statusEl.textContent = "🛡️ 等待對方是否發動防護罩…";
     else if (S.phase === "duel_setup" || S.phase === "duel_bet") statusEl.textContent = "⚔️ 1v1 單挑準備中…";
     else if (S.phase === "bomb_relay") statusEl.textContent = "💣 限時炸彈接力進行中！";
+    else if (S.phase === "minigame") statusEl.textContent = "🎪 派對小遊戲進行中！";
   }
 
   // Modals & Spectator Heckle
@@ -2696,6 +3174,7 @@ function renderGameHUD() {
   renderBombModal();
   renderCatPickModal();
   renderCounterModal();
+  renderMinigameModal();
   renderHeckleBar();
 }
 
@@ -3367,6 +3846,206 @@ function renderResult() {
 }
 
 /* ---------- 道具使用 Modal ---------- */
+
+function renderMinigameModal() {
+  const modal = $("modal-minigame");
+  const mg = S && S.mg;
+  if (!S || S.phase !== "minigame" || !mg || modalHeld()) {
+    modal.classList.add("hidden");
+    if (S && S.phase === "minigame" && mg && modalHeld()) {
+      clearTimeout(L.holdTimer);
+      L.holdTimer = setTimeout(() => render(), Math.max(120, L.holdModalUntil - Date.now() + 30));
+    }
+    return;
+  }
+  modal.classList.remove("hidden");
+  const badgeEl = $("mg-badge");
+  const titleEl = $("mg-title");
+  const subEl = $("mg-sub");
+  const noticeEl = $("mg-notice");
+  const bodyEl = $("mg-body");
+  noticeEl.classList.add("hidden");
+  noticeEl.textContent = "";
+
+  const me = rosterP(myId);
+
+  if (mg.kind === "dice2") {
+    badgeEl.textContent = "🎲 兩顆骰子比大小";
+    if (mg.sub === "dice2_roll") {
+      titleEl.textContent = "全場限時擲兩顆骰子！";
+      subEl.textContent = "點數總和最大（2～12 點）獨得 +150 分（平手平分）";
+      const myRoll = me ? mg.rolls[myId] : null;
+      let html = "";
+      if (me && !myRoll) {
+        html += '<button type="button" class="btn btn-primary mg-action-big" id="btn-mg-dice2">🎲 擲兩顆骰子！</button>';
+      } else if (myRoll) {
+        html += '<div class="mg-my-roll"><span class="mg-die-face">' + myRoll.d1 + '</span><span>+</span><span class="mg-die-face">' + myRoll.d2 + '</span><span>= ' + myRoll.sum + ' 點</span></div>';
+      } else {
+        html += '<div class="mg-match-pop">👀 觀戰中，等待玩家擲骰…</div>';
+      }
+      html += '<div class="mg-chip-list">' + S.roster.map((r) => {
+        const done = !!mg.rolls[r.id];
+        return '<span class="mg-chip' + (done ? " done" : "") + '">' + esc(r.av + " " + r.name) + (done ? " · 已擲" : " · 等待中") + "</span>";
+      }).join("") + "</div>";
+      bodyEl.innerHTML = html;
+      const btn = $("btn-mg-dice2");
+      if (btn) {
+        btn.addEventListener("click", () => {
+          btn.disabled = true;
+          window.QM_SFX.dice();
+          sendIntent({ type: "mg_dice2_roll" });
+        });
+      }
+    } else {
+      titleEl.textContent = "🏆 骰子比大小開獎！";
+      subEl.textContent = "最高總和 " + (mg.maxSum || 0) + " 點";
+      const sorted = S.roster.slice().sort((a, b) => (mg.rolls[b.id]?.sum || 0) - (mg.rolls[a.id]?.sum || 0));
+      const winNames = (mg.winners || []).map(nameOf).join("、");
+      let html = '<div class="mg-winner-banner">🎉 ' + esc(winNames) + " 獲勝！各得 +" + mg.awardEach + " 分</div>";
+      html += '<div class="mg-result-list">' + sorted.map((r) => {
+        const rl = mg.rolls[r.id] || { d1: 1, d2: 1, sum: 2 };
+        const isWin = (mg.winners || []).includes(r.id);
+        return '<div class="mg-res-row' + (isWin ? " winner" : "") + '">' +
+          '<div class="mg-res-left"><span>' + esc(r.av) + '</span><span class="mg-res-name">' + esc(r.name) + '</span></div>' +
+          '<div class="mg-res-right"><span>🎲 ' + rl.d1 + " + 🎲 " + rl.d2 + " = <b>" + rl.sum + "</b></span>" +
+          '<span class="mg-delta' + (isWin ? "" : " zero") + '">' + (isWin ? "+" + mg.awardEach : "0") + "</span></div></div>";
+      }).join("") + "</div>";
+      bodyEl.innerHTML = html;
+    }
+    return;
+  }
+
+  if (mg.kind === "memory") {
+    badgeEl.textContent = "🃏 記憶翻牌接力";
+    const matchedPairs = mg.cards.filter((c) => !!c.matchedBy).length / 2;
+    const isMyTurn = mg.sub === "mem_turn" && mg.activeId === myId && !mg.mismatchLock;
+
+    if (mg.sub === "mem_peek") {
+      titleEl.textContent = "👀 全場記憶時間！記住 10 組圖案位置";
+      subEl.textContent = "10 秒後蓋牌並進入 5 秒搶答先手";
+    } else if (mg.sub === "mem_buzz") {
+      titleEl.textContent = "⚡ 5 秒搶答！搶先手翻牌權";
+      subEl.textContent = "最先按下搶答的人立即獲得 15 秒翻牌機會";
+    } else if (mg.sub === "mem_ready") {
+      titleEl.textContent = "🔄 換人接力翻牌";
+      subEl.textContent = "牌面暫時鎖定，準備好就開始！";
+      noticeEl.textContent = mg.noticeText || ("🔔 下一位翻牌：" + nameOf(mg.activeId) + "！3 秒緩衝準備中…");
+      noticeEl.classList.remove("hidden");
+    } else if (mg.sub === "mem_turn") {
+      titleEl.textContent = isMyTurn ? "🎯 輪到你翻牌！每配對 +50 分" : ("👀 " + nameOf(mg.activeId) + " 翻牌中…");
+      subEl.textContent = "翻對繼續翻，翻錯或 15 秒到就換下一位";
+    } else {
+      titleEl.textContent = "🏆 記憶翻牌接力結算！";
+      subEl.textContent = "全場共配對 " + matchedPairs + " / 10 組";
+    }
+
+    if (mg.sub === "mem_result") {
+      const sorted = S.roster.slice().sort((a, b) => (mg.scores[b.id] || 0) - (mg.scores[a.id] || 0));
+      let html = '<div class="mg-result-list">' + sorted.map((r) => {
+        const pts = mg.scores[r.id] || 0;
+        const prs = mg.pairs[r.id] || 0;
+        return '<div class="mg-res-row' + (pts > 0 ? " winner" : "") + '">' +
+          '<div class="mg-res-left"><span>' + esc(r.av) + '</span><span class="mg-res-name">' + esc(r.name) + '</span></div>' +
+          '<div class="mg-res-right"><span>配對 ' + prs + ' 組</span><span class="mg-delta' + (pts > 0 ? "" : " zero") + '">' + (pts > 0 ? "+" + pts : "0") + "</span></div></div>";
+      }).join("") + "</div>";
+      bodyEl.innerHTML = html;
+      return;
+    }
+
+    let html = '<div class="mg-mem-status"><span>已配對：' + matchedPairs + ' / 10 組</span><span>' +
+      (mg.activeId ? ("目前：" + esc(nameOf(mg.activeId)) + "（+" + (mg.scores[mg.activeId] || 0) + " 分）") : "20 張牌") +
+      "</span></div>";
+
+    if (mg.sub === "mem_buzz" && me) {
+      html += '<button type="button" class="mg-buzz-btn" id="btn-mg-mem-buzz">⚡ 搶先手翻牌！</button>';
+    }
+    if (mg.lastMatch && mg.sub === "mem_turn") {
+      html += '<div class="mg-match-pop">✨ ' + esc(nameOf(mg.lastMatch.playerId)) + " 配對 " + mg.lastMatch.icon + " 成功！+50 分</div>";
+    }
+
+    const showAll = mg.sub === "mem_peek";
+    html += '<div class="mg-mem-grid" id="mg-mem-grid">' + mg.cards.map((c, idx) => {
+      const isOpen = showAll || !!c.matchedBy || (mg.open || []).includes(idx);
+      const isMismatch = mg.mismatchLock && (mg.open || []).includes(idx);
+      const cls = "mg-card-tile" + (c.matchedBy ? " matched" : (isMismatch ? " face-up mismatch" : (isOpen ? " face-up" : "")));
+      const canClick = isMyTurn && !c.matchedBy && !(mg.open || []).includes(idx);
+      return '<button type="button" class="' + cls + '" data-mcard="' + idx + '"' + (canClick ? "" : " disabled") + ">" +
+        (isOpen ? c.icon : "❓") + "</button>";
+    }).join("") + "</div>";
+
+    bodyEl.innerHTML = html;
+    const buzzBtn = $("btn-mg-mem-buzz");
+    if (buzzBtn) {
+      buzzBtn.addEventListener("click", () => {
+        buzzBtn.disabled = true;
+        sendIntent({ type: "mg_mem_buzz" });
+      });
+    }
+    if (isMyTurn) {
+      bodyEl.querySelectorAll("[data-mcard]").forEach((b) => {
+        b.addEventListener("click", () => {
+          const idx = Number(b.getAttribute("data-mcard"));
+          sendIntent({ type: "mg_mem_flip", idx });
+        });
+      });
+    }
+    return;
+  }
+
+  if (mg.kind === "rps") {
+    badgeEl.textContent = "✌️ 猜拳大亂鬥";
+    const dealer = rosterP(mg.dealerId);
+    const dealerLabel = dealer ? (dealer.av + " " + dealer.name) : "莊家";
+    if (mg.sub === "rps_pick") {
+      titleEl.textContent = "5 秒秘密出拳！";
+      subEl.textContent = "贏莊家 +100 分 · 莊家每贏 1 人 +80 分";
+      const myPicked = me && (mg.pickedIds || []).includes(myId);
+      const myHand = (L.myRpsSeq === mg.seq) ? L.myRpsHand : null;
+      let html = '<div class="mg-rps-dealer">👑 本局莊家：' + esc(dealerLabel) + (mg.dealerId === myId ? "（就是你！）" : "") + "</div>";
+      if (me) {
+        html += '<div class="mg-rps-btns">' + RPS_KEYS.map((k) => {
+          const m = RPS_META[k];
+          const sel = myPicked && myHand === k;
+          return '<button type="button" class="mg-rps-btn' + (sel ? " picked" : "") + '" data-rps="' + k + '"' + (myPicked ? " disabled" : "") + ">" +
+            '<span class="rps-ic">' + m.icon + '</span><span>' + m.label + "</span></button>";
+        }).join("") + "</div>";
+      }
+      html += '<div class="mg-chip-list">' + S.roster.map((r) => {
+        const done = (mg.pickedIds || []).includes(r.id);
+        return '<span class="mg-chip' + (done ? " done" : "") + '">' + esc(r.av + " " + r.name) + (r.id === mg.dealerId ? "👑" : "") + (done ? " · 已出拳" : " · 思考中") + "</span>";
+      }).join("") + "</div>";
+      bodyEl.innerHTML = html;
+      if (me && !myPicked) {
+        bodyEl.querySelectorAll("[data-rps]").forEach((b) => {
+          b.addEventListener("click", () => {
+            const hand = b.getAttribute("data-rps");
+            L.myRpsSeq = mg.seq;
+            L.myRpsHand = hand;
+            window.QM_SFX.item();
+            sendIntent({ type: "mg_rps_pick", hand });
+          });
+        });
+      }
+    } else {
+      titleEl.textContent = "🎉 猜拳大亂鬥開牌！";
+      const dHand = RPS_META[mg.hands[mg.dealerId]] || RPS_META.rock;
+      subEl.textContent = "莊家 " + nameOf(mg.dealerId) + " 總收益 +" + (mg.dealerGain || 0) + " 分";
+      let html = '<div class="mg-rps-dealer">👑 莊家 ' + esc(dealerLabel) + " 出拳：" + dHand.icon + " " + dHand.label +
+        ' <span class="mg-delta' + ((mg.dealerGain || 0) > 0 ? "" : " zero") + '">' + ((mg.dealerGain || 0) > 0 ? "+" + mg.dealerGain : "0") + "</span></div>";
+      const challengers = S.roster.filter((r) => r.id !== mg.dealerId);
+      html += '<div class="mg-result-list">' + challengers.map((r) => {
+        const h = RPS_META[mg.hands[r.id]] || RPS_META.rock;
+        const res = (mg.results && mg.results[r.id]) || { outcome: "tie", delta: 0 };
+        const tagText = res.outcome === "win" ? "勝 +100" : (res.outcome === "lose" ? "敗" : "平手 0");
+        return '<div class="mg-res-row' + (res.outcome === "win" ? " winner" : "") + '">' +
+          '<div class="mg-res-left"><span>' + esc(r.av) + '</span><span class="mg-res-name">' + esc(r.name) + '</span></div>' +
+          '<div class="mg-res-right"><span>' + h.icon + " " + h.label + '</span><span class="mg-rps-tag ' + res.outcome + '">' + tagText + "</span></div></div>";
+      }).join("") + "</div>";
+      bodyEl.innerHTML = html;
+    }
+  }
+}
+
 function openItemModal(idx) {
   const me = rosterP(myId);
   if (!me || idx < 0 || idx >= me.items.length) return;
@@ -3503,6 +4182,14 @@ setInterval(() => {
     $("counter-timer-num").textContent = String(sec);
     $("counter-timer-fill").style.width = pct + "%";
     if (sec <= 3 && sec > 0 && sec !== L.lastTickSec) {
+      L.lastTickSec = sec;
+      window.QM_SFX.tick();
+    }
+  } else if (S.phase === "minigame" && S.mg) {
+    $("mg-timer-num").textContent = String(sec);
+    $("mg-timer-fill").style.width = pct + "%";
+    const isResult = S.mg.sub === "dice2_result" || S.mg.sub === "mem_result" || S.mg.sub === "rps_result";
+    if (!isResult && sec <= 3 && sec > 0 && sec !== L.lastTickSec) {
       L.lastTickSec = sec;
       window.QM_SFX.tick();
     }
@@ -3724,6 +4411,7 @@ if (DEBUG) {
       if (p) { p.shield = false; p.doubleNext = false; p.fiftyFifty = false; p.frozen = false; p.forcedCat = null; pushState(); }
     },
     // 僅 debug=1：讓目前拿炸彈的人（含電腦）直接答錯，方便穩定測試爆炸回饋
+    forceMinigame: (kind) => { forcedMinigameKind = kind || null; },
     forceBombWrong: () => {
       if (!DEBUG || !isHost() || !S || !S.bomb || S.bomb.phase !== "tick") return false;
       const wrong = [0, 1, 2, 3].find((i) => S.bomb.perm[i] !== 0);
