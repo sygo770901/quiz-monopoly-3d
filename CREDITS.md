@@ -8,6 +8,6 @@
 - 字型：Google Fonts — Noto Sans TC、Baloo 2（SIL Open Font License）。
 - 音效與背景音樂：瀏覽器 Web Audio API 即時合成，沒有使用外部音檔。背景音樂以八音盒音色演奏公有領域聖誕旋律《Jingle Bells》與《We Wish You a Merry Christmas》。
 - 3D 動物棋子：Kenney — Cube Pets（https://kenney.nl/assets/cube-pets），授權 CC0 1.0（https://creativecommons.org/publicdomain/zero/1.0/）。本專案使用貓、狗、企鵝、北極熊、兔子、狐狸、小豬、貓熊共 8 隻模型。
-- 3D 雪景小鎮與中央聖誕樹：Kenney — Holiday Kit（https://kenney.nl/assets/holiday-kit），授權 CC0 1.0（https://creativecommons.org/publicdomain/zero/1.0/）。
+- 3D 童話雪村、中央聖誕樹與迷你小火車：Kenney — Holiday Kit（https://kenney.nl/assets/holiday-kit），授權 CC0 1.0（https://creativecommons.org/publicdomain/zero/1.0/）。本專案自託管套件內的模組木屋、鐵軌、火車、雪人、馴鹿、雪橇、燈串、禮物、松樹與雪地零件。
 - 3D 格子漂浮道具：Kenney — Platformer Kit（https://kenney.nl/assets/platformer-kit），授權 CC0 1.0（https://creativecommons.org/publicdomain/zero/1.0/）。命運格使用套件內問號箱子 `crate-item`，小遊戲格使用立體星星 `star`。
 - 3D 定時炸藥包：Dynamite with Timer by Hunter Paramore，原始來源 Poly Pizza（https://poly.pizza/m/0q9sW5qkUuS），授權 CC-BY 4.0（https://creativecommons.org/licenses/by/4.0/）。本檔案與 Google Poly 模型 ID `0q9sW5qkUuS` 為同一作品；因 Poly Pizza 下載頁在此環境被 Cloudflare 驗證阻擋，改自 Google Poly 公開典藏取得同一 GLB（著作權標示：Hunter Paramore，CC BY）。
