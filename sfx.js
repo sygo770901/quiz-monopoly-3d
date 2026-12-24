@@ -69,6 +69,12 @@
       }
       tone(660, 0.14, "sine", 0.58, 0.16);
     },
+    diceLand: function () {
+      noiseBurst(0.06, 0, 0.12);
+      tone(420, 0.07, "triangle", 0, 0.12, 260);
+      tone(880, 0.09, "sine", 0.05, 0.11);
+      tone(1320, 0.12, "triangle", 0.1, 0.1);
+    },
     hop: function () {
       tone(420, 0.09, "sine", 0, 0.12, 680);
     },
@@ -240,6 +246,20 @@
     passWhoosh: function () {
       tone(480, 0.22, "sine", 0, 0.1, 160);
       tone(220, 0.28, "triangle", 0.08, 0.09, 90);
+    },
+    voteLock: function () {
+      tone(740, 0.07, "triangle", 0, 0.13, 980);
+      tone(1180, 0.12, "sine", 0.06, 0.14);
+    },
+    voteTick: function (urgent) {
+      tone(urgent ? 1180 : 860, 0.05, "square", 0, urgent ? 0.08 : 0.055);
+      tone(urgent ? 760 : 540, 0.04, "triangle", 0.05, 0.04);
+    },
+    voteReveal: function () {
+      tone(392, 0.1, "triangle", 0, 0.13);
+      tone(523, 0.1, "triangle", 0.1, 0.14);
+      tone(659, 0.12, "triangle", 0.2, 0.15);
+      tone(880, 0.22, "sine", 0.32, 0.16);
     }
   };
 })();

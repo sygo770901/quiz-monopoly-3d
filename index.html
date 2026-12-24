@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 
@@ -16,18 +16,9 @@
 <section id="scr-lobby" class="screen screen-scroll">
   <div class="lobby-wrap">
     <header class="hero">
-      <div class="hero-badge">🎲 3D 派對桌遊 × 知識搶答</div>
+      <div class="hero-badge">🎲 3D 派對桌遊</div>
       <h1>大富翁搶答競速 <span class="badge-3d">3D</span></h1>
-      <p>40 格大富翁 3D 派對棋盤！輪流擲骰觸發全場搶答、1v1 單挑下注、限時炸彈接力、信任大考驗（合作答題＋平分／獨吞）、3 合 1 派對小遊戲、神秘盲盒競標、地雷陷阱與連勝狂熱，再用道具互整翻盤！</p>
-      <div class="rule-chips">
-        <span>🗺️ 40 格大棋盤</span>
-        <span>⚔️ 1v1 單挑下注</span>
-        <span>🤝 信任大考驗</span>
-        <span>🎪 3 合 1 小遊戲</span>
-        <span>🎁 神秘盲盒競標</span>
-        <span>💣 炸彈接力＋地雷</span>
-        <span>🔥 連勝狂熱 ×1.5</span>
-      </div>
+      <p>擲骰搶答，互整翻盤！</p>
     </header>
 
     <div class="card lobby-me">
@@ -346,6 +337,24 @@
     </div>
   </div>
 
+  <!-- ⚖️ 少數派二選一 Modal (v15) -->
+  <div class="modal-backdrop hidden" id="modal-minority">
+    <div class="modal-card mn-card" id="mn-card">
+      <div class="duel-head">
+        <span class="duel-badge mn-badge" id="mn-badge">⚖️ 少數派二選一</span>
+        <span class="quiz-timer-num" id="mn-timer-num">5</span>
+      </div>
+      <div class="timer-track"><div class="timer-fill mn-fill" id="mn-timer-fill"></div></div>
+      <h3 class="duel-title mn-title" id="mn-title">全場秘密投票！</h3>
+      <p class="sub center mn-sub" id="mn-sub">選到人比較少的那一邊就贏分！</p>
+      <p class="mn-question" id="mn-question"></p>
+      <div class="mn-progress" id="mn-progress">已有 0 / 0 人完成投票</div>
+      <div class="mn-lock hidden" id="mn-lock"></div>
+      <div class="mn-choice-grid" id="mn-choices"></div>
+      <div class="mn-result hidden" id="mn-result"></div>
+    </div>
+  </div>
+
   <!-- 觀戰起鬨貼紙列與飛過特效層 (v11) -->
   <div class="heckle-bar hidden" id="heckle-bar">
     <span class="heckle-label">起鬨</span>
@@ -383,10 +392,11 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
-<script src="bank.js?v=14"></script>
-<script src="tw-bank.js?v=14"></script>
-<script src="sfx.js?v=14"></script>
-<script type="module" src="board3d.js?v=14"></script>
-<script type="module" src="game.js?v=14"></script>
+<script src="bank.js?v=15"></script>
+<script src="tw-bank.js?v=15"></script>
+<script src="sfx.js?v=15"></script>
+<script src="minority-bank.js?v=15"></script>
+<script type="module" src="board3d.js?v=15"></script>
+<script type="module" src="game.js?v=15"></script>
 </body>
 </html>
