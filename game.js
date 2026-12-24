@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS } from "./board3d.js?v=13";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS } from "./board3d.js?v=14";
 
 /* =========================================================
    大富翁搶答競速 3D — 完整多人連線與遊戲主引擎
@@ -34,6 +34,11 @@ const TRUST_SPLIT_MS = 8000;
 const TRUST_REVEAL_MS = 3600;
 const TRUST_PRIZE_ONE = 300;
 const TRUST_PRIZE_BOTH = 400;
+const BLINDBOX_INTRO_MS = 1000;
+const BLINDBOX_BID_MS = 5000;
+const BLINDBOX_PASS_MS = 2200;
+const BLINDBOX_OPEN_MS = 2800;
+const BLINDBOX_STEP = 50;
 const CAT_ICONS = ["🏠", "🎮", "🎌", "🔬", "🏛️", "🌍", "⚽", "🎵", "🎬"];
 
 const HECKLES = [
@@ -127,7 +132,7 @@ const TILES = [
   { type: "CHANCE",    short: "命運",     icon: "🎴", color: "#f97316", badge: "事件" }
 ];
 
-// 全部 10 種道具
+// 一般道具 + 盲盒限定神級道具
 const ITEMS = {
   double:      { id: "double",      name: "雙倍卡",     icon: "✨", desc: "啟用後，本回合你下一題答對得分 ×2。", mode: "instant" },
   steal:       { id: "steal",       name: "偷分卡",     icon: "🦝", desc: "指定一名對手，偷走 150 分（護盾可擋）。", mode: "target" },
@@ -139,9 +144,13 @@ const ITEMS = {
   teleport:    { id: "teleport",    name: "傳送卡",     icon: "🌀", desc: "隨機傳送到棋盤上另一個格子並觸發效果。", mode: "random_teleport" },
   swap_score:  { id: "swap_score",  name: "分數互換卡", icon: "🔄", desc: "指定一名對手，兩人總分直接互換（護盾可擋）。", mode: "target" },
   landmine:    { id: "landmine",    name: "地雷卡",     icon: "💣", desc: "在目前格子埋下一顆 3D 地雷，之後踩到的人扣 150 分（起點或已有地雷不可埋）。", mode: "instant" },
-  assign_cat:  { id: "assign_cat",  name: "指定出題卡", icon: "🎯", desc: "指定一名對手與題目類別，他下一題必考該類別（護盾可擋）。", mode: "target_cat" }
+  assign_cat:  { id: "assign_cat",  name: "指定出題卡", icon: "🎯", desc: "指定一名對手與題目類別，他下一題必考該類別（護盾可擋）。", mode: "target_cat" },
+  heist_top:   { id: "heist_top",   name: "財神劫富",   icon: "👑", desc: "盲盒限定！自動鎖定目前積分第一名（若自己是第一則鎖定第二名），立刻吸取對方 150 分（護盾可擋）。", mode: "instant", blindBoxOnly: true },
+  golden_double:{ id: "golden_double", name: "黃金倍增券", icon: "⚡", desc: "盲盒限定！發動後，你下一次答題得分（含連勝加成）直接 ×2，並額外獲得 +100 分幸運紅包。", mode: "instant", blindBoxOnly: true }
 };
 const ITEM_IDS = Object.keys(ITEMS);
+const NORMAL_ITEM_IDS = ITEM_IDS.filter((id) => !ITEMS[id].blindBoxOnly);
+const BLINDBOX_ITEM_IDS = ITEM_IDS.filter((id) => ITEMS[id].blindBoxOnly);
 
 const CHANCE_CARDS = [
   { id: "redpacket", icon: "🧧", title: "幸運紅包",   desc: "撿到派對紅包，直接加分！",             delta: "+150 分" },
@@ -181,7 +190,7 @@ const shuffle = (arr) => {
   }
   return a;
 };
-const randItem = () => ITEM_IDS[Math.floor(Math.random() * ITEM_IDS.length)];
+const randItem = () => NORMAL_ITEM_IDS[Math.floor(Math.random() * NORMAL_ITEM_IDS.length)];
 
 let myId = sessionStorage.getItem("qm3d-id");
 if (!myId) {
@@ -403,7 +412,9 @@ const L = {
   lastLiveItemSeq: 0,
   lastShieldBlockSeq: 0,
   lastHeckleAt: 0,
-  heckleCooldowns: {}
+  heckleCooldowns: {},
+  lastBlindBoxKey: "",
+  lastBlindBoxBidSeq: 0
 };
 
 function baseUrl() { return location.origin + location.pathname; }
@@ -418,7 +429,7 @@ function freshState() {
     picks: {},       // 等待室玩家棋子選擇 { [playerId]: { shape, color } }
     readyMap: {},    // 等待室非房主真人玩家的準備狀態 { [playerId]: boolean }
     bots: [],        // 等待室中的電腦對手 [{ id, name, av, shape, color }]
-    roster: [],      // 遊戲中玩家 [{ id, name, av, isBot, pos, score, laps, turnsDone, items, shield, doubleNext, fiftyFifty, frozen, right, itemsUsed }]
+    roster: [],      // 遊戲中玩家 [{ id, name, av, isBot, pos, score, laps, turnsDone, items, shield, doubleNext, goldenDouble, fiftyFifty, frozen, right, itemsUsed }]
     turnIdx: 0,
     phase: "turn_ready", // turn_ready | moving | quiz | chance | result
     banner: "",
@@ -431,6 +442,8 @@ function freshState() {
     bomb: null,
     trust: null,
     mg: null,
+    blindBox: null,
+    lastBlindBoxRound: 0,
     catPick: null,
     counter: null,
     liveItemSeq: 0,
@@ -604,6 +617,7 @@ function migrateHost() {
           S.chance = null;
           S.trust = null;
           S.mg = null;
+          S.blindBox = null;
         }
         pushState();
         scheduleBotTurnIfNeeded();
@@ -625,6 +639,7 @@ function currentTimedObj() {
   if (S.phase === "shield_counter" && S.counter) return S.counter;
   if (S.phase === "minigame" && S.mg) return S.mg;
   if (S.trust && String(S.phase).indexOf("trust_") === 0) return S.trust;
+  if (S.blindBox && String(S.phase).indexOf("blindbox_") === 0) return S.blindBox;
   return null;
 }
 
@@ -683,6 +698,7 @@ function pushState() {
   if (S.counter && S.phase === "shield_counter") S.counter.remain = hostRemain();
   if (S.trust && String(S.phase).indexOf("trust_") === 0) S.trust.remain = hostRemain();
   if (S.mg && S.phase === "minigame") S.mg.remain = hostRemain();
+  if (S.blindBox && String(S.phase).indexOf("blindbox_") === 0) S.blindBox.remain = hostRemain();
   const snap = JSON.parse(JSON.stringify(S));
   R.ch.send({ type: "broadcast", event: "state", payload: snap });
   R.gotState = true;
@@ -889,6 +905,8 @@ function onIntent(m) {
     hostMgMemFlip(m.from, m.idx);
   } else if (m.type === "mg_rps_pick") {
     hostMgRpsPick(m.from, m.hand);
+  } else if (m.type === "blindbox_bid") {
+    hostBlindBoxBid(m.from);
   }
 }
 
@@ -919,6 +937,8 @@ function hostStartGame() {
   S.catPick = null;
   S.counter = null;
   S.mg = null;
+  S.blindBox = null;
+  S.lastBlindBoxRound = 0;
   S.lastLiveItem = null;
   S.mines = {};
   S.lastBlast = null;
@@ -932,7 +952,7 @@ function hostStartGame() {
     return {
       id: h.id, name: h.name, av: sh.icon, shape: sh.id, color: co.id, colorHex: co.hex, isBot: false,
       pos: 0, score: 0, laps: 0, turnsDone: 0,
-      items: [randItem()], shield: false, doubleNext: false, fiftyFifty: false, frozen: false, forcedCat: null,
+      items: [randItem()], shield: false, doubleNext: false, goldenDouble: false, fiftyFifty: false, frozen: false, forcedCat: null,
       right: 0, itemsUsed: 0, streak: 0
     };
   }).concat(S.bots.map((b) => {
@@ -941,7 +961,7 @@ function hostStartGame() {
     return {
       id: b.id, name: b.name, av: sh.icon, shape: sh.id, color: co.id, colorHex: co.hex, isBot: true,
       pos: 0, score: 0, laps: 0, turnsDone: 0,
-      items: [randItem()], shield: false, doubleNext: false, fiftyFifty: false, frozen: false, forcedCat: null,
+      items: [randItem()], shield: false, doubleNext: false, goldenDouble: false, fiftyFifty: false, frozen: false, forcedCat: null,
       right: 0, itemsUsed: 0, streak: 0
     };
   }));
@@ -1067,6 +1087,27 @@ function hostUseItem(playerId, idx, targetId, val) {
     return;
   }
 
+  if (itemId === "heist_top") {
+    if (!opponents.length) {
+      setBanner("👑 沒有其他對手可以財神劫富！");
+      pushState();
+      return;
+    }
+    const sortedAll = S.roster.slice().sort((a, b) => b.score - a.score);
+    const iAmLeader = sortedAll[0].id === p.id;
+    const sortedOpp = opponents.slice().sort((a, b) => b.score - a.score);
+    const t = iAmLeader ? (sortedOpp[0] || sortedAll[1]) : sortedAll[0];
+    hostTryTargetedAttack(p, t, "heist_top", 150);
+    return;
+  }
+
+  if (itemId === "golden_double") {
+    p.goldenDouble = true;
+    setBanner("⚡ " + p.name + " 啟用【黃金倍增券】！下一次答題得分 ×2，再送 +100 分紅包！");
+    pushState();
+    return;
+  }
+
   if (itemId === "freeze") {
     const t = rosterP(targetId) || opponents[0];
     hostTryTargetedAttack(p, t, "freeze", null);
@@ -1148,7 +1189,7 @@ function hostTryTargetedAttack(p, t, itemId, val) {
     setHostTimer(SHIELD_COUNTER_MS, () => hostResolveShieldCounter(t.id, false));
     pushState();
     if (t.isBot) {
-      const chance = ["swap_score", "rob_leader", "steal"].includes(itemId) ? 0.75 : 0.5;
+      const chance = ["swap_score", "rob_leader", "steal", "heist_top"].includes(itemId) ? 0.75 : 0.5;
       addBotTimer(1300, () => {
         if (S && S.phase === "shield_counter" && S.counter && S.counter.targetId === t.id) {
           hostResolveShieldCounter(t.id, Math.random() < chance);
@@ -1175,6 +1216,14 @@ function hostExecuteAttack(p, t, itemId, val) {
     t.score -= amt;
     p.score += amt;
     setBanner("👑 " + p.name + " 使用劫富卡，從 " + t.name + " 搶走 " + amt + " 分！");
+    pushState();
+    checkImmediateScoreEnd();
+  } else if (itemId === "heist_top") {
+    const want = Number(val) || 150;
+    const amt = Math.min(want, t.score);
+    t.score -= amt;
+    p.score += amt;
+    setBanner("👑 " + p.name + " 發動【財神劫富】，從 " + t.name + " 吸取 " + amt + " 分！");
     pushState();
     checkImmediateScoreEnd();
   } else if (itemId === "freeze") {
@@ -1281,6 +1330,23 @@ function hostUseLiveItem(playerId, itemId) {
         p.doubleNext = true;
         S.liveItemSeq = (S.liveItemSeq || 0) + 1;
         S.lastLiveItem = { seq: S.liveItemSeq, playerId, itemId, text: "✨ " + p.name + " 臨場啟用【雙倍卡】！這題答對得分 ×2！" };
+        setBanner(S.lastLiveItem.text);
+        pushState();
+      }
+    }
+  }
+
+  if (itemId === "golden_double") {
+    if (S.phase === "quiz" && S.q && !p.goldenDouble) {
+      const canInBuzz = S.q.phase === "buzz" && !S.q.locked.includes(playerId) &&
+        (S.q.mode !== "DUEL" || !S.q.duel || playerId === S.q.duel.challengerId || playerId === S.q.duel.opponentId);
+      const canInAns = S.q.phase === "answer" && S.q.answering === playerId;
+      if (canInBuzz || canInAns) {
+        p.items.splice(p.items.indexOf("golden_double"), 1);
+        p.itemsUsed++;
+        p.goldenDouble = true;
+        S.liveItemSeq = (S.liveItemSeq || 0) + 1;
+        S.lastLiveItem = { seq: S.liveItemSeq, playerId, itemId, text: "⚡ " + p.name + " 臨場啟用【黃金倍增券】！這題答對得分 ×2 再 +100！" };
         setBanner(S.lastLiveItem.text);
         pushState();
       }
@@ -1421,6 +1487,9 @@ let forcedChanceId = null;   // 僅 debug=1 測試用
 let forcedTeleportTo = null; // 僅 debug=1 測試用
 let trustSecrets = {};       // 房主私有：平分／獨吞選擇，揭曉前不廣播
 let debugHoldTrustBots = false;
+let forcedBlindBoxPrize = null; // 僅 debug=1 測試用
+let debugHoldBlindBoxBots = false;
+let blindBoxAdvanceTurn = true;
 
 function hostResolveLanding(playerId, tileIdx, chainDepth, skipMine) {
   chainDepth = chainDepth || 0;
@@ -2768,6 +2837,13 @@ function hostAnswer(playerId, opt) {
       p.doubleNext = false;
       doubled = true;
     }
+    let golden = false;
+    if (p.goldenDouble) {
+      pts *= 2;
+      pts += 100;
+      p.goldenDouble = false;
+      golden = true;
+    }
     p.score += pts;
     p.right++;
 
@@ -2796,6 +2872,7 @@ function hostAnswer(playerId, opt) {
     const tags = [];
     if (isFever) tags.push("🔥 狂熱 ×1.5");
     if (doubled) tags.push("✨ 雙倍卡 ×2");
+    if (golden) tags.push("⚡ 黃金倍增券 ×2 +100");
     if (bountyTotal > 0) tags.push("💰 終結 " + bountyVictims.join("、") + " 賞金 +" + bountyTotal);
     setBanner("🎉 " + p.name + " 答對了！+" + pts + " 分" + (tags.length ? "（" + tags.join(" · ") + "）" : "！"));
     if (p.streak === 3) {
@@ -2887,6 +2964,34 @@ function hostEndTurn() {
     return;
   }
 
+  const completedRound = justCompletedRound();
+  if (completedRound && shouldTriggerBlindBox(completedRound) && S.lastBlindBoxRound !== completedRound) {
+    S.lastBlindBoxRound = completedRound;
+    hostStartBlindBox(true);
+    return;
+  }
+
+  hostAdvanceToNextTurn();
+}
+
+function justCompletedRound() {
+  if (!S || !S.roster.length) return 0;
+  const first = S.roster[0].turnsDone || 0;
+  if (first <= 0) return 0;
+  return S.roster.every((r) => (r.turnsDone || 0) === first) ? first : 0;
+}
+
+function shouldTriggerBlindBox(completedRound) {
+  const maxR = S.settings.maxRounds;
+  if (maxR > 0 && completedRound >= maxR) return false;
+  if (maxR === 3) return completedRound === 1 || completedRound === 2;
+  if (maxR === 5) return completedRound === 2 || completedRound === 4;
+  if (maxR === 8) return completedRound === 3 || completedRound === 6;
+  return completedRound > 0 && completedRound % 3 === 0;
+}
+
+function hostAdvanceToNextTurn() {
+  if (!S || S.status !== "playing") return;
   S.turnIdx = (S.turnIdx + 1) % S.roster.length;
   S.phase = "turn_ready";
   S.q = null;
@@ -2896,6 +3001,7 @@ function hostEndTurn() {
   S.trust = null;
   trustSecrets = {};
   S.mg = null;
+  S.blindBox = null;
   const next = currentTurnPlayer();
   setBanner("🎲 輪到 " + next.name + " 擲骰子！");
   pushState();
@@ -2914,8 +3020,227 @@ function hostEnd(reason) {
   S.trust = null;
   trustSecrets = {};
   S.mg = null;
+  S.blindBox = null;
   S.endReason = reason || "本局結束";
   pushState();
+}
+
+/* ---------- v14: 神秘盲盒競標（固定輪數全場事件） ---------- */
+function hostStartBlindBox(advanceAfter) {
+  if (!isHost() || !S || S.status !== "playing") return;
+  stopHostTimer();
+  clearBotTimers();
+  blindBoxAdvanceTurn = advanceAfter !== false;
+  S.phase = "blindbox_intro";
+  S.blindBox = {
+    seq: (S.v || 0) + 1,
+    sub: "intro",
+    bid: 0,
+    bidderId: null,
+    winnerId: null,
+    paid: 0,
+    prize: null,
+    bidSeq: 0,
+    dur: BLINDBOX_INTRO_MS,
+    remain: BLINDBOX_INTRO_MS
+  };
+  setBanner("🎁 神秘盲盒競標！全場準備喊價！");
+  setHostTimer(BLINDBOX_INTRO_MS, hostBeginBlindBoxBid);
+  pushState();
+}
+
+function hostBeginBlindBoxBid() {
+  if (!S || !S.blindBox || S.phase !== "blindbox_intro") return;
+  S.phase = "blindbox_bid";
+  S.blindBox.sub = "bid";
+  S.blindBox.dur = BLINDBOX_BID_MS;
+  S.blindBox.remain = BLINDBOX_BID_MS;
+  S.blindBox.seq++;
+  setBanner("🎁 神秘盲盒競標開始！5 秒內每次 +50 分往上搶！");
+  setHostTimer(BLINDBOX_BID_MS, hostSettleBlindBox);
+  pushState();
+  scheduleBotBlindBoxBids();
+}
+
+function hostBlindBoxBid(playerId) {
+  if (!isHost() || !S || S.phase !== "blindbox_bid" || !S.blindBox) return;
+  const p = rosterP(playerId);
+  if (!p) return;
+  if (S.blindBox.bidderId === playerId) return;
+  const nextBid = (S.blindBox.bid || 0) + BLINDBOX_STEP;
+  if (p.score < nextBid) return;
+  S.blindBox.bid = nextBid;
+  S.blindBox.bidderId = playerId;
+  S.blindBox.bidSeq = (S.blindBox.bidSeq || 0) + 1;
+  setBanner("📣 " + p.name + " 喊價 " + nextBid + " 分！目前最高！");
+  pushState();
+}
+
+function scheduleBotBlindBoxBids() {
+  if (!isHost() || !S || S.phase !== "blindbox_bid" || !S.blindBox || debugHoldBlindBoxBots) return;
+  const seq = S.blindBox.seq;
+  S.roster.filter((r) => r.isBot).forEach((bot) => {
+    const ratio = 0.4 + Math.random() * 0.2;
+    const cap = Math.floor((bot.score * ratio) / BLINDBOX_STEP) * BLINDBOX_STEP;
+    if (cap < BLINDBOX_STEP) return;
+    const attempts = Math.random() < 0.35 ? 1 : (Math.random() < 0.7 ? 2 : 3);
+    for (let k = 0; k < attempts; k++) {
+      const delay = 900 + k * (850 + Math.floor(Math.random() * 500)) + Math.floor(Math.random() * 350);
+      if (delay >= BLINDBOX_BID_MS - 250) continue;
+      addBotTimer(delay, () => {
+        if (!S || !S.blindBox || S.blindBox.seq !== seq || S.phase !== "blindbox_bid") return;
+        if (S.blindBox.bidderId === bot.id) return;
+        const nextBid = (S.blindBox.bid || 0) + BLINDBOX_STEP;
+        if (nextBid > cap || bot.score < nextBid) return;
+        if (Math.random() < 0.22) return;
+        hostBlindBoxBid(bot.id);
+      });
+    }
+  });
+}
+
+function rollBlindBoxPrize() {
+  if (forcedBlindBoxPrize) {
+    const forced = forcedBlindBoxPrize;
+    forcedBlindBoxPrize = null;
+    return forced;
+  }
+  const r = Math.random();
+  if (r < 0.28) {
+    const itemId = BLINDBOX_ITEM_IDS[Math.floor(Math.random() * BLINDBOX_ITEM_IDS.length)];
+    return { kind: "legend", itemIds: [itemId] };
+  }
+  if (r < 0.58) {
+    const two = Math.random() < 0.32;
+    const itemIds = [randItem()];
+    if (two) itemIds.push(randItem());
+    return { kind: "item", itemIds };
+  }
+  if (r < 0.82) {
+    return Math.random() < 0.5
+      ? { kind: "jackpot", scoreDelta: 300, title: "💎 黃金寶箱！", desc: "直接獲得 +300 分" }
+      : { kind: "jackpot", scoreDelta: 220, title: "🎉 暴富大紅包！", desc: "直接獲得 +220 分" };
+  }
+  return Math.random() < 0.5
+    ? { kind: "trap", scoreDelta: 0, title: "🤡 空盒大笑話！", desc: "裡面只有一張紙條：『謝謝惠顧』(+0 分)" }
+    : { kind: "trap", scoreDelta: -50, title: "💣 整人彈簧盒！", desc: "被嚇一跳再扣 50 分" };
+}
+
+function grantBlindBoxItems(p, itemIds, compensate) {
+  const got = [];
+  let leftover = 0;
+  (itemIds || []).forEach((iid) => {
+    if (p.items.length < MAX_ITEMS) {
+      p.items.push(iid);
+      got.push(iid);
+    } else {
+      leftover++;
+    }
+  });
+  if (leftover > 0) p.score += compensate * leftover;
+  return { got, leftover, compensate: leftover > 0 ? compensate * leftover : 0 };
+}
+
+function applyBlindBoxPrize(winner, raw) {
+  const prize = {
+    kind: raw.kind,
+    title: raw.title || "",
+    desc: raw.desc || "",
+    icon: "🎁",
+    itemIds: raw.itemIds || [],
+    scoreDelta: raw.scoreDelta || 0,
+    compensate: 0
+  };
+  if (raw.kind === "legend" || raw.kind === "item") {
+    const compensateEach = raw.kind === "legend" ? 250 : 80;
+    const granted = grantBlindBoxItems(winner, raw.itemIds, compensateEach);
+    prize.itemIds = granted.got;
+    prize.compensate = granted.compensate;
+    if (granted.got.length) {
+      const names = granted.got.map((id) => ITEMS[id].icon + " " + ITEMS[id].name).join("、");
+      prize.icon = ITEMS[granted.got[0]].icon;
+      prize.title = raw.kind === "legend" ? "👑 盲盒限定神級道具！" : "🎁 實用道具卡！";
+      prize.desc = "獲得【" + names + "】" + (granted.compensate ? "，其餘格子已滿改送 +" + granted.compensate + " 分" : "，已收入道具欄！");
+    } else {
+      prize.icon = "💰";
+      prize.title = "🎒 道具欄滿了！";
+      prize.desc = "改送 +" + granted.compensate + " 分補償，沒有白標！";
+      prize.scoreDelta = granted.compensate;
+    }
+  } else if (raw.kind === "jackpot") {
+    winner.score += raw.scoreDelta;
+    prize.icon = raw.scoreDelta >= 300 ? "💎" : "🎉";
+    prize.title = raw.title;
+    prize.desc = raw.desc;
+  } else {
+    const loss = raw.scoreDelta < 0 ? Math.min(winner.score, Math.abs(raw.scoreDelta)) : 0;
+    winner.score -= loss;
+    prize.icon = raw.scoreDelta < 0 ? "💣" : "🤡";
+    prize.title = raw.title;
+    prize.desc = raw.scoreDelta < 0 ? ("被嚇一跳，扣 " + loss + " 分！") : raw.desc;
+    prize.scoreDelta = -loss;
+  }
+  return prize;
+}
+
+function hostSettleBlindBox() {
+  if (!S || !S.blindBox || S.phase !== "blindbox_bid") return;
+  stopHostTimer();
+  clearBotTimers();
+  const bb = S.blindBox;
+  if (!bb.bidderId || !bb.bid) {
+    S.phase = "blindbox_pass";
+    bb.sub = "pass";
+    bb.dur = BLINDBOX_PASS_MS;
+    bb.remain = BLINDBOX_PASS_MS;
+    bb.seq++;
+    setBanner("💨 流標！沒人敢標，神秘盲盒溜走了");
+    setHostTimer(BLINDBOX_PASS_MS, hostFinishBlindBox);
+    pushState();
+    return;
+  }
+  const winner = rosterP(bb.bidderId);
+  if (!winner) {
+    S.phase = "blindbox_pass";
+    bb.sub = "pass";
+    bb.dur = BLINDBOX_PASS_MS;
+    bb.remain = BLINDBOX_PASS_MS;
+    bb.seq++;
+    setBanner("💨 流標！沒人敢標，神秘盲盒溜走了");
+    setHostTimer(BLINDBOX_PASS_MS, hostFinishBlindBox);
+    pushState();
+    return;
+  }
+  const paid = Math.min(winner.score, bb.bid);
+  winner.score -= paid;
+  bb.paid = paid;
+  bb.winnerId = winner.id;
+  bb.prize = applyBlindBoxPrize(winner, rollBlindBoxPrize());
+  S.phase = "blindbox_open";
+  bb.sub = "open";
+  bb.dur = BLINDBOX_OPEN_MS;
+  bb.remain = BLINDBOX_OPEN_MS;
+  bb.seq++;
+  setBanner("🎁 " + winner.name + " 以 " + paid + " 分得標！開箱揭曉中…");
+  setHostTimer(BLINDBOX_OPEN_MS, hostFinishBlindBox);
+  pushState();
+}
+
+function hostFinishBlindBox() {
+  if (!S || S.status !== "playing") return;
+  stopHostTimer();
+  clearBotTimers();
+  S.blindBox = null;
+  if (checkImmediateScoreEnd()) return;
+  if (blindBoxAdvanceTurn) {
+    hostAdvanceToNextTurn();
+    return;
+  }
+  S.phase = "turn_ready";
+  const cur = currentTurnPlayer();
+  setBanner("🎲 輪到 " + (cur ? cur.name : "玩家") + " 擲骰子！");
+  pushState();
+  scheduleBotTurnIfNeeded();
 }
 
 /* ---------- 電腦對手 AI ---------- */
@@ -2945,7 +3270,7 @@ function scheduleBotTurnIfNeeded() {
         }
       } else if (iid === "landmine") {
         if (cur.pos !== 0 && !(S.mines && S.mines[cur.pos])) hostUseItem(cur.id, idx, null, null);
-      } else if (["double", "shield", "fifty_fifty", "rob_leader"].includes(iid)) {
+      } else if (["double", "shield", "fifty_fifty", "rob_leader", "heist_top", "golden_double"].includes(iid)) {
         hostUseItem(cur.id, idx, null, null);
       }
     }
@@ -3119,6 +3444,31 @@ function handleClientEffects() {
   if ((S.shieldBlockSeq || 0) > (L.lastShieldBlockSeq || 0)) {
     L.lastShieldBlockSeq = S.shieldBlockSeq;
     window.QM_SFX.shield();
+  }
+  if (S.blindBox && String(S.phase).indexOf("blindbox_") === 0) {
+    const bk = S.blindBox.seq + ":" + S.phase + ":" + (S.blindBox.sub || "");
+    if (bk !== L.lastBlindBoxKey) {
+      L.lastBlindBoxKey = bk;
+      if (S.phase === "blindbox_intro") window.QM_SFX.boxAppear();
+      else if (S.phase === "blindbox_bid") window.QM_SFX.item();
+      else if (S.phase === "blindbox_pass") window.QM_SFX.passWhoosh();
+      else if (S.phase === "blindbox_open") {
+        window.QM_SFX.boxShake();
+        const prize = S.blindBox.prize;
+        setTimeout(() => {
+          if (!prize) return;
+          if (prize.kind === "trap") window.QM_SFX.trapLaugh();
+          else if (prize.kind === "jackpot" || prize.kind === "legend") window.QM_SFX.jackpot();
+          else window.QM_SFX.good();
+        }, 1200);
+      }
+    }
+    if ((S.blindBox.bidSeq || 0) > (L.lastBlindBoxBidSeq || 0)) {
+      L.lastBlindBoxBidSeq = S.blindBox.bidSeq;
+      window.QM_SFX.bidRaise();
+    }
+  } else {
+    L.lastBlindBoxKey = "";
   }
   if (S.phase === "minigame" && S.mg) {
     const mk = S.mg.seq + ":" + S.mg.sub;
@@ -3467,7 +3817,7 @@ function renderGameHUD() {
     const c = p.colorHex || COLORS[i % COLORS.length];
     const isAct = cur && cur.id === p.id;
     const isFever = (p.streak || 0) >= 3;
-    const badges = (p.shield ? "🛡️" : "") + (p.doubleNext ? "✨" : "") + (p.fiftyFifty ? "✂️" : "") + (p.frozen ? "❄️" : "");
+    const badges = (p.shield ? "🛡️" : "") + (p.doubleNext ? "✨" : "") + (p.goldenDouble ? "⚡" : "") + (p.fiftyFifty ? "✂️" : "") + (p.frozen ? "❄️" : "");
     const feverTag = isFever ? '<span class="hp-fever">🔥×1.5</span>' : ((p.streak || 0) === 2 ? '<span class="hp-badges">🔥2</span>' : "");
     const forcedTag = (p.forcedCat != null && CATS[p.forcedCat]) ? '<span class="hp-forced">🎯' + esc(CATS[p.forcedCat].name) + '</span>' : "";
     return '<div class="hp-pill' + (isAct ? " active" : "") + (isFever ? " fever" : "") + '">' +
@@ -3499,8 +3849,9 @@ function renderGameHUD() {
   } else {
     tray.innerHTML = me.items.map((iid, idx) => {
       const it = ITEMS[iid];
-      return '<button type="button" class="item-btn' + (myTurnReady ? " usable" : "") + '" data-i="' + idx + '"' + (myTurnReady ? "" : " disabled") + '>' +
-        it.icon + " " + esc(it.name) + "</button>";
+      const gold = it && it.blindBoxOnly ? " blindbox" : "";
+      return '<button type="button" class="item-btn' + gold + (myTurnReady ? " usable" : "") + '" data-i="' + idx + '"' + (myTurnReady ? "" : " disabled") + '>' +
+        (it && it.blindBoxOnly ? "👑 " : "") + it.icon + " " + esc(it.name) + "</button>";
     }).join("");
     tray.querySelectorAll(".item-btn").forEach((b) => {
       b.addEventListener("click", () => {
@@ -3534,6 +3885,10 @@ function renderGameHUD() {
     else if (S.phase === "trust_split") statusEl.textContent = "🤫 秘密選擇平分或獨吞…";
     else if (S.phase === "trust_reveal") statusEl.textContent = "🤝 揭曉平分／獨吞結果！";
     else if (S.phase === "minigame") statusEl.textContent = "🎪 派對小遊戲進行中！";
+    else if (S.phase === "blindbox_intro") statusEl.textContent = "🎁 神秘盲盒登場！";
+    else if (S.phase === "blindbox_bid") statusEl.textContent = "🎁 神秘盲盒競標喊價中！";
+    else if (S.phase === "blindbox_pass") statusEl.textContent = "💨 盲盒流標了…";
+    else if (S.phase === "blindbox_open") statusEl.textContent = "🎁 盲盒開箱揭曉中！";
   }
 
   // Modals & Spectator Heckle
@@ -3545,6 +3900,7 @@ function renderGameHUD() {
   renderCatPickModal();
   renderCounterModal();
   renderMinigameModal();
+  renderBlindBoxModal();
   renderHeckleBar();
 }
 
@@ -3571,7 +3927,7 @@ function renderQuizModal() {
   $("quiz-badge").textContent = badgeText;
   $("quiz-badge").style.background = isDuel ? "#e11d48" : (q.mode === "SOLO" ? "#0ea5e9" : (q.mode === "CATEGORY" ? cat.color : "#ef4444"));
   const myFever = me && (me.streak || 0) >= 3 && !isDuel;
-  $("quiz-pts").textContent = (isDuel ? "押注 " + q.duel.stake + " 分" : ("+" + q.basePts + " 分" + (myFever ? " (🔥×1.5)" : "") + (me && me.doubleNext ? " (✨×2)" : "")));
+  $("quiz-pts").textContent = (isDuel ? "押注 " + q.duel.stake + " 分" : ("+" + q.basePts + " 分" + (myFever ? " (🔥×1.5)" : "") + (me && me.doubleNext ? " (✨×2)" : "") + (me && me.goldenDouble ? " (⚡×2+100)" : "")));
   $("quiz-cat").textContent = "分類：" + (CAT_ICONS[qq[0]] || "🏷️") + " " + cat.name + (q.forcedNote ? " · 🎯 指定出題" : "");
   $("quiz-question").textContent = qq[3];
 
@@ -3584,8 +3940,10 @@ function renderQuizModal() {
       (q.mode !== "DUEL" || !q.duel || myId === q.duel.challengerId || myId === q.duel.opponentId);
     const canDblAns = q.phase === "answer" && q.answering === myId;
     const canDbl = (canDblBuzz || canDblAns) && me.items.includes("double") && !me.doubleNext;
+    const canGold = (canDblBuzz || canDblAns) && me.items.includes("golden_double") && !me.goldenDouble;
     if (can50) liveBtns.push('<button type="button" class="quiz-item-btn" data-live-item="fifty_fifty">✂️ 刪選項卡</button>');
     if (canDbl) liveBtns.push('<button type="button" class="quiz-item-btn double" data-live-item="double">✨ 雙倍卡（×2）</button>');
+    if (canGold) liveBtns.push('<button type="button" class="quiz-item-btn double" data-live-item="golden_double">⚡ 黃金倍增券（×2+100）</button>');
   }
   if (liveBtns.length) {
     qItemsEl.innerHTML = liveBtns.join("");
@@ -4619,6 +4977,104 @@ function renderMinigameModal() {
   }
 }
 
+/* ---------- v14: 神秘盲盒競標 Modal ---------- */
+function renderBlindBoxModal() {
+  const modal = $("modal-blindbox");
+  const bb = S && S.blindBox;
+  const isBb = !!(bb && String(S.phase).indexOf("blindbox_") === 0);
+  if (!isBb || modalHeld()) {
+    modal.classList.add("hidden");
+    if (isBb && modalHeld()) {
+      clearTimeout(L.holdTimer);
+      L.holdTimer = setTimeout(() => render(), Math.max(120, L.holdModalUntil - Date.now() + 30));
+    }
+    return;
+  }
+  modal.classList.remove("hidden");
+  const rem = Math.max(0, L.deadline - Date.now());
+  $("bb-timer-num").textContent = String(Math.ceil(rem / 1000));
+  $("bb-timer-fill").style.width = (L.dur > 0 ? Math.min(100, (rem / L.dur) * 100) : 0) + "%";
+  const hero = $("bb-hero");
+  const body = $("bb-body");
+  const me = rosterP(myId);
+  const nextBid = (bb.bid || 0) + BLINDBOX_STEP;
+  const bidderName = bb.bidderId ? nameOf(bb.bidderId) : "尚無出價";
+
+  if (S.phase === "blindbox_intro") {
+    $("bb-badge").textContent = "🎁 神秘盲盒競標";
+    $("bb-title").textContent = "神秘盲盒登場！";
+    $("bb-sub").textContent = "全場同步開標，準備 5 秒公開喊價！";
+    hero.textContent = "🎁";
+    hero.className = "bb-hero pop";
+    body.innerHTML = '<div class="bb-result jackpot">起標價 0 分，每次 ＋50 分往上搶！</div>';
+    return;
+  }
+
+  if (S.phase === "blindbox_bid") {
+    $("bb-badge").textContent = "🎁 公開喊價";
+    $("bb-title").textContent = "神秘盲盒競標！";
+    $("bb-sub").textContent = "5 秒內價高者得，結標立刻扣分開箱！";
+    hero.textContent = "🎁";
+    hero.className = "bb-hero";
+    let btnLabel = "＋50 分搶標";
+    let disabled = false;
+    let hint = "你目前有 " + (me ? me.score : 0) + " 分，下一口價 " + nextBid + " 分";
+    if (!me) {
+      disabled = true;
+      btnLabel = "👀 觀戰中";
+      hint = "觀戰中無法喊價";
+    } else if (bb.bidderId === myId) {
+      disabled = true;
+      btnLabel = "你目前最高";
+      hint = "你已經是最高出價者，等別人來搶！";
+    } else if (me.score < nextBid) {
+      disabled = true;
+      btnLabel = "分數不足";
+      hint = "分數不足，無法喊到 " + nextBid + " 分";
+    }
+    body.innerHTML =
+      '<div class="bb-stats">' +
+        '<div class="bb-stat"><span class="bb-k">目前標價</span><span class="bb-v" id="bb-cur-bid">' + (bb.bid || 0) + " 分</span></div>" +
+        '<div class="bb-stat"><span class="bb-k">目前最高出價者</span><span class="bb-v" id="bb-cur-bidder">' + esc(bidderName) + "</span></div>" +
+      "</div>" +
+      '<button type="button" class="bb-bid-btn" id="btn-bb-bid"' + (disabled ? " disabled" : "") + ">" + btnLabel + "</button>" +
+      '<div class="bb-hint" id="bb-hint">' + hint + "</div>";
+    const btn = $("btn-bb-bid");
+    if (btn && !disabled) {
+      btn.addEventListener("click", () => sendIntent({ type: "blindbox_bid" }));
+    }
+    return;
+  }
+
+  if (S.phase === "blindbox_pass") {
+    $("bb-badge").textContent = "💨 流標";
+    $("bb-title").textContent = "神秘盲盒溜走了";
+    $("bb-sub").textContent = "沒人敢標，回到正常回合！";
+    hero.textContent = "💨";
+    hero.className = "bb-hero";
+    body.innerHTML = '<div class="bb-result pass">💨 流標！沒人敢標，神秘盲盒溜走了</div>';
+    return;
+  }
+
+  // blindbox_open
+  const winnerName = bb.winnerId ? nameOf(bb.winnerId) : "得標者";
+  const prize = bb.prize || {};
+  const revealing = rem <= 1500;
+  $("bb-badge").textContent = revealing ? "🎉 開箱揭曉" : "🎁 開箱中";
+  $("bb-title").textContent = winnerName + " 得標 " + (bb.paid || bb.bid || 0) + " 分！";
+  $("bb-sub").textContent = revealing ? "全場一起看開出什麼！" : "盲盒正在打開…";
+  if (!revealing) {
+    hero.textContent = "🎁";
+    hero.className = "bb-hero shake";
+    body.innerHTML = '<div class="bb-result jackpot">開箱倒數，大獎還是整人雷盒？</div>';
+    return;
+  }
+  hero.textContent = prize.icon || "🎁";
+  hero.className = "bb-hero pop";
+  const kindCls = prize.kind === "legend" ? "legend" : (prize.kind === "item" ? "item" : (prize.kind === "trap" ? "trap" : "jackpot"));
+  body.innerHTML = '<div class="bb-result ' + kindCls + '">' + esc(prize.title || "開箱結果") + "<br>" + esc(prize.desc || "") + "</div>";
+}
+
 function openItemModal(idx) {
   const me = rosterP(myId);
   if (!me || idx < 0 || idx >= me.items.length) return;
@@ -4773,6 +5229,14 @@ setInterval(() => {
       L.lastTickSec = sec;
       window.QM_SFX.tick();
     }
+  } else if (S.blindBox && String(S.phase).indexOf("blindbox_") === 0) {
+    $("bb-timer-num").textContent = String(sec);
+    $("bb-timer-fill").style.width = pct + "%";
+    if (S.phase === "blindbox_bid" && sec > 0 && sec !== L.lastTickSec) {
+      L.lastTickSec = sec;
+      window.QM_SFX.bidTick();
+    }
+    if (S.phase === "blindbox_open") renderBlindBoxModal();
   }
 }, 100);
 
@@ -4884,6 +5348,8 @@ $("btn-again").addEventListener("click", () => {
   S.trust = null;
   trustSecrets = {};
   S.mg = null;
+  S.blindBox = null;
+  S.lastBlindBoxRound = 0;
   S.mines = {};
   S.lastBlast = null;
   S.readyMap = {};
@@ -4991,7 +5457,7 @@ if (DEBUG) {
     clearBuffs: (playerId) => {
       if (!isHost() || !S) return;
       const p = rosterP(playerId || myId);
-      if (p) { p.shield = false; p.doubleNext = false; p.fiftyFifty = false; p.frozen = false; p.forcedCat = null; pushState(); }
+      if (p) { p.shield = false; p.doubleNext = false; p.goldenDouble = false; p.fiftyFifty = false; p.frozen = false; p.forcedCat = null; pushState(); }
     },
     // 僅 debug=1：讓目前拿炸彈的人（含電腦）直接答錯，方便穩定測試爆炸回饋
     forceMinigame: (kind) => { forcedMinigameKind = kind || null; },
@@ -5027,6 +5493,29 @@ if (DEBUG) {
       if (!DEBUG || !isHost() || !S || S.phase !== "trust_split" || !S.trust) return false;
       hostTrustChoice(playerId, choice);
       return true;
+    },
+    holdBlindBoxBots: (on) => { debugHoldBlindBoxBots = !!on; },
+    forceBlindBoxPrize: (prize) => { if (DEBUG && isHost()) forcedBlindBoxPrize = prize || null; },
+    forceBlindBox: (advanceAfter) => {
+      if (!DEBUG || !isHost() || !S || S.status !== "playing") return false;
+      hostStartBlindBox(!!advanceAfter);
+      return true;
+    },
+    forceBlindBoxBid: (playerId) => {
+      if (!DEBUG || !isHost() || !S || S.phase !== "blindbox_bid") return false;
+      hostBlindBoxBid(playerId || myId);
+      return true;
+    },
+    forceBlindBoxSettle: () => {
+      if (!DEBUG || !isHost() || !S || S.phase !== "blindbox_bid") return false;
+      hostSettleBlindBox();
+      return true;
+    },
+    shouldTriggerBlindBox: (round) => shouldTriggerBlindBox(round),
+    setTurnsDone: (n) => {
+      if (!DEBUG || !isHost() || !S) return;
+      S.roster.forEach((r) => { r.turnsDone = Number(n) || 0; });
+      pushState();
     }
   };
 }

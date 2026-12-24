@@ -205,6 +205,41 @@
       for (var i = 0; i < notes.length; i++) {
         tone(notes[i], i === notes.length - 1 ? 0.45 : 0.14, "triangle", delays[i], 0.16);
       }
+    },
+    boxAppear: function () {
+      tone(392, 0.1, "triangle", 0, 0.13);
+      tone(523, 0.1, "triangle", 0.09, 0.14);
+      tone(784, 0.18, "sine", 0.18, 0.16);
+      tone(1046, 0.22, "sine", 0.28, 0.14);
+    },
+    bidTick: function () {
+      tone(980, 0.045, "square", 0, 0.055);
+    },
+    bidRaise: function () {
+      tone(660, 0.07, "triangle", 0, 0.13, 880);
+      tone(990, 0.12, "sine", 0.06, 0.15, 1320);
+    },
+    boxShake: function () {
+      tone(240, 0.08, "triangle", 0, 0.1, 180);
+      tone(280, 0.08, "triangle", 0.1, 0.1, 200);
+      tone(320, 0.1, "triangle", 0.2, 0.11, 240);
+    },
+    jackpot: function () {
+      tone(523, 0.1, "triangle", 0, 0.15);
+      tone(659, 0.1, "triangle", 0.09, 0.15);
+      tone(784, 0.12, "triangle", 0.18, 0.16);
+      tone(1046, 0.16, "sine", 0.28, 0.18);
+      tone(1318, 0.32, "sine", 0.4, 0.18);
+    },
+    trapLaugh: function () {
+      tone(520, 0.08, "sine", 0, 0.12, 740);
+      tone(740, 0.08, "sine", 0.09, 0.12, 520);
+      tone(420, 0.1, "triangle", 0.18, 0.12, 280);
+      tone(180, 0.28, "sawtooth", 0.28, 0.11, 90);
+    },
+    passWhoosh: function () {
+      tone(480, 0.22, "sine", 0, 0.1, 160);
+      tone(220, 0.28, "triangle", 0.08, 0.09, 90);
     }
   };
 })();
