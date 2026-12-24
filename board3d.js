@@ -1,4 +1,5 @@
-import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 const TILE_COUNT = 40;
 const SIDE_LEN = 10;
@@ -6,19 +7,121 @@ const HALF_SIDE = 5;
 const TILE_STEP = 2.25;
 const BOARD_Y = 0.22;
 const FEVER_HALO_Y = 1.92; // v10: 狂熱光環高度（棋子頭頂上方）
+const MODEL_ROOT = "assets/models/";
 
 export const PAWN_SHAPES = [
-  { id: "crown",  name: "皇冠騎士", icon: "👑" },
-  { id: "cat",    name: "小貓咪",   icon: "🐱" },
-  { id: "duck",   name: "小黃鴨",   icon: "🦆" },
-  { id: "rocket", name: "小火箭",   icon: "🚀" },
-  { id: "robot",  name: "機器人",   icon: "🤖" },
-  { id: "wizard", name: "巫師帽",   icon: "🧙" },
-  { id: "car",    name: "迷你賽車", icon: "🏎️" },
-  { id: "star",   name: "星星精靈", icon: "⭐" },
-  { id: "castle", name: "迷你城堡", icon: "🏰" },
-  { id: "dino",   name: "小恐龍",   icon: "🦕" }
+  { id: "cat",     name: "小貓咪", icon: "🐱", file: "cube-pets/animal-cat.glb" },
+  { id: "dog",     name: "小狗狗", icon: "🐶", file: "cube-pets/animal-dog.glb" },
+  { id: "penguin", name: "小企鵝", icon: "🐧", file: "cube-pets/animal-penguin.glb" },
+  { id: "polar",   name: "北極熊", icon: "🐻‍❄️", file: "cube-pets/animal-polar.glb" },
+  { id: "bunny",   name: "小兔子", icon: "🐰", file: "cube-pets/animal-bunny.glb" },
+  { id: "fox",     name: "小狐狸", icon: "🦊", file: "cube-pets/animal-fox.glb" },
+  { id: "pig",     name: "小豬豬", icon: "🐷", file: "cube-pets/animal-pig.glb" },
+  { id: "panda",   name: "貓熊",   icon: "🐼", file: "cube-pets/animal-panda.glb" }
 ];
+
+// 舊版 10 種幾何棋子 shapeId → 現行 8 隻 Cube Pets，避免 localStorage / 舊房間資料報錯
+export const LEGACY_SHAPE_MAP = {
+  crown: "cat",
+  cat: "cat",
+  duck: "penguin",
+  rocket: "fox",
+  robot: "dog",
+  wizard: "bunny",
+  car: "pig",
+  star: "panda",
+  castle: "polar",
+  dino: "fox",
+  dog: "dog",
+  penguin: "penguin",
+  polar: "polar",
+  bunny: "bunny",
+  fox: "fox",
+  pig: "pig",
+  panda: "panda"
+};
+
+export function resolvePawnShape(id) {
+  if (PAWN_SHAPES.some((s) => s.id === id)) return id;
+  if (id && LEGACY_SHAPE_MAP[id]) return LEGACY_SHAPE_MAP[id];
+  return PAWN_SHAPES[0].id;
+}
+
+const SHAPE_BY_ID = Object.fromEntries(PAWN_SHAPES.map((s) => [s.id, s]));
+const gltfLoader = new GLTFLoader();
+const gltfCache = new Map();
+
+function loadGltf(relPath) {
+  const url = MODEL_ROOT + relPath;
+  if (!gltfCache.has(url)) {
+    gltfCache.set(url, new Promise((resolve, reject) => {
+      gltfLoader.load(url, resolve, undefined, reject);
+    }));
+  }
+  return gltfCache.get(url);
+}
+
+function cloneGltfScene(gltf) {
+  const root = gltf.scene.clone(true);
+  root.traverse((obj) => {
+    if (obj.isMesh) {
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+      if (Array.isArray(obj.material)) obj.material = obj.material.map((m) => m.clone());
+      else if (obj.material) obj.material = obj.material.clone();
+    }
+  });
+  return root;
+}
+
+function fitObject(root, targetHeight) {
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root);
+  const size = box.getSize(new THREE.Vector3());
+  const h = Math.max(size.y, 0.001);
+  root.scale.multiplyScalar(targetHeight / h);
+  root.updateMatrixWorld(true);
+  const fitted = new THREE.Box3().setFromObject(root);
+  const center = fitted.getCenter(new THREE.Vector3());
+  root.position.x -= center.x;
+  root.position.z -= center.z;
+  root.position.y -= fitted.min.y;
+  return root;
+}
+
+function makeGlowTexture() {
+  const S = 128;
+  const c = document.createElement("canvas");
+  c.width = S;
+  c.height = S;
+  const g = c.getContext("2d");
+  const grd = g.createRadialGradient(S / 2, S / 2, 4, S / 2, S / 2, S / 2);
+  grd.addColorStop(0, "rgba(255, 214, 120, 0.95)");
+  grd.addColorStop(0.35, "rgba(255, 176, 64, 0.42)");
+  grd.addColorStop(1, "rgba(255, 160, 40, 0)");
+  g.fillStyle = grd;
+  g.fillRect(0, 0, S, S);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeSnowTexture() {
+  const S = 64;
+  const c = document.createElement("canvas");
+  c.width = S;
+  c.height = S;
+  const g = c.getContext("2d");
+  const grd = g.createRadialGradient(S / 2, S / 2, 2, S / 2, S / 2, S / 2);
+  grd.addColorStop(0, "rgba(255,255,255,0.95)");
+  grd.addColorStop(0.45, "rgba(236,246,255,0.55)");
+  grd.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grd;
+  g.fillRect(0, 0, S, S);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 export const PAWN_COLORS = [
   { id: "red",    name: "烈焰紅", hex: "#ef4444", num: 0xef4444 },
@@ -434,10 +537,13 @@ export class PartyBoard3D {
     this._buildTiles();
     this._buildCenterLandmarks();
     this._buildClouds();
+    this._buildSnow();
     this._buildDie();
     this._initControls();
     this.resize();
     this._applyOverviewInstant();
+    this.artStatus = { ready: false, loaded: [], failed: [], fallback: true };
+    this.artReady = this._upgradeArt();
     this._loop();
   }
 
@@ -524,10 +630,10 @@ export class PartyBoard3D {
     inlay.receiveShadow = true;
     this.scene.add(inlay);
 
-    // Inner lush emerald park meadow
+    // Inner snow meadow — keep outer 40 tiles high-contrast and readable
     const grass = new THREE.Mesh(
       new THREE.BoxGeometry(19.9, 0.18, 19.9),
-      new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.82 })
+      new THREE.MeshStandardMaterial({ color: 0xe8f1f8, roughness: 0.88 })
     );
     grass.position.y = 0.12;
     grass.receiveShadow = true;
@@ -536,14 +642,14 @@ export class PartyBoard3D {
     // Inner decorative wooden border around the meadow
     const meadowRim = new THREE.Mesh(
       new THREE.BoxGeometry(20.24, 0.14, 20.24),
-      new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.45, metalness: 0.22 })
+      new THREE.MeshStandardMaterial({ color: 0xbfd4e6, roughness: 0.55, metalness: 0.12 })
     );
     meadowRim.position.y = 0.09;
     meadowRim.receiveShadow = true;
     this.scene.add(meadowRim);
 
     // Radial stone paths across the meadow
-    const pathMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, roughness: 0.72 });
+    const pathMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.78 });
     const p1 = new THREE.Mesh(new THREE.BoxGeometry(19.4, 0.06, 1.35), pathMat);
     p1.position.y = 0.21;
     p1.receiveShadow = true;
@@ -555,7 +661,7 @@ export class PartyBoard3D {
     // Paved circular central courtyard
     const plaza = new THREE.Mesh(
       new THREE.CylinderGeometry(4.4, 4.65, 0.20, 36),
-      new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.65 })
+      new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.7 })
     );
     plaza.position.y = 0.18;
     plaza.receiveShadow = true;
@@ -564,7 +670,7 @@ export class PartyBoard3D {
     // Decorative gold ring on courtyard
     const plazaRing = new THREE.Mesh(
       new THREE.RingGeometry(3.85, 4.10, 36),
-      new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35, metalness: 0.45, side: THREE.DoubleSide })
+      new THREE.MeshStandardMaterial({ color: 0x93c5fd, roughness: 0.4, metalness: 0.2, side: THREE.DoubleSide })
     );
     plazaRing.rotation.x = -Math.PI / 2;
     plazaRing.position.y = 0.29;
@@ -617,88 +723,19 @@ export class PartyBoard3D {
       const cornerOff = new THREE.Vector3(0.68, 0, -0.68).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
       if (tile.type === "START") {
         this._buildStartArch(pos.x, pos.z);
-      } else if (tile.type === "ITEM") {
-        const gift = new THREE.Mesh(
-          new THREE.BoxGeometry(0.36, 0.36, 0.36),
-          new THREE.MeshStandardMaterial({ color: 0xc084fc, roughness: 0.3, metalness: 0.2 })
-        );
-        gift.position.set(pos.x + cornerOff.x, 0.92, pos.z + cornerOff.z);
-        gift.castShadow = true;
-        this.scene.add(gift);
-        this.floaters.push({ mesh: gift, baseY: 0.92, phase: idx * 0.7, spin: 1.4 });
-      } else if (tile.type === "CHANCE") {
-        const gem = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.25, 0),
-          new THREE.MeshStandardMaterial({ color: 0xfb923c, emissive: 0x9a3412, emissiveIntensity: 0.22, roughness: 0.22 })
-        );
-        gem.position.set(pos.x + cornerOff.x, 0.96, pos.z + cornerOff.z);
-        gem.castShadow = true;
-        this.scene.add(gem);
-        this.floaters.push({ mesh: gem, baseY: 0.96, phase: idx * 0.9, spin: 1.8 });
-      } else if (tile.type === "DUEL") {
-        const duelGem = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.28, 0),
-          new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xbe123c, emissiveIntensity: 0.35, roughness: 0.2, metalness: 0.35 })
-        );
-        duelGem.scale.set(0.85, 1.35, 0.85);
-        duelGem.position.set(pos.x + cornerOff.x, 1.0, pos.z + cornerOff.z);
-        duelGem.castShadow = true;
-        this.scene.add(duelGem);
-        this.floaters.push({ mesh: duelGem, baseY: 1.0, phase: idx * 0.6, spin: 2.2 });
-      } else if (tile.type === "BOMB") {
-        const bg = new THREE.Group();
-        const ball = new THREE.Mesh(
-          new THREE.SphereGeometry(0.22, 12, 10),
-          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.45 })
-        );
-        const spark = new THREE.Mesh(
-          new THREE.SphereGeometry(0.08, 8, 8),
-          new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xef4444, emissiveIntensity: 0.9 })
-        );
-        spark.position.set(0.06, 0.28, 0);
-        bg.add(ball, spark);
-        bg.position.set(pos.x + cornerOff.x, 0.96, pos.z + cornerOff.z);
-        this.scene.add(bg);
-        this.floaters.push({ mesh: bg, baseY: 0.96, phase: idx * 1.1, spin: 1.6 });
-      } else if (tile.type === "TRUST") {
-        const trustG = new THREE.Group();
-        const ringMat = new THREE.MeshStandardMaterial({ color: 0x2dd4bf, emissive: 0x0f766e, emissiveIntensity: 0.42, roughness: 0.22, metalness: 0.45 });
-        const ringA = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.048, 8, 18), ringMat);
-        const ringB = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.048, 8, 18), ringMat);
-        ringA.rotation.y = 0.55;
-        ringB.rotation.y = -0.55;
-        ringB.position.x = 0.16;
-        trustG.add(ringA, ringB);
-        trustG.position.set(pos.x + cornerOff.x, 0.98, pos.z + cornerOff.z);
-        this.scene.add(trustG);
-        this.floaters.push({ mesh: trustG, baseY: 0.98, phase: idx * 0.75, spin: 1.7 });
-      } else if (tile.type === "BONUS") {
-        const coin = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.24, 0.24, 0.08, 16),
-          new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.2, roughness: 0.22, metalness: 0.68 })
-        );
-        coin.rotation.x = Math.PI / 2;
-        coin.position.set(pos.x + cornerOff.x, 0.96, pos.z + cornerOff.z);
-        coin.castShadow = true;
-        this.scene.add(coin);
-        this.floaters.push({ mesh: coin, baseY: 0.96, phase: idx * 0.8, spin: 2.4 });
-      } else if (tile.type === "MINIGAME") {
-        const mgGrp = new THREE.Group();
-        const die = new THREE.Mesh(
-          new THREE.BoxGeometry(0.32, 0.32, 0.32),
-          new THREE.MeshStandardMaterial({ color: 0xec4899, emissive: 0x9d174d, emissiveIntensity: 0.32, roughness: 0.22, metalness: 0.25 })
-        );
-        die.rotation.set(0.45, 0.6, 0.35);
-        die.castShadow = true;
-        const halo = new THREE.Mesh(
-          new THREE.TorusGeometry(0.28, 0.04, 10, 24),
-          new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xca8a04, emissiveIntensity: 0.45, roughness: 0.2, metalness: 0.65 })
-        );
-        halo.rotation.x = Math.PI / 2.6;
-        mgGrp.add(die, halo);
-        mgGrp.position.set(pos.x + cornerOff.x, 1.0, pos.z + cornerOff.z);
-        this.scene.add(mgGrp);
-        this.floaters.push({ mesh: mgGrp, baseY: 1.0, phase: idx * 0.85, spin: 2.1 });
+      } else if (tile.type === "ITEM" || tile.type === "CHANCE" || tile.type === "DUEL" || tile.type === "BOMB" || tile.type === "TRUST" || tile.type === "BONUS" || tile.type === "MINIGAME") {
+        const floater = this._makeFallbackFloater(tile.type);
+        const baseY = tile.type === "DUEL" || tile.type === "MINIGAME" ? 1.0 : 0.96;
+        floater.position.set(pos.x + cornerOff.x, baseY, pos.z + cornerOff.z);
+        this.scene.add(floater);
+        this.floaters.push({
+          mesh: floater,
+          baseY,
+          phase: idx * 0.75,
+          spin: tile.type === "BONUS" ? 2.4 : 1.6,
+          tileType: tile.type,
+          usingGlb: false
+        });
       }
     });
 
@@ -711,6 +748,65 @@ export class PartyBoard3D {
     this.tileHighlight.visible = false;
     this.scene.add(this.tileHighlight);
     this.landPulse = null;
+  }
+
+  _makeFallbackFloater(tileType) {
+    const g = new THREE.Group();
+    g.userData.fallback = true;
+    if (tileType === "ITEM") {
+      const gift = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 0.36, 0.36),
+        new THREE.MeshStandardMaterial({ color: 0xc084fc, roughness: 0.3, metalness: 0.2 })
+      );
+      gift.castShadow = true;
+      g.add(gift);
+    } else if (tileType === "CHANCE") {
+      const box = new THREE.Mesh(
+        new THREE.BoxGeometry(0.38, 0.38, 0.38),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 })
+      );
+      box.castShadow = true;
+      g.add(box);
+    } else if (tileType === "DUEL") {
+      const flag = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.18, 0.04),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 })
+      );
+      flag.position.set(0.1, 0.12, 0);
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.025, 0.025, 0.5, 8),
+        new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.4 })
+      );
+      g.add(pole, flag);
+    } else if (tileType === "BOMB") {
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.16, 0.42, 10),
+        new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.4 })
+      );
+      body.rotation.z = Math.PI / 2;
+      g.add(body);
+    } else if (tileType === "TRUST") {
+      const heart = new THREE.Mesh(
+        new THREE.SphereGeometry(0.2, 12, 10),
+        new THREE.MeshStandardMaterial({ color: 0xfb7185, roughness: 0.35 })
+      );
+      g.add(heart);
+    } else if (tileType === "BONUS") {
+      const coin = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.24, 0.08, 16),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.2, roughness: 0.22, metalness: 0.68 })
+      );
+      coin.rotation.x = Math.PI / 2;
+      coin.castShadow = true;
+      g.add(coin);
+    } else {
+      const star = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.24, 0),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3 })
+      );
+      g.add(star);
+    }
+    return g;
   }
 
   _buildStartArch(x, z) {
@@ -731,122 +827,324 @@ export class PartyBoard3D {
   }
 
   _buildCenterLandmarks() {
-    // Tiered marble & gold trophy fountain
-    const marbleMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.05 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.22, metalness: 0.68 });
-    const waterMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.15, metalness: 0.25 });
+    this.centerDecor = new THREE.Group();
+    this.scene.add(this.centerDecor);
+    this.treeLights = [];
+    this.glowSprites = [];
+    this.glowTex = makeGlowTexture();
 
-    const basin = new THREE.Mesh(new THREE.CylinderGeometry(1.48, 1.68, 0.38, 20), marbleMat);
-    basin.position.set(0, 0.45, 0);
-    basin.castShadow = true;
-    basin.receiveShadow = true;
-    this.scene.add(basin);
-
-    const water = new THREE.Mesh(new THREE.CylinderGeometry(1.30, 1.30, 0.06, 20), waterMat);
-    water.position.set(0, 0.63, 0);
-    this.scene.add(water);
-
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.98, 0.72, 14), marbleMat);
-    ped.position.set(0, 0.92, 0);
-    ped.castShadow = true;
-    ped.receiveShadow = true;
-    this.scene.add(ped);
-
-    const trophyGroup = new THREE.Group();
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.32, 0.52, 12), goldMat);
-    stem.position.y = 0.26;
-    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.32, 0.74, 14), goldMat);
-    cup.position.y = 0.84;
-    const star = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.34, 0),
-      new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.38, roughness: 0.18, metalness: 0.55 })
+    const mound = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.55, 1.85, 0.28, 24),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.86 })
     );
-    star.position.y = 1.66;
-    [stem, cup, star].forEach((m) => { m.castShadow = true; trophyGroup.add(m); });
-    trophyGroup.position.set(0, 1.28, 0);
-    this.scene.add(trophyGroup);
-    this.floaters.push({ mesh: trophyGroup, baseY: 1.28, phase: 0, spin: 0.65, amp: 0.07 });
+    mound.position.set(0, 0.36, 0);
+    mound.receiveShadow = true;
+    this.centerDecor.add(mound);
 
-    // 4 detailed charming cottages in the meadow corners
-    const winMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.35, roughness: 0.3 });
-    const doorMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.75 });
+    const fallbackTree = new THREE.Group();
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.16, 0.22, 0.7, 8),
+      new THREE.MeshStandardMaterial({ color: 0x7c4a1e, roughness: 0.8 })
+    );
+    trunk.position.y = 0.55;
+    const crown = new THREE.Mesh(
+      new THREE.ConeGeometry(1.05, 2.3, 8),
+      new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.7 })
+    );
+    crown.position.y = 1.85;
+    fallbackTree.add(trunk, crown);
+    fallbackTree.position.set(0, 0.42, 0);
+    this.centerDecor.add(fallbackTree);
+    this.fallbackTree = fallbackTree;
+
+    this.fallbackHouses = [];
     const houseSpecs = [
-      { x: -6.6, z: -6.6, wall: 0xffffff, roof: 0xf43f5e, rot: 0.78 },
-      { x: 6.6,  z: -6.6, wall: 0xfffbeb, roof: 0x3b82f6, rot: -0.78 },
-      { x: -6.6, z: 6.6,  wall: 0xffffff, roof: 0x8b5cf6, rot: 2.35 },
-      { x: 6.6,  z: 6.6,  wall: 0xfffbeb, roof: 0xf59e0b, rot: -2.35 }
+      { x: -6.6, z: -6.6, rot: 0.78 },
+      { x: 6.6,  z: -6.6, rot: -0.78 },
+      { x: -6.6, z: 6.6,  rot: 2.35 },
+      { x: 6.6,  z: 6.6,  rot: -2.35 }
     ];
     for (const h of houseSpecs) {
       const hg = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.38, 1.08, 1.24), new THREE.MeshStandardMaterial({ color: h.wall, roughness: 0.65 }));
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.38, 1.08, 1.24), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 }));
       body.position.y = 0.66;
-      body.castShadow = true;
-      body.receiveShadow = true;
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.16, 0.92, 4), new THREE.MeshStandardMaterial({ color: h.roof, roughness: 0.45 }));
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.16, 0.92, 4), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.55 }));
       roof.position.y = 1.64;
       roof.rotation.y = Math.PI / 4;
-      roof.castShadow = true;
-      const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.56, 0.24), new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.7 }));
-      chimney.position.set(0.36, 1.72, -0.18);
-      chimney.castShadow = true;
-      const door = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.52, 0.06), doorMat);
-      door.position.set(0, 0.40, 0.63);
-      const w1 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.06), winMat);
-      w1.position.set(-0.38, 0.78, 0.63);
-      const w2 = w1.clone();
-      w2.position.set(0.38, 0.78, 0.63);
-      hg.add(body, roof, chimney, door, w1, w2);
-      hg.scale.setScalar(1.28);
+      hg.add(body, roof);
+      hg.scale.setScalar(1.2);
       hg.position.set(h.x, 0.14, h.z);
       hg.rotation.y = h.rot;
-      this.scene.add(hg);
+      this.centerDecor.add(hg);
+      this.fallbackHouses.push(hg);
     }
 
-    // Multi-tier low-poly pine & round trees
-    const treePos = [
-      [-3.5, -7.6], [3.5, -7.6], [-7.6, -3.5], [7.6, -3.5],
-      [-7.6, 3.5], [7.6, 3.5], [-3.5, 7.6], [3.5, 7.6],
-      [-4.8, -4.8], [4.8, -4.8], [-4.8, 4.8], [4.8, 4.8]
-    ];
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 });
-    const leafColors = [0x16a34a, 0x22c55e, 0x15803d, 0x4ade80];
-    treePos.forEach(([tx, tz], i) => {
+    this.fallbackTrees = [];
+    [[-3.5, -7.6], [3.5, -7.6], [-7.6, -3.5], [7.6, -3.5], [-7.6, 3.5], [7.6, 3.5], [-3.5, 7.6], [3.5, 7.6]].forEach(([tx, tz]) => {
       const tg = new THREE.Group();
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 0.65, 7), trunkMat);
-      trunk.position.y = 0.42;
-      trunk.castShadow = true;
-      const leafMat = new THREE.MeshStandardMaterial({ color: leafColors[i % leafColors.length], roughness: 0.72 });
-      if (i % 2 === 0) {
-        const l1 = new THREE.Mesh(new THREE.ConeGeometry(0.64, 0.96, 7), leafMat);
-        l1.position.y = 1.02;
-        const l2 = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.82, 7), leafMat);
-        l2.position.y = 1.56;
-        l1.castShadow = true; l2.castShadow = true;
-        tg.add(trunk, l1, l2);
-      } else {
-        const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(0.56, 1), leafMat);
-        crown.position.y = 1.15;
-        crown.castShadow = true;
-        tg.add(trunk, crown);
-      }
+      const tTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.55, 7), new THREE.MeshStandardMaterial({ color: 0x7c4a1e, roughness: 0.85 }));
+      tTrunk.position.y = 0.38;
+      const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.58, 1.35, 7), new THREE.MeshStandardMaterial({ color: 0x1f7a4d, roughness: 0.75 }));
+      leaf.position.y = 1.2;
+      tg.add(tTrunk, leaf);
       tg.position.set(tx, 0.14, tz);
-      this.scene.add(tg);
+      this.centerDecor.add(tg);
+      this.fallbackTrees.push(tg);
     });
 
-    // 4 cute courtyard streetlamps
+    this.fallbackLamps = [];
     const lampPostMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.5 });
     const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.75, roughness: 0.2 });
     [[-3.2, -3.2], [3.2, -3.2], [-3.2, 3.2], [3.2, 3.2]].forEach(([lx, lz]) => {
       const lg = new THREE.Group();
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.25, 8), lampPostMat);
       pole.position.y = 0.72;
-      pole.castShadow = true;
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), bulbMat);
       bulb.position.y = 1.42;
       lg.add(pole, bulb);
       lg.position.set(lx, 0.22, lz);
-      this.scene.add(lg);
+      this.centerDecor.add(lg);
+      this.fallbackLamps.push(lg);
+      this._addGlowSprite(lg, 0, 1.42, 0, 1.15);
     });
+  }
+
+  _addGlowSprite(parent, x, y, z, scale) {
+    const mat = new THREE.SpriteMaterial({
+      map: this.glowTex,
+      color: 0xffd27a,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const sp = new THREE.Sprite(mat);
+    sp.position.set(x, y, z);
+    sp.scale.setScalar(scale);
+    parent.add(sp);
+    this.glowSprites.push(sp);
+    return sp;
+  }
+
+  _buildSnow() {
+    const count = 420;
+    const positions = new Float32Array(count * 3);
+    const speeds = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = (Math.random() - 0.5) * 28;
+      positions[i * 3 + 1] = 1.2 + Math.random() * 12;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 28;
+      speeds[i] = 0.35 + Math.random() * 0.55;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({
+      map: makeSnowTexture(),
+      color: 0xdbeafe,
+      size: 0.5,
+      transparent: true,
+      opacity: 0.98,
+      depthWrite: false,
+      sizeAttenuation: true
+    });
+    this.snow = new THREE.Points(geo, mat);
+    this.snow.frustumCulled = false;
+    this.snowSpeeds = speeds;
+    this.scene.add(this.snow);
+  }
+
+  async _upgradeArt() {
+    const mark = (file, ok) => {
+      if (ok) this.artStatus.loaded.push(file);
+      else this.artStatus.failed.push(file);
+    };
+    const place = async (file, height) => {
+      const gltf = await loadGltf(file);
+      const model = cloneGltfScene(gltf);
+      fitObject(model, height);
+      mark(file, true);
+      return model;
+    };
+
+    try {
+      const tree = await place("holiday/tree-decorated-snow.glb", 3.35);
+      if (this.fallbackTree) this.centerDecor.remove(this.fallbackTree);
+      tree.position.set(0, 0.42, 0);
+      this.centerDecor.add(tree);
+      this.heroTree = tree;
+      const lightColors = [0xef4444, 0xfacc15, 0x22c55e, 0x38bdf8, 0xf472b6, 0xf97316];
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2;
+        const y = 0.95 + (i % 4) * 0.52;
+        const rad = 0.72 - (i % 4) * 0.12;
+        const bulb = new THREE.Mesh(
+          new THREE.SphereGeometry(0.055, 8, 8),
+          new THREE.MeshStandardMaterial({
+            color: lightColors[i % lightColors.length],
+            emissive: lightColors[i % lightColors.length],
+            emissiveIntensity: 0.9,
+            roughness: 0.25
+          })
+        );
+        bulb.position.set(Math.cos(ang) * rad, y, Math.sin(ang) * rad);
+        tree.add(bulb);
+        this.treeLights.push(bulb);
+      }
+      this._addGlowSprite(tree, 0, 2.1, 0, 2.4);
+    } catch (e) {
+      mark("holiday/tree-decorated-snow.glb", false);
+    }
+
+    const cabinFiles = [
+      "holiday/cabin-wall.glb",
+      "holiday/cabin-wall-wreath.glb",
+      "holiday/cabin-window-a.glb",
+      "holiday/cabin-doorway.glb",
+      "holiday/cabin-roof-snow-chimney.glb"
+    ];
+    try {
+      const cabinGltfs = {};
+      for (const f of cabinFiles) cabinGltfs[f] = await loadGltf(f);
+      cabinFiles.forEach((f) => mark(f, true));
+      this.fallbackHouses.forEach((h) => this.centerDecor.remove(h));
+      const cabinSpecs = [
+        { x: -6.6, z: -6.6, rot: 0.78 },
+        { x: 6.6,  z: -6.6, rot: -0.78 },
+        { x: -6.6, z: 6.6,  rot: 2.35 },
+        { x: 6.6,  z: 6.6,  rot: -2.35 }
+      ];
+      cabinSpecs.forEach((h, i) => {
+        const cabin = new THREE.Group();
+        const addPiece = (file, rotY) => {
+          const piece = cloneGltfScene(cabinGltfs[file]);
+          piece.rotation.y = rotY;
+          cabin.add(piece);
+        };
+        addPiece(i % 2 === 0 ? "holiday/cabin-doorway.glb" : "holiday/cabin-window-a.glb", 0);
+        addPiece("holiday/cabin-wall.glb", Math.PI / 2);
+        addPiece("holiday/cabin-wall-wreath.glb", Math.PI);
+        addPiece("holiday/cabin-window-a.glb", -Math.PI / 2);
+        const roof = cloneGltfScene(cabinGltfs["holiday/cabin-roof-snow-chimney.glb"]);
+        // Holiday Kit 屋頂原點偏離格子中心，補回對齊後再放到牆頂
+        roof.position.set(-0.155, 1.02, 0);
+        cabin.add(roof);
+        cabin.scale.setScalar(1.55);
+        cabin.position.set(h.x, 0.16, h.z);
+        cabin.rotation.y = h.rot;
+        this.centerDecor.add(cabin);
+        this._addGlowSprite(cabin, 0, 0.72, 0.55, 0.85);
+      });
+    } catch (e) {
+      cabinFiles.forEach((f) => mark(f, false));
+    }
+
+    const treeFiles = ["holiday/tree-snow-a.glb", "holiday/tree-snow-b.glb", "holiday/tree-snow-c.glb"];
+    try {
+      const snowTrees = [];
+      for (const f of treeFiles) snowTrees.push(await loadGltf(f));
+      treeFiles.forEach((f) => mark(f, true));
+      this.fallbackTrees.forEach((t) => this.centerDecor.remove(t));
+      const spots = [[-3.5, -7.6], [3.5, -7.6], [-7.6, -3.5], [7.6, -3.5], [-7.6, 3.5], [7.6, 3.5], [-3.5, 7.6], [3.5, 7.6]];
+      spots.forEach(([tx, tz], i) => {
+        const model = cloneGltfScene(snowTrees[i % snowTrees.length]);
+        fitObject(model, 1.85);
+        model.position.set(tx, 0.16, tz);
+        this.centerDecor.add(model);
+      });
+    } catch (e) {
+      treeFiles.forEach((f) => mark(f, false));
+    }
+
+    try {
+      const lampGltf = await loadGltf("holiday/lantern.glb");
+      mark("holiday/lantern.glb", true);
+      this.fallbackLamps.forEach((l) => this.centerDecor.remove(l));
+      [[-3.2, -3.2], [3.2, -3.2], [-3.2, 3.2], [3.2, 3.2]].forEach(([lx, lz]) => {
+        const lamp = cloneGltfScene(lampGltf);
+        fitObject(lamp, 1.7);
+        lamp.position.set(lx, 0.18, lz);
+        this.centerDecor.add(lamp);
+        this._addGlowSprite(lamp, 0, 1.45, 0, 1.25);
+      });
+    } catch (e) {
+      mark("holiday/lantern.glb", false);
+    }
+
+    const extras = [
+      { file: "holiday/snowman.glb", x: -2.4, z: 5.4, h: 1.15, rot: 0.4 },
+      { file: "holiday/snowman.glb", x: 5.2, z: -2.2, h: 1.05, rot: -0.8 },
+      { file: "holiday/present-a-cube.glb", x: 1.7, z: 1.5, h: 0.42, rot: 0.3 },
+      { file: "holiday/present-b-cube.glb", x: 2.15, z: 1.15, h: 0.36, rot: -0.5 },
+      { file: "holiday/present-a-rectangle.glb", x: 1.45, z: 1.05, h: 0.34, rot: 0.9 },
+      { file: "holiday/cabin-fence.glb", x: -5.4, z: 0, h: 0.55, rot: Math.PI / 2 },
+      { file: "holiday/cabin-fence.glb", x: 5.4, z: 0, h: 0.55, rot: Math.PI / 2 },
+      { file: "holiday/wreath-decorated.glb", x: 0, z: -1.7, h: 0.7, rot: 0 }
+    ];
+    for (const ex of extras) {
+      try {
+        const model = await place(ex.file, ex.h);
+        model.position.set(ex.x, 0.18, ex.z);
+        model.rotation.y = ex.rot;
+        this.centerDecor.add(model);
+      } catch (e) {
+        mark(ex.file, false);
+      }
+    }
+
+    const floaterMap = {
+      ITEM: { file: "holiday/present-a-cube.glb", h: 0.52 },
+      BONUS: { file: "platformer/coin-gold.glb", h: 0.5 },
+      CHANCE: { file: "platformer/crate-item.glb", h: 0.5 },
+      DUEL: { file: "platformer/flag.glb", h: 0.72 },
+      BOMB: { file: "poly-pizza/dynamite-with-timer.glb", h: 0.38 },
+      TRUST: { file: "platformer/heart.glb", h: 0.48 },
+      MINIGAME: { file: "platformer/star.glb", h: 0.5 }
+    };
+    for (const f of this.floaters) {
+      if (!f.tileType || !floaterMap[f.tileType]) continue;
+      const spec = floaterMap[f.tileType];
+      try {
+        const gltf = await loadGltf(spec.file);
+        const model = cloneGltfScene(gltf);
+        fitObject(model, spec.h);
+        if (f.tileType === "BOMB") {
+          const spark = new THREE.Mesh(
+            new THREE.SphereGeometry(0.05, 8, 8),
+            new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xef4444, emissiveIntensity: 1.1 })
+          );
+          spark.position.set(0.12, 0.22, 0);
+          model.add(spark);
+          f.spark = spark;
+        }
+        while (f.mesh.children.length) f.mesh.remove(f.mesh.children[0]);
+        f.mesh.add(model);
+        f.usingGlb = true;
+        mark(spec.file, true);
+      } catch (e) {
+        mark(spec.file, false);
+      }
+    }
+
+    this.artStatus.fallback = this.artStatus.failed.length > 0;
+    this.artStatus.ready = true;
+    return this.artStatus;
+  }
+
+  getArtStatus() {
+    const pawns = [...this.pawns.values()].map((p) => ({ shape: p.shape, usingGlb: !!(p.usingGlb || p.group.userData.usingGlb) }));
+    const mines = [...this.mineMeshes.values()].map((m) => ({ usingGlb: !!m.usingGlb }));
+    const floaters = this.floaters.filter((f) => f.tileType).map((f) => ({ type: f.tileType, usingGlb: !!f.usingGlb }));
+    return {
+      ready: !!this.artStatus.ready,
+      failed: this.artStatus.failed.slice(),
+      loaded: [...new Set(this.artStatus.loaded)],
+      heroTree: !!this.heroTree,
+      snow: !!this.snow,
+      treeLights: this.treeLights.length,
+      pawns,
+      mines,
+      floaters
+    };
   }
 
   _buildClouds() {
@@ -884,14 +1182,25 @@ export class PartyBoard3D {
 
   _createPawnMesh(shapeId, colorNum, idx) {
     const g = new THREE.Group();
+    const resolved = resolvePawnShape(shapeId);
     const mainMat = new THREE.MeshStandardMaterial({ color: colorNum, roughness: 0.34, metalness: 0.10 });
     const accentMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.26, metalness: 0.45 });
     const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.40 });
     const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 });
 
-    const bodyGroup = buildPawnShapeGeometry(shapeId || "crown", mainMat, accentMat, whiteMat, darkMat);
+    const halo = new THREE.Mesh(
+      new THREE.RingGeometry(0.40, 0.62, 28),
+      new THREE.MeshBasicMaterial({ color: colorNum, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false })
+    );
+    halo.rotation.x = -Math.PI / 2;
+    halo.position.y = 0.025;
+    g.add(halo);
+
+    const bodyGroup = buildPawnShapeGeometry(resolved === "cat" ? "cat" : "crown", mainMat, accentMat, whiteMat, darkMat);
     bodyGroup.scale.setScalar(1.08);
+    bodyGroup.userData.fallback = true;
     g.add(bodyGroup);
+    this._attachPawnModel(g, bodyGroup, resolved);
 
     // Turn indicator ring
     const ring = new THREE.Mesh(
@@ -952,7 +1261,28 @@ export class PartyBoard3D {
     g.add(feverAura);
 
     this.scene.add(g);
-    return { group: g, ring, shield, feverAura, feverSparks: sparks, tile: 0, idx, shape: shapeId || "crown", colorNum, animating: false };
+    return { group: g, ring, shield, feverAura, feverSparks: sparks, tile: 0, idx, shape: resolved, colorNum, animating: false, bodyGroup, usingGlb: false };
+  }
+
+  _attachPawnModel(group, fallbackBody, shapeId) {
+    const spec = SHAPE_BY_ID[shapeId] || PAWN_SHAPES[0];
+    loadGltf(spec.file).then((gltf) => {
+      if (this.disposed) return;
+      const model = cloneGltfScene(gltf);
+      fitObject(model, 1.18);
+      model.position.y += 0.04;
+      group.remove(fallbackBody);
+      group.add(model);
+      group.userData.usingGlb = true;
+      const rec = [...this.pawns.values()].find((r) => r.group === group);
+      if (rec) {
+        rec.bodyGroup = model;
+        rec.usingGlb = true;
+      }
+      this.artStatus.loaded.push(spec.file);
+    }).catch(() => {
+      this.artStatus.failed.push(spec.file);
+    });
   }
 
   holdPawn(playerId, tile) {
@@ -999,7 +1329,7 @@ export class PartyBoard3D {
     }
 
     roster.forEach((p, idx) => {
-      const shapeId = p.shape || PAWN_SHAPES[idx % PAWN_SHAPES.length].id;
+      const shapeId = resolvePawnShape(p.shape || PAWN_SHAPES[idx % PAWN_SHAPES.length].id);
       const colorNum = resolveColorNum(p.colorHex || p.color, idx);
       let rec = this.pawns.get(p.id);
       if (rec && (rec.shape !== shapeId || rec.colorNum !== colorNum)) {
@@ -1095,7 +1425,34 @@ export class PartyBoard3D {
     g.add(warnRing);
     g.position.set(pos.x, BOARD_Y + 0.19, pos.z);
     this.scene.add(g);
-    return { group: g, ledMat, warnRing };
+    const rec = { group: g, ledMat, warnRing, usingGlb: false };
+    this._attachMineModel(rec);
+    return rec;
+  }
+
+  _attachMineModel(rec) {
+    loadGltf("poly-pizza/dynamite-with-timer.glb").then((gltf) => {
+      if (this.disposed) return;
+      const model = cloneGltfScene(gltf);
+      fitObject(model, 0.42);
+      model.rotation.y = Math.PI / 2;
+      const keep = rec.group.children.filter((c) => c === rec.warnRing);
+      rec.group.children.slice().forEach((c) => {
+        if (c !== rec.warnRing) rec.group.remove(c);
+      });
+      rec.group.add(model);
+      keep.forEach((c) => rec.group.add(c));
+      const spark = new THREE.Mesh(
+        new THREE.SphereGeometry(0.055, 8, 8),
+        rec.ledMat
+      );
+      spark.position.set(0.16, 0.28, 0);
+      rec.group.add(spark);
+      rec.usingGlb = true;
+      this.artStatus.loaded.push("poly-pizza/dynamite-with-timer.glb");
+    }).catch(() => {
+      this.artStatus.failed.push("poly-pizza/dynamite-with-timer.glb");
+    });
   }
 
   syncMines(minesObj) {
@@ -1583,6 +1940,35 @@ export class PartyBoard3D {
       f.mesh.rotation.y += dt * (f.spin || 0.8);
     }
 
+    if (this.snow) {
+      const pos = this.snow.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        let y = pos.getY(i) - this.snowSpeeds[i] * dt;
+        let x = pos.getX(i) + Math.sin(t * 0.6 + i) * 0.08 * dt;
+        if (y < 0.15) {
+          y = 11.5 + Math.random() * 1.4;
+          x = (Math.random() - 0.5) * 28;
+          pos.setZ(i, (Math.random() - 0.5) * 28);
+        }
+        pos.setX(i, x);
+        pos.setY(i, y);
+      }
+      pos.needsUpdate = true;
+    }
+
+    if (this.treeLights) {
+      this.treeLights.forEach((bulb, i) => {
+        const wave = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.4 + i * 0.9));
+        bulb.material.emissiveIntensity = 0.35 + wave * 1.15;
+        bulb.scale.setScalar(0.86 + wave * 0.22);
+      });
+    }
+    if (this.glowSprites) {
+      this.glowSprites.forEach((sp, i) => {
+        sp.material.opacity = 0.52 + 0.22 * (0.5 + 0.5 * Math.sin(t * 1.8 + i));
+      });
+    }
+
     // Active turn ring pulse + Golden Fever Aura
     for (const rec of this.pawns.values()) {
       if (!rec.animating && rec.ring.visible) {
@@ -1623,6 +2009,13 @@ export class PartyBoard3D {
       const ms = 0.94 + pulse * 0.14;
       mRec.warnRing.scale.set(ms, ms, 1);
       mRec.warnRing.material.opacity = 0.38 + pulse * 0.48;
+    }
+    for (const f of this.floaters) {
+      if (f.spark) {
+        const pulse = 0.5 + 0.5 * Math.sin(t * 8.2 + f.phase);
+        f.spark.material.emissiveIntensity = 0.4 + pulse * 1.3;
+        f.spark.scale.setScalar(0.8 + pulse * 0.45);
+      }
     }
 
     if (this.landPulse) {
