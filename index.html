@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 <script type="importmap">
 {
   "imports": {
@@ -102,6 +102,14 @@
     <div class="card" id="settings-card">
       <h2>本局規則設定</h2>
       <div class="setting-group" style="margin-top:8px">
+        <div class="setting-label">題庫模式</div>
+        <div class="seg-row seg-row-3 seg-row-quiz" id="opt-quizmode">
+          <button type="button" class="seg-btn active" data-val="mix">綜合＋趣味優先</button>
+          <button type="button" class="seg-btn" data-val="tw_fun">台灣趣味專場</button>
+          <button type="button" class="seg-btn" data-val="classic">經典原題庫</button>
+        </div>
+      </div>
+      <div class="setting-group">
         <div class="setting-label">題庫難度</div>
         <div class="seg-row seg-row-3" id="opt-difficulty">
           <button type="button" class="seg-btn active" data-val="easy">🎉 輕鬆派對</button>
@@ -254,6 +262,7 @@
       </div>
       <div class="timer-track bomb-track"><div class="timer-fill bomb-fill" id="bomb-timer-fill"></div></div>
       <div class="bomb-holder" id="bomb-holder">💣 炸彈在 玩家 手上！</div>
+      <div class="quiz-pack-pill hidden" id="bomb-pack"></div>
       <p class="quiz-question" id="bomb-question"></p>
       <div class="quiz-items hidden" id="bomb-items"></div>
       <div class="options-grid" id="bomb-options"></div>
@@ -399,11 +408,12 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
-<script src="bank.js?v=18"></script>
-<script src="tw-bank.js?v=18"></script>
-<script src="sfx.js?v=18"></script>
-<script src="minority-bank.js?v=18"></script>
-<script type="module" src="board3d.js?v=18"></script>
-<script type="module" src="game.js?v=18"></script>
+<script src="bank.js?v=19"></script>
+<script src="tw-bank.js?v=19"></script>
+<script src="tw-fun-bank.js?v=19"></script>
+<script src="sfx.js?v=19"></script>
+<script src="minority-bank.js?v=19"></script>
+<script type="module" src="board3d.js?v=19"></script>
+<script type="module" src="game.js?v=19"></script>
 </body>
 </html>
