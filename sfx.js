@@ -57,7 +57,7 @@
   }
 
   /* ===== v16 聖誕八音盒 BGM：Jingle Bells + We Wish You a Merry Christmas ===== */
-  var BGM_VOL = 0.18;
+  var BGM_VOL = 0.80;
   var BGM_BPM = 122;
   var bgmGain = null;
   var bgmTimer = null;
@@ -142,26 +142,6 @@
     o.stop(t + dur + 0.02); o2.stop(t + dur + 0.02);
   }
 
-  function bgmSleigh(c, t) {
-    var out = ensureBgmGraph(c);
-    var len = Math.max(1, Math.floor(c.sampleRate * 0.07));
-    var buf = c.createBuffer(1, len, c.sampleRate);
-    var data = buf.getChannelData(0);
-    for (var i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
-    var src = c.createBufferSource();
-    src.buffer = buf;
-    var flt = c.createBiquadFilter();
-    flt.type = "highpass";
-    flt.frequency.setValueAtTime(2400, t);
-    var g = c.createGain();
-    g.gain.setValueAtTime(0.03, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
-    src.connect(flt);
-    flt.connect(g);
-    g.connect(out);
-    src.start(t);
-  }
-
   function scoreEventAt(step) {
     var cursor = 0;
     for (var i = 0; i < BGM_SCORE.length; i++) {
@@ -187,7 +167,6 @@
     while (bgmNextTime < horizon) {
       var ev = scoreEventAt(bgmStep);
       if (ev && ev[0]) bgmCelesta(ctx, midiFreq(ev[0]), bgmNextTime, Math.max(0.16, ev[1] * bgmStepDur * 0.92));
-      if (bgmStep % 2 === 1) bgmSleigh(ctx, bgmNextTime);
       if (bgmStep % 4 === 0) bgmBass(ctx, BGM_BASS[(bgmStep / 4) % BGM_BASS.length], bgmNextTime, bgmStepDur * 3.4);
       bgmStep = (bgmStep + 1) % BGM_STEPS;
       bgmNextTime += bgmStepDur;

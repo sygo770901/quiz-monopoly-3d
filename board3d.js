@@ -167,6 +167,25 @@ function tileOutwardYaw(idx) {
   return Math.PI / 2;
 }
 
+// Kenney Cube Pets 與後備幾何棋子正面都朝 local +Z；yaw = atan2(dx, dz) 讓臉朝向位移方向
+function yawFromDelta(dx, dz) {
+  if (Math.abs(dx) < 1e-8 && Math.abs(dz) < 1e-8) return 0;
+  return Math.atan2(dx, dz);
+}
+
+function tileForwardYaw(tileIdx) {
+  const from = tileGridPos(tileIdx);
+  const to = tileGridPos((tileIdx + 1) % TILE_COUNT);
+  return yawFromDelta(to.x - from.x, to.z - from.z);
+}
+
+function lerpAngle(from, to, t) {
+  let delta = to - from;
+  while (delta > Math.PI) delta -= Math.PI * 2;
+  while (delta < -Math.PI) delta += Math.PI * 2;
+  return from + delta * t;
+}
+
 function tileOutwardNormal(idx) {
   const i = ((idx % TILE_COUNT) + TILE_COUNT) % TILE_COUNT;
   if (i === 0 || i > SIDE_LEN * 3) return new THREE.Vector3(0, 0, 1);
@@ -331,6 +350,13 @@ const DIE_ROTATIONS = {
   5: new THREE.Euler(0, 0, -Math.PI / 2),
   6: new THREE.Euler(Math.PI, 0, 0)
 };
+
+const DIE_SIZE = 1.38;
+const DIE_HALF = DIE_SIZE * 0.5;
+const DIE_TREE_GAP = 0.42; // 骰子底部與聖誕樹頂端星星的清楚間隙
+const DIE_PAIR_OFFSET = 0.86; // 雙骰左右對稱、置中於 x=0
+const DIE_BOUNCE = 1.85; // 彈跳幅度，避免飛出畫面頂端
+const TREE_TOP_FALLBACK = 4.18;
 
 function buildPawnShapeGeometry(shapeId, mainMat, accentMat, whiteMat, darkMat) {
   const g = new THREE.Group();
@@ -1168,7 +1194,7 @@ export class PartyBoard3D {
     });
   }
 
-  _buildDie() {
+  _makeDieMesh() {
     const mats = [
       makeDieFaceTexture(2), // +X
       makeDieFaceTexture(5), // -X
@@ -1177,12 +1203,73 @@ export class PartyBoard3D {
       makeDieFaceTexture(3), // +Z
       makeDieFaceTexture(4)  // -Z
     ].map((tex) => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.28, metalness: 0.06 }));
+    const die = new THREE.Mesh(new THREE.BoxGeometry(DIE_SIZE, DIE_SIZE, DIE_SIZE), mats);
+    die.castShadow = true;
+    die.visible = false;
+    this.scene.add(die);
+    return die;
+  }
 
-    this.die = new THREE.Mesh(new THREE.BoxGeometry(1.38, 1.38, 1.38), mats);
+  _buildDie() {
+    this.die = this._makeDieMesh();
     this.die.position.set(0, 3.6, 0);
-    this.die.castShadow = true;
-    this.die.visible = false;
-    this.scene.add(this.die);
+    this.diePair = [this._makeDieMesh(), this._makeDieMesh()];
+    this.diePair[0].position.set(-DIE_PAIR_OFFSET, 3.6, 0);
+    this.diePair[1].position.set(DIE_PAIR_OFFSET, 3.6, 0);
+  }
+
+  measureTreeTopY() {
+    const tree = this.heroTree || this.fallbackTree;
+    if (!tree) return TREE_TOP_FALLBACK;
+    tree.updateMatrixWorld(true);
+    // 只量實體網格（含頂端星星與閃燈），排除光暈 Sprite，避免把 restY 抬得過高
+    let top = -Infinity;
+    tree.traverse((obj) => {
+      if (!obj.isMesh || !obj.geometry) return;
+      obj.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(obj);
+      if (Number.isFinite(box.max.y)) top = Math.max(top, box.max.y);
+    });
+    if (this.treeLights) {
+      for (const bulb of this.treeLights) {
+        bulb.updateMatrixWorld(true);
+        const p = bulb.getWorldPosition(new THREE.Vector3());
+        top = Math.max(top, p.y + 0.06);
+      }
+    }
+    if (!Number.isFinite(top)) top = TREE_TOP_FALLBACK;
+    this.treeTopY = top;
+    return top;
+  }
+
+  dieRestY() {
+    return this.measureTreeTopY() + DIE_HALF + DIE_TREE_GAP;
+  }
+
+  getDiceLayout() {
+    const restY = this.dieRestY();
+    const treeTopY = this.treeTopY || this.measureTreeTopY();
+    const dieBottom = (mesh) => {
+      mesh.updateMatrixWorld(true);
+      return new THREE.Box3().setFromObject(mesh).min.y;
+    };
+    return {
+      treeTopY,
+      restY,
+      gap: DIE_TREE_GAP,
+      dieHalf: DIE_HALF,
+      single: {
+        visible: !!this.die.visible,
+        pos: this.die.position.toArray(),
+        bottomY: this.die.visible ? dieBottom(this.die) : null
+      },
+      pair: (this.diePair || []).map((mesh, i) => ({
+        visible: !!mesh.visible,
+        pos: mesh.position.toArray(),
+        bottomY: mesh.visible ? dieBottom(mesh) : null,
+        side: i === 0 ? "left" : "right"
+      }))
+    };
   }
 
   _createPawnMesh(shapeId, colorNum, idx) {
@@ -1266,7 +1353,9 @@ export class PartyBoard3D {
     g.add(feverAura);
 
     this.scene.add(g);
-    return { group: g, ring, shield, feverAura, feverSparks: sparks, tile: 0, idx, shape: resolved, colorNum, animating: false, bodyGroup, usingGlb: false };
+    const faceYaw = tileForwardYaw(0);
+    g.rotation.y = faceYaw;
+    return { group: g, ring, shield, feverAura, feverSparks: sparks, tile: 0, idx, shape: resolved, colorNum, animating: false, bodyGroup, usingGlb: false, faceYaw };
   }
 
   _attachPawnModel(group, fallbackBody, shapeId) {
@@ -1355,6 +1444,7 @@ export class PartyBoard3D {
       if (rec.feverAura) rec.feverAura.visible = (p.streak || 0) >= 3;
       if (!rec.animating) {
         rec.tile = p.pos || 0;
+        if (rec.faceYaw == null) rec.faceYaw = tileForwardYaw(rec.tile);
       }
     });
 
@@ -1386,8 +1476,37 @@ export class PartyBoard3D {
           BOARD_Y + 0.19,
           base.z + Math.sin(ang) * rad
         );
+        const restYaw = tileForwardYaw(tileIdx);
+        if (rec.faceYaw == null) rec.faceYaw = restYaw;
+        rec.group.rotation.y = rec.faceYaw;
       });
     }
+  }
+
+  _facePawnToward(rec, dx, dz, dt, snap) {
+    const target = yawFromDelta(dx, dz);
+    if (rec.faceYaw == null) rec.faceYaw = rec.group.rotation.y || 0;
+    if (snap) rec.faceYaw = target;
+    else rec.faceYaw = lerpAngle(rec.faceYaw, target, 1 - Math.exp(-14 * dt));
+    rec.group.rotation.y = rec.faceYaw;
+  }
+
+  getPawnFacing(playerId) {
+    const rec = this.pawns.get(playerId);
+    if (!rec) return null;
+    rec.group.updateMatrixWorld(true);
+    const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(rec.group.getWorldQuaternion(new THREE.Quaternion()));
+    const restYaw = tileForwardYaw(rec.tile);
+    const restDir = { x: Math.sin(restYaw), z: Math.cos(restYaw) };
+    return {
+      tile: rec.tile,
+      faceYaw: rec.faceYaw,
+      rotationY: rec.group.rotation.y,
+      restYaw,
+      forward: { x: forward.x, y: forward.y, z: forward.z },
+      restDir,
+      aligned: forward.x * restDir.x + forward.z * restDir.z
+    };
   }
 
   highlightTile(tileIdx) {
@@ -1608,8 +1727,16 @@ export class PartyBoard3D {
     return p;
   }
 
+  animateDicePair(d1, d2) {
+    const run = () => this._animateDicePairNow(d1, d2);
+    const p = (this.diceQueue || Promise.resolve()).then(run, run);
+    this.diceQueue = p.catch(() => {});
+    return p;
+  }
+
   hideDie() {
     this.die.visible = false;
+    if (this.diePair) this.diePair.forEach((mesh) => { mesh.visible = false; });
     this.diceFocus = false;
   }
 
@@ -1644,9 +1771,11 @@ export class PartyBoard3D {
   _animateDiceNow(val) {
     return new Promise((resolve) => {
       clearTimeout(this.dieHideTimer);
+      if (this.diePair) this.diePair.forEach((mesh) => { mesh.visible = false; });
       this.die.visible = true;
       this.diceFocus = true;
       this.resumeFollow(); // 開始擲骰就恢復跟隨
+      const restY = this.dieRestY();
       const targetEuler = DIE_ROTATIONS[val] || DIE_ROTATIONS[1];
       const startRot = { x: Math.random() * 6, y: Math.random() * 6, z: Math.random() * 6 };
       const spinsX = Math.PI * 4;
@@ -1658,8 +1787,8 @@ export class PartyBoard3D {
         elapsed += dt;
         const t = Math.min(1, elapsed / dur);
         const ease = 1 - Math.pow(1 - t, 3);
-        const bounce = Math.abs(Math.sin(t * Math.PI * 3)) * (1 - t) * 3.1;
-        this.die.position.set(0, 3.0 + bounce, 0);
+        const bounce = Math.abs(Math.sin(t * Math.PI * 3)) * (1 - t) * DIE_BOUNCE;
+        this.die.position.set(0, restY + bounce, 0);
         this.die.rotation.set(
           THREE.MathUtils.lerp(startRot.x, targetEuler.x + spinsX, ease),
           THREE.MathUtils.lerp(startRot.y, targetEuler.y, ease),
@@ -1667,8 +1796,56 @@ export class PartyBoard3D {
         );
         if (t >= 1) {
           this.die.rotation.copy(targetEuler);
-          this.die.position.set(0, 3.0, 0);
+          this.die.position.set(0, this.dieRestY(), 0);
           this.landedValue = val;
+          clearTimeout(this.dieHideTimer);
+          this.dieHideTimer = setTimeout(() => this.hideDie(), 4200);
+          resolve();
+          return true;
+        }
+        return false;
+      });
+    });
+  }
+
+  _animateDicePairNow(d1, d2) {
+    return new Promise((resolve) => {
+      clearTimeout(this.dieHideTimer);
+      this.die.visible = false;
+      const pair = this.diePair || [];
+      pair.forEach((mesh) => { mesh.visible = true; });
+      this.diceFocus = true;
+      this.resumeFollow();
+      const restY = this.dieRestY();
+      const vals = [d1, d2];
+      const targets = vals.map((v) => DIE_ROTATIONS[v] || DIE_ROTATIONS[1]);
+      const starts = pair.map(() => ({ x: Math.random() * 6, y: Math.random() * 6, z: Math.random() * 6 }));
+      const xs = [-DIE_PAIR_OFFSET, DIE_PAIR_OFFSET];
+      const spinsX = Math.PI * 4;
+      const spinsZ = Math.PI * 4;
+      const dur = 0.9;
+      let elapsed = 0;
+
+      this.activeAnims.push((dt) => {
+        elapsed += dt;
+        const t = Math.min(1, elapsed / dur);
+        const ease = 1 - Math.pow(1 - t, 3);
+        pair.forEach((mesh, i) => {
+          const bounce = Math.abs(Math.sin(t * Math.PI * 3 + i * 0.55)) * (1 - t) * DIE_BOUNCE;
+          mesh.position.set(xs[i], restY + bounce, 0);
+          mesh.rotation.set(
+            THREE.MathUtils.lerp(starts[i].x, targets[i].x + spinsX, ease),
+            THREE.MathUtils.lerp(starts[i].y, targets[i].y, ease),
+            THREE.MathUtils.lerp(starts[i].z, targets[i].z + spinsZ, ease)
+          );
+        });
+        if (t >= 1) {
+          const landY = this.dieRestY();
+          pair.forEach((mesh, i) => {
+            mesh.rotation.copy(targets[i]);
+            mesh.position.set(xs[i], landY, 0);
+          });
+          this.landedPair = [d1, d2];
           clearTimeout(this.dieHideTimer);
           this.dieHideTimer = setTimeout(() => this.hideDie(), 4200);
           resolve();
@@ -1709,6 +1886,8 @@ export class PartyBoard3D {
 
         let elapsed = 0;
         const hopDur = 0.24;
+        const dx = endPos.x - startPos.x;
+        const dz = endPos.z - startPos.z;
         this.activeAnims.push((dt) => {
           elapsed += dt;
           const t = Math.min(1, elapsed / hopDur);
@@ -1717,8 +1896,10 @@ export class PartyBoard3D {
             BOARD_Y + 0.19 + Math.sin(t * Math.PI) * 1.25,
             THREE.MathUtils.lerp(startPos.z, endPos.z, t)
           );
+          this._facePawnToward(rec, dx, dz, dt, false);
           if (t >= 1) {
             rec.tile = cur;
+            this._facePawnToward(rec, dx, dz, dt, true);
             nextHop();
             return true;
           }
@@ -1751,10 +1932,12 @@ export class PartyBoard3D {
           THREE.MathUtils.lerp(startPos.z, dest.z, t)
         );
         rec.group.rotation.y = t * Math.PI * 4;
+        rec.faceYaw = rec.group.rotation.y;
         if (t >= 1) {
-          rec.group.rotation.y = 0;
           rec.animating = false;
           rec.tile = toTile;
+          rec.faceYaw = tileForwardYaw(toTile);
+          rec.group.rotation.y = rec.faceYaw;
           this._layoutStaticPawns();
           this.highlightTile(toTile);
           resolve();
@@ -1791,10 +1974,11 @@ export class PartyBoard3D {
     const aspect = w / Math.max(1, h);
     const isPortrait = aspect < 0.85;
     if (this.diceFocus) {
+      const restY = this.dieRestY();
       return {
-        pitch: isPortrait ? 0.94 : 0.82,
-        radius: isPortrait ? 26.5 : 19.5,
-        target: new THREE.Vector3(pawnPos.x * 0.25, 1.35, pawnPos.z * 0.25)
+        pitch: isPortrait ? 0.90 : 0.78,
+        radius: isPortrait ? 29.5 : 22.5,
+        target: new THREE.Vector3(0, restY - 0.55, 0.2)
       };
     }
     return {
@@ -1980,6 +2164,12 @@ export class PartyBoard3D {
         rec.ring.rotation.z = t * 1.6;
         const s = 1 + Math.sin(t * 5) * 0.06;
         rec.ring.scale.set(s, s, 1);
+      }
+      if (!rec.animating) {
+        const restYaw = tileForwardYaw(rec.tile);
+        if (rec.faceYaw == null) rec.faceYaw = restYaw;
+        rec.faceYaw = lerpAngle(rec.faceYaw, restYaw, 1 - Math.exp(-10 * dt));
+        rec.group.rotation.y = rec.faceYaw;
       }
       if (rec.feverAura && rec.feverAura.visible) {
         const fa = rec.feverAura;

@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape } from "./board3d.js?v=16";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape } from "./board3d.js?v=17";
 
 /* =========================================================
    大富翁搶答競速 3D — 完整多人連線與遊戲主引擎
@@ -5132,6 +5132,7 @@ function playDice2Anim(d1, d2) {
     sumEl.textContent = "骰子翻滾中…";
   }
   window.QM_SFX.dice();
+  if (board3d && board3d.animateDicePair) board3d.animateDicePair(d1, d2);
   L.dice2AnimUntil = Date.now() + 1100;
   const started = Date.now();
   dice2AnimTimer = setInterval(() => {
@@ -5948,6 +5949,8 @@ if (DEBUG) {
       if (p) { p.pos = pos; pushState(); }
     },
     getBoard: () => board3d,
+    getDiceLayout: () => (board3d && board3d.getDiceLayout ? board3d.getDiceLayout() : null),
+    getPawnFacing: (id) => (board3d && board3d.getPawnFacing ? board3d.getPawnFacing(id || myId) : null),
     getArtStatus: () => (board3d && board3d.getArtStatus ? board3d.getArtStatus() : null),
     waitArt: () => (board3d && board3d.artReady ? board3d.artReady : Promise.resolve(null)),
     animBusy: () => L.animBusy || L.pendingAnims.length > 0,
