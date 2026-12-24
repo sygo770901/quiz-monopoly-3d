@@ -79,7 +79,9 @@ const BOT_POOL = [
   { name: "貓咪隊長", av: "🐱" },
   { name: "柴犬博士", av: "🐶" },
   { name: "熊貓俠", av: "🐼" },
-  { name: "兔子糖", av: "🐰" }
+  { name: "兔子糖", av: "🐰" },
+  { name: "北極熊", av: "🐻‍❄️" },
+  { name: "小豬仔", av: "🐷" }
 ];
 
 const TW_QUESTIONS = (window.TW_BANK && window.TW_BANK.qs) ? window.TW_BANK.qs : [];
@@ -3908,7 +3910,7 @@ function renderWaitingRoom() {
   const total = humans.length + bots.length;
   $("room-count").textContent = total + "/" + MAX_PLAYERS;
 
-  const canAddBot = isHost() && bots.length < 3 && total < MAX_PLAYERS;
+  const canAddBot = isHost() && total < MAX_PLAYERS;
   $("btn-add-bot").classList.toggle("hidden", !canAddBot);
 
   // 頂部步驟導引條（依房主 / 加入玩家顯示專屬操作導引）
@@ -4081,7 +4083,7 @@ function renderGameHUD() {
     const badges = (p.shield ? "🛡️" : "") + (p.doubleNext ? "✨" : "") + (p.goldenDouble ? "⚡" : "") + (p.fiftyFifty ? "✂️" : "") + (p.frozen ? "❄️" : "");
     const feverTag = isFever ? '<span class="hp-fever">🔥×1.5</span>' : ((p.streak || 0) === 2 ? '<span class="hp-badges">🔥2</span>' : "");
     const forcedTag = (p.forcedCat != null && CATS[p.forcedCat]) ? '<span class="hp-forced">🎯' + esc(CATS[p.forcedCat].name) + '</span>' : "";
-    return '<div class="hp-pill' + (isAct ? " active" : "") + (isFever ? " fever" : "") + '">' +
+    return '<div class="hp-pill pchip' + (isAct ? " active" : "") + (isFever ? " fever" : "") + '">' +
       '<span class="hp-dot" style="background:' + c + '">' + esc(p.av) + "</span>" +
       '<div class="hp-info"><span class="hp-name">' + esc(p.name) + '</span><span class="hp-score">' + p.score + "</span></div>" +
       feverTag +
@@ -4971,7 +4973,7 @@ function pushEmoteFeed(playerId, emoteId) {
     feed.id = "emote-feed";
     feed.className = "emote-feed";
     feed.setAttribute("aria-live", "polite");
-    $("scr-game").appendChild(feed);
+    ($("hud-players")?.parentElement || $("scr-game")).appendChild(feed);
   }
   const p = rosterP(playerId);
   const item = document.createElement("div");
@@ -5806,7 +5808,7 @@ $("btn-native-share").addEventListener("click", async () => {
 
 $("btn-add-bot").addEventListener("click", () => {
   if (!isHost() || !S || S.status !== "lobby") return;
-  if (S.bots.length >= 3 || presentList().length + S.bots.length >= MAX_PLAYERS) return;
+  if (presentList().length + S.bots.length >= MAX_PLAYERS) return;
   const usedNames = new Set(S.bots.map((b) => b.name));
   const pick = BOT_POOL.find((b) => !usedNames.has(b.name)) || BOT_POOL[S.bots.length % BOT_POOL.length];
   S.bots.push({ id: "bot-" + rid(4), name: pick.name, av: pick.av, shape: null, color: null });

@@ -1000,7 +1000,8 @@ export class PartyBoard3D {
       "holiday/cabin-wall-wreath.glb",
       "holiday/cabin-window-a.glb",
       "holiday/cabin-doorway.glb",
-      "holiday/cabin-roof-snow-chimney.glb"
+      "holiday/cabin-roof-snow-chimney.glb",
+      "holiday/cabin-roof-snow.glb"
     ];
     try {
       const cabinGltfs = {};
@@ -1024,10 +1025,14 @@ export class PartyBoard3D {
         addPiece("holiday/cabin-wall.glb", Math.PI / 2);
         addPiece("holiday/cabin-wall-wreath.glb", Math.PI);
         addPiece("holiday/cabin-window-a.glb", -Math.PI / 2);
-        const roof = cloneGltfScene(cabinGltfs["holiday/cabin-roof-snow-chimney.glb"]);
-        // Holiday Kit 屋頂原點偏離格子中心，補回對齊後再放到牆頂
-        roof.position.set(-0.155, 1.02, 0);
-        cabin.add(roof);
+        // Holiday Kit 的 snow roof 是單片斜頂，屋脊約在 x=-0.437；兩片對轉 180° 拼成完整人字屋頂
+        const ridgeX = -0.437;
+        const roofA = cloneGltfScene(cabinGltfs["holiday/cabin-roof-snow-chimney.glb"]);
+        roofA.position.set(-ridgeX, 1.02, 0);
+        const roofB = cloneGltfScene(cabinGltfs["holiday/cabin-roof-snow.glb"]);
+        roofB.rotation.y = Math.PI;
+        roofB.position.set(ridgeX, 1.02, 0);
+        cabin.add(roofA, roofB);
         cabin.scale.setScalar(1.55);
         cabin.position.set(h.x, 0.16, h.z);
         cabin.rotation.y = h.rot;
