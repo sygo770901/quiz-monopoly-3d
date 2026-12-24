@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 
@@ -18,10 +18,11 @@
     <header class="hero">
       <div class="hero-badge">🎲 3D 派對桌遊 × 知識搶答</div>
       <h1>大富翁搶答競速 <span class="badge-3d">3D</span></h1>
-      <p>40 格大富翁 3D 派對棋盤！輪流擲骰觸發全場搶答、1v1 單挑下注、限時炸彈接力、地雷陷阱與連勝狂熱，再用 11 種道具互整翻盤！</p>
+      <p>40 格大富翁 3D 派對棋盤！輪流擲骰觸發全場搶答、1v1 單挑下注、限時炸彈接力、信任大考驗（合作答題＋平分／獨吞）、地雷陷阱與連勝狂熱，再用 11 種道具互整翻盤！</p>
       <div class="rule-chips">
         <span>🗺️ 40 格大棋盤</span>
         <span>⚔️ 1v1 單挑下注</span>
+        <span>🤝 信任大考驗</span>
         <span>💣 炸彈接力＋地雷</span>
         <span>🔥 連勝狂熱 ×1.5</span>
       </div>
@@ -292,6 +293,27 @@
     </div>
   </div>
 
+  <!-- 信任大考驗 Modal (v12) -->
+  <div class="modal-backdrop hidden" id="modal-trust">
+    <div class="modal-card trust-card" id="trust-card">
+      <div class="duel-head">
+        <span class="duel-badge trust-badge" id="trust-badge">🤝 信任大考驗</span>
+        <span class="quiz-timer-num" id="trust-timer-num">8</span>
+      </div>
+      <div class="timer-track"><div class="timer-fill trust-fill" id="trust-timer-fill"></div></div>
+      <h3 class="duel-title" id="trust-title">選擇一位合作隊友！</h3>
+      <p class="sub center" id="trust-sub"></p>
+      <div class="quiz-cat hidden" id="trust-cat"></div>
+      <p class="quiz-question hidden" id="trust-question"></p>
+      <div class="quiz-status hidden" id="trust-status"></div>
+      <div class="quiz-items hidden" id="trust-items"></div>
+      <div id="trust-body" class="trust-body"></div>
+      <div class="options-grid hidden" id="trust-options"></div>
+      <div class="quiz-reveal hidden" id="trust-reveal"></div>
+      <div class="trust-actions" id="trust-actions"></div>
+    </div>
+  </div>
+
   <!-- 觀戰起鬨貼紙列與飛過特效層 (v11) -->
   <div class="heckle-bar hidden" id="heckle-bar">
     <span class="heckle-label">起鬨</span>
@@ -329,10 +351,10 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
-<script src="bank.js?v=11"></script>
-<script src="tw-bank.js?v=11"></script>
-<script src="sfx.js?v=11"></script>
-<script type="module" src="board3d.js?v=11"></script>
-<script type="module" src="game.js?v=11"></script>
+<script src="bank.js?v=12"></script>
+<script src="tw-bank.js?v=12"></script>
+<script src="sfx.js?v=12"></script>
+<script type="module" src="board3d.js?v=12"></script>
+<script type="module" src="game.js?v=12"></script>
 </body>
 </html>

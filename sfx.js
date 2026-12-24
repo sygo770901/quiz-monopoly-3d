@@ -164,6 +164,28 @@
         tone(360, 0.2, "sine", 0.13, 0.11, 240);
       }
     },
+    coop: function () {
+      tone(392, 0.1, "triangle", 0, 0.13);
+      tone(523, 0.1, "triangle", 0.09, 0.14);
+      tone(659, 0.12, "sine", 0.18, 0.15);
+      tone(784, 0.22, "sine", 0.28, 0.16);
+    },
+    splitCheer: function () {
+      tone(523, 0.1, "triangle", 0, 0.15);
+      tone(659, 0.1, "triangle", 0.09, 0.15);
+      tone(784, 0.12, "triangle", 0.18, 0.16);
+      tone(1046, 0.28, "sine", 0.28, 0.18);
+    },
+    betray: function () {
+      tone(740, 0.12, "sawtooth", 0, 0.11, 420);
+      tone(311, 0.18, "square", 0.1, 0.1, 180);
+      tone(196, 0.28, "sawtooth", 0.2, 0.12, 110);
+    },
+    bust: function () {
+      noiseBurst(0.28, 0, 0.2);
+      tone(220, 0.22, "sawtooth", 0, 0.14, 90);
+      tone(140, 0.32, "triangle", 0.08, 0.14, 60);
+    },
     heckle: function (id) {
       if (id === "tomato") {
         noiseBurst(0.11, 0, 0.14);

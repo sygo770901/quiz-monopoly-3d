@@ -156,7 +156,7 @@ function makeTileTexture(tile, idx) {
 
   // Bottom crisp Traditional Chinese label (outer side, readable from outside)
   g.fillStyle = "#0f172a";
-  g.font = (tile.short.length >= 4 ? "900 56px" : "900 68px") + " 'Noto Sans TC', sans-serif";
+  g.font = (tile.short.length >= 5 ? "900 46px" : (tile.short.length >= 4 ? "900 56px" : "900 68px")) + " 'Noto Sans TC', sans-serif";
   g.fillText(tile.short, S / 2, 418);
 
   const tex = new THREE.CanvasTexture(c);
@@ -660,6 +660,18 @@ export class PartyBoard3D {
         bg.position.set(pos.x + cornerOff.x, 0.96, pos.z + cornerOff.z);
         this.scene.add(bg);
         this.floaters.push({ mesh: bg, baseY: 0.96, phase: idx * 1.1, spin: 1.6 });
+      } else if (tile.type === "TRUST") {
+        const trustG = new THREE.Group();
+        const ringMat = new THREE.MeshStandardMaterial({ color: 0x2dd4bf, emissive: 0x0f766e, emissiveIntensity: 0.42, roughness: 0.22, metalness: 0.45 });
+        const ringA = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.048, 8, 18), ringMat);
+        const ringB = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.048, 8, 18), ringMat);
+        ringA.rotation.y = 0.55;
+        ringB.rotation.y = -0.55;
+        ringB.position.x = 0.16;
+        trustG.add(ringA, ringB);
+        trustG.position.set(pos.x + cornerOff.x, 0.98, pos.z + cornerOff.z);
+        this.scene.add(trustG);
+        this.floaters.push({ mesh: trustG, baseY: 0.98, phase: idx * 0.75, spin: 1.7 });
       } else if (tile.type === "BONUS") {
         const coin = new THREE.Mesh(
           new THREE.CylinderGeometry(0.24, 0.24, 0.08, 16),
