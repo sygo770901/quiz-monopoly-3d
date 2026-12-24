@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 
@@ -18,7 +18,7 @@
     <header class="hero">
       <div class="hero-badge">🎲 3D 派對桌遊 × 知識搶答</div>
       <h1>大富翁搶答競速 <span class="badge-3d">3D</span></h1>
-      <p>40 格大富翁 3D 派對棋盤！輪流擲骰觸發全場搶答、1v1 單挑下注、限時炸彈接力、地雷陷阱與連勝狂熱，再用 10 種道具互整翻盤！</p>
+      <p>40 格大富翁 3D 派對棋盤！輪流擲骰觸發全場搶答、1v1 單挑下注、限時炸彈接力、地雷陷阱與連勝狂熱，再用 11 種道具互整翻盤！</p>
       <div class="rule-chips">
         <span>🗺️ 40 格大棋盤</span>
         <span>⚔️ 1v1 單挑下注</span>
@@ -188,6 +188,7 @@
       <div class="quiz-cat" id="quiz-cat"></div>
       <p class="quiz-question" id="quiz-question"></p>
       <div class="quiz-status" id="quiz-status"></div>
+      <div class="quiz-items hidden" id="quiz-items"></div>
 
       <div class="buzz-area hidden" id="buzz-area">
         <button class="btn-buzz" id="btn-buzz" type="button">⚡ 搶答！</button>
@@ -253,10 +254,53 @@
       <div class="timer-track bomb-track"><div class="timer-fill bomb-fill" id="bomb-timer-fill"></div></div>
       <div class="bomb-holder" id="bomb-holder">💣 炸彈在 玩家 手上！</div>
       <p class="quiz-question" id="bomb-question"></p>
+      <div class="quiz-items hidden" id="bomb-items"></div>
       <div class="options-grid" id="bomb-options"></div>
       <div class="quiz-reveal hidden" id="bomb-reveal"></div>
     </div>
   </div>
+
+  <!-- 個人獨享格：自選題目類別 Modal (v11) -->
+  <div class="modal-backdrop hidden" id="modal-catpick">
+    <div class="modal-card catpick-card">
+      <div class="duel-head">
+        <span class="duel-badge">🎯 個人獨享・自選類別</span>
+        <span class="quiz-timer-num" id="catpick-timer-num">6</span>
+      </div>
+      <div class="timer-track"><div class="timer-fill" id="catpick-timer-fill"></div></div>
+      <h3 class="duel-title" id="catpick-title">選擇你最拿手的題目類別！</h3>
+      <p class="sub center" id="catpick-sub">6 秒內未選將自動隨機出題</p>
+      <div id="catpick-body" class="catpick-grid"></div>
+    </div>
+  </div>
+
+  <!-- 即時防護罩反制 Modal (v11) -->
+  <div class="modal-backdrop hidden" id="modal-counter">
+    <div class="modal-card counter-card">
+      <div class="duel-head">
+        <span class="duel-badge counter-badge">🛡️ 即時反制！</span>
+        <span class="quiz-timer-num" id="counter-timer-num">5</span>
+      </div>
+      <div class="timer-track"><div class="timer-fill counter-fill" id="counter-timer-fill"></div></div>
+      <div class="counter-icon" id="counter-icon">🛡️</div>
+      <h3 class="duel-title" id="counter-title">對手對你使用了攻擊道具！</h3>
+      <p class="sub center" id="counter-desc">你手上有【🛡️ 防護罩】，要立刻擋掉嗎？</p>
+      <div class="counter-actions">
+        <button type="button" class="btn btn-primary btn-lg" id="btn-counter-block">🛡️ 立刻擋掉！（消耗防護罩）</button>
+        <button type="button" class="btn btn-ghost" id="btn-counter-skip">跳過</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 觀戰起鬨貼紙列與飛過特效層 (v11) -->
+  <div class="heckle-bar hidden" id="heckle-bar">
+    <span class="heckle-label">起鬨</span>
+    <button type="button" class="heckle-btn" data-heckle="tomato">🍅 丟番茄</button>
+    <button type="button" class="heckle-btn" data-heckle="firework">🎉 放煙火</button>
+    <button type="button" class="heckle-btn" data-heckle="eyes">👀 盯著你</button>
+  </div>
+  <div class="heckle-stage" id="heckle-stage" aria-hidden="true"></div>
+  <div class="heckle-toast-wrap" id="heckle-toast-wrap" aria-live="polite"></div>
 </section>
 
 <!-- ===== 結算畫面 ===== -->
@@ -285,10 +329,10 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
-<script src="bank.js?v=10"></script>
-<script src="tw-bank.js?v=10"></script>
-<script src="sfx.js?v=10"></script>
-<script type="module" src="board3d.js?v=10"></script>
-<script type="module" src="game.js?v=10"></script>
+<script src="bank.js?v=11"></script>
+<script src="tw-bank.js?v=11"></script>
+<script src="sfx.js?v=11"></script>
+<script type="module" src="board3d.js?v=11"></script>
+<script type="module" src="game.js?v=11"></script>
 </body>
 </html>

@@ -164,6 +164,19 @@
         tone(360, 0.2, "sine", 0.13, 0.11, 240);
       }
     },
+    heckle: function (id) {
+      if (id === "tomato") {
+        noiseBurst(0.11, 0, 0.14);
+        tone(290, 0.14, "sawtooth", 0.02, 0.11, 95);
+      } else if (id === "firework") {
+        tone(520, 0.11, "sine", 0, 0.09, 1280);
+        tone(988, 0.09, "triangle", 0.11, 0.12);
+        tone(1318, 0.14, "sine", 0.16, 0.12);
+      } else {
+        tone(520, 0.07, "sine", 0, 0.10, 620);
+        tone(640, 0.09, "sine", 0.10, 0.10, 740);
+      }
+    },
     win: function () {
       var notes = [523, 659, 784, 1046, 784, 1046];
       var delays = [0, 0.11, 0.22, 0.33, 0.48, 0.6];

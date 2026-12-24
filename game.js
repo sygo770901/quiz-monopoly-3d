@@ -23,6 +23,18 @@ const BOMB_BOOM_MS = 3500;
 const BOMB_PASS_MS = 1200; // 答對後顯示傳棒提示的時間
 const MINE_BLAST_MS = 2200; // 踩到地雷後，爆炸提示停留多久才繼續結算原本那格 // 爆炸結果停留時間（原本 2500，拉長讓大家看清楚扣分）
 const EMOTE_COOLDOWN_MS = 2000;
+const CAT_PICK_MS = 6000;
+const SHIELD_COUNTER_MS = 4500;
+const FEVER_ANNOUNCE_MS = 5800;
+const HECKLE_COOLDOWN_MS = 2500;
+const CAT_ICONS = ["🏠", "🎮", "🎌", "🔬", "🏛️", "🌍", "⚽", "🎵", "🎬"];
+
+const HECKLES = [
+  { id: "tomato",   icon: "🍅", label: "丟番茄", text: "丟了一顆番茄！" },
+  { id: "firework", icon: "🎉", label: "放煙火", text: "放了一發煙火！" },
+  { id: "eyes",     icon: "👀", label: "盯著你", text: "正在盯著你看！" }
+];
+const HECKLE_BY_ID = Object.fromEntries(HECKLES.map((h) => [h.id, h]));
 
 const EMOTES = [
   { id: "ez",    icon: "😎", text: "太簡單" },
@@ -119,7 +131,8 @@ const ITEMS = {
   fifty_fifty: { id: "fifty_fifty", name: "刪選項卡",   icon: "✂️", desc: "你下一題作答時自動刪掉 2 個錯誤選項。", mode: "instant" },
   teleport:    { id: "teleport",    name: "傳送卡",     icon: "🌀", desc: "隨機傳送到棋盤上另一個格子並觸發效果。", mode: "random_teleport" },
   swap_score:  { id: "swap_score",  name: "分數互換卡", icon: "🔄", desc: "指定一名對手，兩人總分直接互換（護盾可擋）。", mode: "target" },
-  landmine:    { id: "landmine",    name: "地雷卡",     icon: "💣", desc: "在目前格子埋下一顆 3D 地雷，之後踩到的人扣 150 分（起點或已有地雷不可埋）。", mode: "instant" }
+  landmine:    { id: "landmine",    name: "地雷卡",     icon: "💣", desc: "在目前格子埋下一顆 3D 地雷，之後踩到的人扣 150 分（起點或已有地雷不可埋）。", mode: "instant" },
+  assign_cat:  { id: "assign_cat",  name: "指定出題卡", icon: "🎯", desc: "指定一名對手與題目類別，他下一題必考該類別（護盾可擋）。", mode: "target_cat" }
 };
 const ITEM_IDS = Object.keys(ITEMS);
 
@@ -375,7 +388,12 @@ const L = {
   activeEmotes: new Map(),
   emoteRaf: null,
   duelPickOpp: null,
-  duelPickStake: 100
+  duelPickStake: 100,
+  duelPickCat: null,
+  lastLiveItemSeq: 0,
+  lastShieldBlockSeq: 0,
+  lastHeckleAt: 0,
+  heckleCooldowns: {}
 };
 
 function baseUrl() { return location.origin + location.pathname; }
@@ -401,6 +419,11 @@ function freshState() {
     chance: null,
     duel: null,
     bomb: null,
+    catPick: null,
+    counter: null,
+    liveItemSeq: 0,
+    lastLiveItem: null,
+    shieldBlockSeq: 0,
     mines: {},
     blastSeq: 0,
     lastBlast: null,
@@ -450,6 +473,7 @@ function enterRoom(code, asHost) {
   ch.on("broadcast", { event: "intent" }, (m) => { if (isHost()) onIntent(m.payload); });
   ch.on("broadcast", { event: "hello" }, () => { if (isHost()) pushState(); });
   ch.on("broadcast", { event: "emote" }, (m) => onRemoteEmote(m.payload));
+  ch.on("broadcast", { event: "heckle" }, (m) => onRemoteHeckle(m.payload));
 
   ch.subscribe((st) => {
     if (!R || R.ch !== ch) return;
@@ -583,7 +607,7 @@ function onState(ns) {
   if (S && ns.hostId !== S.hostId && R.present[S.hostId] && ns.hostId !== myId && S.hostId === myId) return;
   R.gotState = true;
   S = ns;
-  const timedObj = (S.phase === "quiz" && S.q) ? S.q : ((S.phase === "duel_setup" || S.phase === "duel_bet") && S.duel) ? S.duel : (S.phase === "bomb_relay" && S.bomb) ? S.bomb : null;
+  const timedObj = (S.phase === "quiz" && S.q) ? S.q : ((S.phase === "duel_setup" || S.phase === "duel_bet") && S.duel) ? S.duel : (S.phase === "bomb_relay" && S.bomb) ? S.bomb : (S.phase === "cat_pick" && S.catPick) ? S.catPick : (S.phase === "shield_counter" && S.counter) ? S.counter : null;
   if (timedObj && typeof timedObj.remain === "number") {
     L.deadline = Date.now() + timedObj.remain;
     L.dur = timedObj.dur || timedObj.remain;
@@ -629,10 +653,12 @@ function pushState() {
   if (S.q) S.q.remain = hostRemain();
   if (S.duel && (S.phase === "duel_setup" || S.phase === "duel_bet")) S.duel.remain = hostRemain();
   if (S.bomb && S.phase === "bomb_relay") S.bomb.remain = hostRemain();
+  if (S.catPick && S.phase === "cat_pick") S.catPick.remain = hostRemain();
+  if (S.counter && S.phase === "shield_counter") S.counter.remain = hostRemain();
   const snap = JSON.parse(JSON.stringify(S));
   R.ch.send({ type: "broadcast", event: "state", payload: snap });
   R.gotState = true;
-  const timedObj = (S.phase === "quiz" && S.q) ? S.q : ((S.phase === "duel_setup" || S.phase === "duel_bet") && S.duel) ? S.duel : (S.phase === "bomb_relay" && S.bomb) ? S.bomb : null;
+  const timedObj = (S.phase === "quiz" && S.q) ? S.q : ((S.phase === "duel_setup" || S.phase === "duel_bet") && S.duel) ? S.duel : (S.phase === "bomb_relay" && S.bomb) ? S.bomb : (S.phase === "cat_pick" && S.catPick) ? S.catPick : (S.phase === "shield_counter" && S.counter) ? S.counter : null;
   if (timedObj && typeof timedObj.remain === "number") {
     L.deadline = Date.now() + timedObj.remain;
     L.dur = timedObj.dur || timedObj.remain;
@@ -809,8 +835,14 @@ function onIntent(m) {
     hostBuzz(m.from, m.rt || 9999);
   } else if (m.type === "answer") {
     hostAnswer(m.from, m.opt);
+  } else if (m.type === "use_live_item") {
+    hostUseLiveItem(m.from, m.itemId);
+  } else if (m.type === "shield_counter") {
+    hostResolveShieldCounter(m.from, !!m.block);
+  } else if (m.type === "cat_pick") {
+    hostConfirmCatPick(m.from, m.catIdx);
   } else if (m.type === "duel_pick") {
-    hostConfirmDuel(m.from, m.opponentId, m.stake);
+    hostConfirmDuel(m.from, m.opponentId, m.stake, m.catIdx);
   } else if (m.type === "duel_bet") {
     hostDuelBet(m.from, m.pick);
   } else if (m.type === "bomb_answer") {
@@ -840,6 +872,9 @@ function hostStartGame() {
   S.chance = null;
   S.duel = null;
   S.bomb = null;
+  S.catPick = null;
+  S.counter = null;
+  S.lastLiveItem = null;
   S.mines = {};
   S.lastBlast = null;
   S.usedQs = [];
@@ -852,7 +887,7 @@ function hostStartGame() {
     return {
       id: h.id, name: h.name, av: sh.icon, shape: sh.id, color: co.id, colorHex: co.hex, isBot: false,
       pos: 0, score: 0, laps: 0, turnsDone: 0,
-      items: [randItem()], shield: false, doubleNext: false, fiftyFifty: false, frozen: false,
+      items: [randItem()], shield: false, doubleNext: false, fiftyFifty: false, frozen: false, forcedCat: null,
       right: 0, itemsUsed: 0, streak: 0
     };
   }).concat(S.bots.map((b) => {
@@ -861,7 +896,7 @@ function hostStartGame() {
     return {
       id: b.id, name: b.name, av: sh.icon, shape: sh.id, color: co.id, colorHex: co.hex, isBot: true,
       pos: 0, score: 0, laps: 0, turnsDone: 0,
-      items: [randItem()], shield: false, doubleNext: false, fiftyFifty: false, frozen: false,
+      items: [randItem()], shield: false, doubleNext: false, fiftyFifty: false, frozen: false, forcedCat: null,
       right: 0, itemsUsed: 0, streak: 0
     };
   }));
@@ -918,7 +953,7 @@ function hostUseItem(playerId, idx, targetId, val) {
   const opponents = S.roster.filter((r) => r.id !== p.id);
 
   // 驗證需要目標的道具
-  if (item.mode === "target" && !opponents.length) {
+  if ((item.mode === "target" || item.mode === "target_cat") && !opponents.length) {
     setBanner("沒有其他對手可以使用 " + item.name + "！");
     pushState();
     return;
@@ -968,17 +1003,7 @@ function hostUseItem(playerId, idx, targetId, val) {
 
   if (itemId === "steal") {
     const t = rosterP(targetId) || opponents[0];
-    if (t.shield) {
-      t.shield = false;
-      setBanner("🛡️ " + t.name + " 的防護罩擋掉了 " + p.name + " 的偷分卡！");
-    } else {
-      const amt = Math.min(150, t.score);
-      t.score -= amt;
-      p.score += amt;
-      setBanner("🦝 " + p.name + " 對 " + t.name + " 使用偷分卡，偷走 " + amt + " 分！");
-    }
-    pushState();
-    checkImmediateScoreEnd();
+    hostTryTargetedAttack(p, t, "steal", null);
     return;
   }
 
@@ -993,46 +1018,26 @@ function hostUseItem(playerId, idx, targetId, val) {
     const sortedOpp = opponents.slice().sort((a, b) => b.score - a.score);
     const t = sortedOpp[0];
     const want = iAmLeader ? 150 : 200;
-    if (t.shield) {
-      t.shield = false;
-      setBanner("🛡️ " + t.name + " 的防護罩擋掉了 " + p.name + " 的劫富卡！");
-    } else {
-      const amt = Math.min(want, t.score);
-      t.score -= amt;
-      p.score += amt;
-      setBanner("👑 " + p.name + " 使用劫富卡，從 " + t.name + " 搶走 " + amt + " 分！");
-    }
-    pushState();
-    checkImmediateScoreEnd();
+    hostTryTargetedAttack(p, t, "rob_leader", want);
     return;
   }
 
   if (itemId === "freeze") {
     const t = rosterP(targetId) || opponents[0];
-    if (t.shield) {
-      t.shield = false;
-      setBanner("🛡️ " + t.name + " 的防護罩擋掉了 " + p.name + " 的凍結卡！");
-    } else {
-      t.frozen = true;
-      setBanner("❄️ " + p.name + " 凍結了 " + t.name + "！下一題全場搶答將晚 3 秒解鎖！");
-    }
-    pushState();
+    hostTryTargetedAttack(p, t, "freeze", null);
     return;
   }
 
   if (itemId === "swap_score") {
     const t = rosterP(targetId) || opponents[0];
-    if (t.shield) {
-      t.shield = false;
-      setBanner("🛡️ " + t.name + " 的防護罩擋掉了 " + p.name + " 的分數互換卡！");
-    } else {
-      const tmp = p.score;
-      p.score = t.score;
-      t.score = tmp;
-      setBanner("🔄 " + p.name + " 與 " + t.name + " 互換總分！");
-    }
-    pushState();
-    checkImmediateScoreEnd();
+    hostTryTargetedAttack(p, t, "swap_score", null);
+    return;
+  }
+
+  if (itemId === "assign_cat") {
+    const t = rosterP(targetId) || opponents[0];
+    const cIdx = (val != null && Number(val) >= 0 && Number(val) < CATS.length) ? Number(val) : Math.floor(Math.random() * CATS.length);
+    hostTryTargetedAttack(p, t, "assign_cat", cIdx);
     return;
   }
 
@@ -1068,6 +1073,196 @@ function hostUseItem(playerId, idx, targetId, val) {
       hostResolveLanding(p.id, to, 0);
     });
   }
+}
+
+/* ---------- v11: 目標攻擊＋即時防護罩反制＋題中道具 ---------- */
+function hostTryTargetedAttack(p, t, itemId, val) {
+  const item = ITEMS[itemId];
+  if (!p || !t || !item) return;
+  if (t.shield) {
+    t.shield = false;
+    S.shieldBlockSeq = (S.shieldBlockSeq || 0) + 1;
+    setBanner("🛡️ " + t.name + " 的防護罩擋掉了 " + p.name + " 的" + item.name + "！");
+    pushState();
+    return;
+  }
+  if (t.items && t.items.includes("shield")) {
+    S.phase = "shield_counter";
+    S.counter = {
+      seq: (S.v || 0) + 1,
+      attackerId: p.id,
+      targetId: t.id,
+      itemId,
+      itemName: item.name,
+      itemIcon: item.icon,
+      val: val == null ? null : val,
+      dur: SHIELD_COUNTER_MS,
+      remain: SHIELD_COUNTER_MS
+    };
+    setBanner("⚡ " + p.name + " 對 " + t.name + " 使用【" + item.name + "】！等待 " + t.name + " 是否發動 🛡️ 防護罩…");
+    setHostTimer(SHIELD_COUNTER_MS, () => hostResolveShieldCounter(t.id, false));
+    pushState();
+    if (t.isBot) {
+      const chance = ["swap_score", "rob_leader", "steal"].includes(itemId) ? 0.75 : 0.5;
+      addBotTimer(1300, () => {
+        if (S && S.phase === "shield_counter" && S.counter && S.counter.targetId === t.id) {
+          hostResolveShieldCounter(t.id, Math.random() < chance);
+        }
+      });
+    }
+    return;
+  }
+  hostExecuteAttack(p, t, itemId, val);
+}
+
+function hostExecuteAttack(p, t, itemId, val) {
+  if (!p || !t) { pushState(); return; }
+  if (itemId === "steal") {
+    const amt = Math.min(150, t.score);
+    t.score -= amt;
+    p.score += amt;
+    setBanner("🦝 " + p.name + " 對 " + t.name + " 使用偷分卡，偷走 " + amt + " 分！");
+    pushState();
+    checkImmediateScoreEnd();
+  } else if (itemId === "rob_leader") {
+    const want = Number(val) || 200;
+    const amt = Math.min(want, t.score);
+    t.score -= amt;
+    p.score += amt;
+    setBanner("👑 " + p.name + " 使用劫富卡，從 " + t.name + " 搶走 " + amt + " 分！");
+    pushState();
+    checkImmediateScoreEnd();
+  } else if (itemId === "freeze") {
+    t.frozen = true;
+    setBanner("❄️ " + p.name + " 凍結了 " + t.name + "！下一題全場搶答將晚 3 秒解鎖！");
+    pushState();
+  } else if (itemId === "swap_score") {
+    const tmp = p.score;
+    p.score = t.score;
+    t.score = tmp;
+    setBanner("🔄 " + p.name + " 與 " + t.name + " 互換總分！");
+    pushState();
+    checkImmediateScoreEnd();
+  } else if (itemId === "assign_cat") {
+    const cIdx = (val != null && Number(val) >= 0 && Number(val) < CATS.length) ? Number(val) : 0;
+    t.forcedCat = cIdx;
+    setBanner("🎯 " + p.name + " 對 " + t.name + " 使用【指定出題卡】！下一題必考【" + CATS[cIdx].name + "】！");
+    pushState();
+  }
+}
+
+function hostResolveShieldCounter(playerId, useShield) {
+  if (!S || S.phase !== "shield_counter" || !S.counter || S.counter.targetId !== playerId) return;
+  stopHostTimer();
+  clearBotTimers();
+  const c = S.counter;
+  const p = rosterP(c.attackerId);
+  const t = rosterP(c.targetId);
+  S.counter = null;
+  S.phase = "turn_ready";
+
+  if (useShield && t && t.items && t.items.includes("shield")) {
+    t.items.splice(t.items.indexOf("shield"), 1);
+    t.itemsUsed++;
+    S.shieldBlockSeq = (S.shieldBlockSeq || 0) + 1;
+    setBanner("🛡️ " + t.name + " 即時發動防護罩，擋掉了 " + (p ? p.name : "對手") + " 的【" + c.itemName + "】！");
+    pushState();
+  } else {
+    hostExecuteAttack(p, t, c.itemId, c.val);
+  }
+
+  if (S.status === "playing" && S.phase === "turn_ready" && p && p.isBot && currentTurnPlayer()?.id === p.id) {
+    addBotTimer(700, () => {
+      if (S && S.status === "playing" && S.phase === "turn_ready" && currentTurnPlayer()?.id === p.id) {
+        hostRoll(p.id, null);
+      }
+    });
+  }
+}
+
+function hostUseLiveItem(playerId, itemId) {
+  if (!isHost() || !S || S.status !== "playing") return;
+  const p = rosterP(playerId);
+  if (!p || !p.items || !p.items.includes(itemId)) return;
+
+  if (itemId === "fifty_fifty") {
+    if (S.phase === "quiz" && S.q && S.q.phase === "answer" && S.q.answering === playerId && (!S.q.eliminated || !S.q.eliminated.length)) {
+      p.items.splice(p.items.indexOf("fifty_fifty"), 1);
+      p.itemsUsed++;
+      const wrongIndices = [0, 1, 2, 3].filter((i) => S.q.perm[i] !== 0);
+      S.q.eliminated = shuffle(wrongIndices).slice(0, 2);
+      S.liveItemSeq = (S.liveItemSeq || 0) + 1;
+      S.lastLiveItem = { seq: S.liveItemSeq, playerId, itemId, text: "✂️ " + p.name + " 臨場使用【刪選項卡】，刪去 2 個錯選項！" };
+      setBanner(S.lastLiveItem.text);
+      pushState();
+      return;
+    }
+    if (S.phase === "bomb_relay" && S.bomb && S.bomb.phase === "tick" && S.bomb.holderId === playerId && (!S.bomb.eliminated || !S.bomb.eliminated.length)) {
+      p.items.splice(p.items.indexOf("fifty_fifty"), 1);
+      p.itemsUsed++;
+      const wrongIndices = [0, 1, 2, 3].filter((i) => S.bomb.perm[i] !== 0);
+      S.bomb.eliminated = shuffle(wrongIndices).slice(0, 2);
+      S.liveItemSeq = (S.liveItemSeq || 0) + 1;
+      S.lastLiveItem = { seq: S.liveItemSeq, playerId, itemId, text: "✂️ " + p.name + " 在炸彈接力使用【刪選項卡】！" };
+      setBanner(S.lastLiveItem.text);
+      pushState();
+      return;
+    }
+  }
+
+  if (itemId === "double") {
+    if (S.phase === "quiz" && S.q && !p.doubleNext) {
+      const canInBuzz = S.q.phase === "buzz" && !S.q.locked.includes(playerId) &&
+        (S.q.mode !== "DUEL" || !S.q.duel || playerId === S.q.duel.challengerId || playerId === S.q.duel.opponentId);
+      const canInAns = S.q.phase === "answer" && S.q.answering === playerId;
+      if (canInBuzz || canInAns) {
+        p.items.splice(p.items.indexOf("double"), 1);
+        p.itemsUsed++;
+        p.doubleNext = true;
+        S.liveItemSeq = (S.liveItemSeq || 0) + 1;
+        S.lastLiveItem = { seq: S.liveItemSeq, playerId, itemId, text: "✨ " + p.name + " 臨場啟用【雙倍卡】！這題答對得分 ×2！" };
+        setBanner(S.lastLiveItem.text);
+        pushState();
+      }
+    }
+  }
+}
+
+/* ---------- v11: 個人獨享格自選類別 ---------- */
+function hostStartCatPick(playerId, basePts) {
+  const p = rosterP(playerId);
+  if (!p) { hostEndTurn(); return; }
+  S.phase = "cat_pick";
+  S.catPick = {
+    playerId: p.id,
+    basePts: basePts || 150,
+    dur: CAT_PICK_MS,
+    remain: CAT_PICK_MS
+  };
+  setBanner("🎯 " + p.name + " 踩到個人獨享格！請選擇題目類別！");
+  setHostTimer(CAT_PICK_MS, () => {
+    if (S && S.phase === "cat_pick" && S.catPick) {
+      hostConfirmCatPick(S.catPick.playerId, null);
+    }
+  });
+  pushState();
+  if (p.isBot) {
+    addBotTimer(1100, () => {
+      if (S && S.phase === "cat_pick" && S.catPick && S.catPick.playerId === p.id) {
+        hostConfirmCatPick(p.id, Math.floor(Math.random() * CATS.length));
+      }
+    });
+  }
+}
+
+function hostConfirmCatPick(playerId, catIdx) {
+  if (!S || S.phase !== "cat_pick" || !S.catPick || S.catPick.playerId !== playerId) return;
+  stopHostTimer();
+  clearBotTimers();
+  const basePts = S.catPick.basePts || 150;
+  S.catPick = null;
+  const validCat = (catIdx != null && Number(catIdx) >= 0 && Number(catIdx) < CATS.length) ? Number(catIdx) : null;
+  hostStartQuiz("SOLO", playerId, validCat, basePts);
 }
 
 function hostTriggerTile(playerId, tileIdx, chainDepth) {
@@ -1131,7 +1326,13 @@ function hostTriggerTile(playerId, tileIdx, chainDepth) {
   }
 
   if (tile.type === "SOLO") {
-    hostStartQuiz("SOLO", p.id, null, 150);
+    if (p.forcedCat != null && p.forcedCat >= 0 && p.forcedCat < CATS.length) {
+      const fc = p.forcedCat;
+      p.forcedCat = null;
+      hostStartQuiz("SOLO", p.id, fc, 150, null, "🎯 指定出題生效！本題必考【" + CATS[fc].name + "】！");
+    } else {
+      hostStartCatPick(p.id, 150);
+    }
     return;
   }
 
@@ -1199,6 +1400,7 @@ function hostStartDuelSetup(challengerId) {
     challengerId: p.id,
     opponentId: opponents[0].id,
     stake: 100,
+    catIdx: null,
     bets: {},
     dur: DUEL_SETUP_MS,
     remain: DUEL_SETUP_MS
@@ -1221,15 +1423,17 @@ function hostStartDuelSetup(challengerId) {
   }
 }
 
-function hostConfirmDuel(playerId, opponentId, stake) {
+function hostConfirmDuel(playerId, opponentId, stake, catIdx) {
   if (!S || S.phase !== "duel_setup" || !S.duel || S.duel.challengerId !== playerId) return;
   const opp = S.roster.find((r) => r.id === opponentId && r.id !== playerId) || S.roster.find((r) => r.id !== playerId);
   if (!opp) { hostEndTurn(); return; }
   stopHostTimer();
   clearBotTimers();
   const validStake = [100, 200, 300].includes(Number(stake)) ? Number(stake) : 100;
+  const validCat = (catIdx != null && Number(catIdx) >= 0 && Number(catIdx) < CATS.length) ? Number(catIdx) : null;
   S.duel.opponentId = opp.id;
   S.duel.stake = validStake;
+  S.duel.catIdx = validCat;
   S.duel.bets = {};
 
   const spectators = S.roster.filter((r) => r.id !== playerId && r.id !== opp.id);
@@ -1267,12 +1471,20 @@ function hostStartDuelQuiz() {
   stopHostTimer();
   clearBotTimers();
   const d = S.duel;
-  hostStartQuiz("DUEL", d.challengerId, null, d.stake, {
+  const ch = rosterP(d.challengerId);
+  let chosenCat = d.catIdx != null ? d.catIdx : null;
+  let forcedNote = "";
+  if (ch && ch.forcedCat != null && ch.forcedCat >= 0 && ch.forcedCat < CATS.length) {
+    chosenCat = ch.forcedCat;
+    ch.forcedCat = null;
+    forcedNote = "🎯 指定出題生效！本題必考【" + CATS[chosenCat].name + "】！";
+  }
+  hostStartQuiz("DUEL", d.challengerId, chosenCat, d.stake, {
     challengerId: d.challengerId,
     opponentId: d.opponentId,
     stake: d.stake,
     bets: Object.assign({}, d.bets || {})
-  });
+  }, forcedNote);
 }
 
 /* ---------- Feature B2: 限時炸彈接力題 ---------- */
@@ -1280,8 +1492,20 @@ function hostStartBombRelay(startPlayerId) {
   let holderIdx = S.roster.findIndex((r) => r.id === startPlayerId);
   if (holderIdx < 0) holderIdx = 0;
   const holder = S.roster[holderIdx];
-  const idx = pickQuestionIdx(null);
+  let bombCat = null;
+  let forcedNote = "";
+  if (holder && holder.forcedCat != null && holder.forcedCat >= 0 && holder.forcedCat < CATS.length) {
+    bombCat = holder.forcedCat;
+    holder.forcedCat = null;
+    forcedNote = "（🎯 指定出題生效：必考【" + CATS[bombCat].name + "】！）";
+  }
+  const idx = pickQuestionIdx(bombCat);
   const perm = shuffle([0, 1, 2, 3]);
+  let eliminated = [];
+  if (holder && holder.fiftyFifty) {
+    holder.fiftyFifty = false;
+    eliminated = shuffle([0, 1, 2, 3].filter((i) => perm[i] !== 0)).slice(0, 2);
+  }
   S.phase = "bomb_relay";
   S.bomb = {
     seq: (S.v || 0) + 1,
@@ -1290,6 +1514,7 @@ function hostStartBombRelay(startPlayerId) {
     holderId: holder.id,
     idx,
     perm,
+    eliminated,
     phase: "tick", // tick | boom | fizzle
     chosenOpt: -1,
     victimId: null,
@@ -1298,7 +1523,7 @@ function hostStartBombRelay(startPlayerId) {
     dur: BOMB_MS,
     remain: BOMB_MS
   };
-  setBanner("💣 限時炸彈接力！炸彈在 " + holder.name + " 手上，6 秒內快答！");
+  setBanner("💣 限時炸彈接力！炸彈在 " + holder.name + " 手上，6 秒內快答！" + forcedNote);
   setHostTimer(BOMB_MS, () => hostBombAnswer(holder.id, -1));
   pushState();
   scheduleBotBombAnswerIfNeeded(holder.id);
@@ -1385,8 +1610,14 @@ function hostBombAdvancePass() {
   b.holderId = b.nextHolderId;
   b.phase = "tick";
   b.seq++;
+  const nextHolder = rosterP(b.holderId);
   b.idx = pickQuestionIdx(null);
   b.perm = shuffle([0, 1, 2, 3]);
+  b.eliminated = [];
+  if (nextHolder && nextHolder.fiftyFifty) {
+    nextHolder.fiftyFifty = false;
+    b.eliminated = shuffle([0, 1, 2, 3].filter((i) => b.perm[i] !== 0)).slice(0, 2);
+  }
   b.chosenOpt = -1;
   b.dur = BOMB_MS;
   b.remain = BOMB_MS;
@@ -1557,7 +1788,15 @@ function pickQuestionIdx(catIdx) {
   return idx;
 }
 
-function hostStartQuiz(mode, activePlayerId, catIdx, basePts, duelInfo) {
+function hostStartQuiz(mode, activePlayerId, catIdx, basePts, duelInfo, forcedNote) {
+  if (!forcedNote && activePlayerId) {
+    const ap = rosterP(activePlayerId);
+    if (ap && ap.forcedCat != null && ap.forcedCat >= 0 && ap.forcedCat < CATS.length) {
+      catIdx = ap.forcedCat;
+      ap.forcedCat = null;
+      forcedNote = "🎯 指定出題生效！本題必考【" + CATS[catIdx].name + "】！";
+    }
+  }
   const idx = pickQuestionIdx(catIdx);
   const perm = shuffle([0, 1, 2, 3]);
   const frozenIds = [];
@@ -1588,6 +1827,7 @@ function hostStartQuiz(mode, activePlayerId, catIdx, basePts, duelInfo) {
     bounty: 0,
     bountyVictims: [],
     duelSummary: "",
+    forcedNote: forcedNote || "",
     dur: mode === "SOLO" ? SOLO_MS : BUZZ_MS,
     remain: mode === "SOLO" ? SOLO_MS : BUZZ_MS,
     round: 1
@@ -1595,7 +1835,7 @@ function hostStartQuiz(mode, activePlayerId, catIdx, basePts, duelInfo) {
 
   if (mode === "SOLO") {
     applyFiftyFiftyIfArmed(activePlayerId);
-    setBanner("🎯 " + nameOf(activePlayerId) + " 個人獨享題！");
+    setBanner((forcedNote ? forcedNote + " " : "") + "🎯 " + nameOf(activePlayerId) + " 個人獨享題" + (catIdx != null && CATS[catIdx] ? "（" + CATS[catIdx].name + "）" : "") + "！");
     setHostTimer(SOLO_MS, () => hostAnswer(activePlayerId, -1));
     pushState();
     scheduleBotAnswerIfNeeded(activePlayerId);
@@ -1605,7 +1845,7 @@ function hostStartQuiz(mode, activePlayerId, catIdx, basePts, duelInfo) {
     const label = mode === "DUEL"
       ? ("⚔️ 1v1 單挑！" + nameOf(duelInfo.challengerId) + " vs " + nameOf(duelInfo.opponentId) + "（押注 " + duelInfo.stake + " 分）")
       : (mode === "CATEGORY" ? CATS[catIdx].name + "主題搶答！" : (basePts >= 250 ? "超級搶答（+250 分）！" : "全場搶答！"));
-    setBanner((mode === "DUEL" ? "" : "⚡ ") + label);
+    setBanner((forcedNote ? forcedNote + " " : "") + (mode === "DUEL" ? "" : "⚡ ") + label);
     setHostTimer(BUZZ_MS, hostBuzzTimeout);
     pushState();
     scheduleBotBuzzes();
@@ -1902,8 +2142,10 @@ function scheduleBotTurnIfNeeded() {
       } else if (iid === "teleport") {
         hostUseItem(cur.id, idx, null, null);
         return;
-      } else if (["steal", "freeze", "swap_score"].includes(iid) && opp.length) {
-        if (iid !== "swap_score" || opp[0].score > cur.score + 100) {
+      } else if (["steal", "freeze", "swap_score", "assign_cat"].includes(iid) && opp.length) {
+        if (iid === "assign_cat") {
+          hostUseItem(cur.id, idx, opp[0].id, Math.floor(Math.random() * CATS.length));
+        } else if (iid !== "swap_score" || opp[0].score > cur.score + 100) {
           hostUseItem(cur.id, idx, opp[0].id, null);
         }
       } else if (iid === "landmine") {
@@ -2021,6 +2263,7 @@ function handleClientEffects() {
     if (S.phase === "duel_setup") {
       L.duelPickOpp = S.duel ? S.duel.opponentId : null;
       L.duelPickStake = 100;
+      L.duelPickCat = null;
       window.QM_SFX.duel();
     }
   } else if (S.phase !== "duel_setup" && S.phase !== "duel_bet") {
@@ -2048,7 +2291,16 @@ function handleClientEffects() {
   if (S.status === "playing" && S.feverAnnounce && S.feverAnnounce.seq > (L.lastFeverSeq || 0)) {
     L.lastFeverSeq = S.feverAnnounce.seq;
     window.QM_SFX.fever();
-    showFeverAnnounce(S.feverAnnounce, 2800);
+    showFeverAnnounce(S.feverAnnounce, FEVER_ANNOUNCE_MS);
+  }
+  if (S.lastLiveItem && S.lastLiveItem.seq > (L.lastLiveItemSeq || 0)) {
+    L.lastLiveItemSeq = S.lastLiveItem.seq;
+    window.QM_SFX.item();
+    toast(S.lastLiveItem.text);
+  }
+  if ((S.shieldBlockSeq || 0) > (L.lastShieldBlockSeq || 0)) {
+    L.lastShieldBlockSeq = S.shieldBlockSeq;
+    window.QM_SFX.shield();
   }
   L.lastBannerSeq = S.bannerSeq || 0;
 }
@@ -2100,7 +2352,9 @@ function showLandCallout(html, ms) {
 }
 
 let feverAnnounceTimer = null;
+let feverFadeTimer = null;
 function showFeverAnnounce(fa, ms) {
+  const dur = ms || FEVER_ANNOUNCE_MS;
   let el = document.getElementById("fever-announce");
   if (!el) {
     el = document.createElement("div");
@@ -2111,8 +2365,10 @@ function showFeverAnnounce(fa, ms) {
   el.innerHTML = '<div class="fa-icon">🔥</div><div class="fa-text">' + esc((fa.text || feverAnnounceText(fa.name || "玩家")).replace(/^🔥\s*/, "")) + '</div><div class="fa-halo">👑</div>';
   void el.offsetWidth;
   el.classList.add("run");
+  clearTimeout(feverFadeTimer);
   clearTimeout(feverAnnounceTimer);
-  feverAnnounceTimer = setTimeout(() => el.classList.add("hidden"), ms || 2800);
+  feverFadeTimer = setTimeout(() => el.classList.add("fade-out"), Math.max(400, dur - 360));
+  feverAnnounceTimer = setTimeout(() => el.classList.add("hidden"), dur);
 }
 
 let blastCalloutTimer = null;
@@ -2371,10 +2627,12 @@ function renderGameHUD() {
     const isFever = (p.streak || 0) >= 3;
     const badges = (p.shield ? "🛡️" : "") + (p.doubleNext ? "✨" : "") + (p.fiftyFifty ? "✂️" : "") + (p.frozen ? "❄️" : "");
     const feverTag = isFever ? '<span class="hp-fever">🔥×1.5</span>' : ((p.streak || 0) === 2 ? '<span class="hp-badges">🔥2</span>' : "");
+    const forcedTag = (p.forcedCat != null && CATS[p.forcedCat]) ? '<span class="hp-forced">🎯' + esc(CATS[p.forcedCat].name) + '</span>' : "";
     return '<div class="hp-pill' + (isAct ? " active" : "") + (isFever ? " fever" : "") + '">' +
       '<span class="hp-dot" style="background:' + c + '">' + esc(p.av) + "</span>" +
       '<div class="hp-info"><span class="hp-name">' + esc(p.name) + '</span><span class="hp-score">' + p.score + "</span></div>" +
       feverTag +
+      forcedTag +
       (badges ? '<span class="hp-badges">' + badges + "</span>" : "") +
       "</div>";
   }).join("");
@@ -2425,15 +2683,20 @@ function renderGameHUD() {
     else if (S.phase === "moving") statusEl.textContent = "🎲 棋子移動中…";
     else if (S.phase === "quiz") statusEl.textContent = "⚡ 搶答進行中…";
     else if (S.phase === "chance") statusEl.textContent = "🎴 命運事件…";
+    else if (S.phase === "cat_pick") statusEl.textContent = "🎯 挑選獨享題目類別中…";
+    else if (S.phase === "shield_counter") statusEl.textContent = "🛡️ 等待對方是否發動防護罩…";
     else if (S.phase === "duel_setup" || S.phase === "duel_bet") statusEl.textContent = "⚔️ 1v1 單挑準備中…";
     else if (S.phase === "bomb_relay") statusEl.textContent = "💣 限時炸彈接力進行中！";
   }
 
-  // Modals
+  // Modals & Spectator Heckle
   renderQuizModal();
   renderChanceModal();
   renderDuelModal();
   renderBombModal();
+  renderCatPickModal();
+  renderCounterModal();
+  renderHeckleBar();
 }
 
 function renderQuizModal() {
@@ -2460,8 +2723,33 @@ function renderQuizModal() {
   $("quiz-badge").style.background = isDuel ? "#e11d48" : (q.mode === "SOLO" ? "#0ea5e9" : (q.mode === "CATEGORY" ? cat.color : "#ef4444"));
   const myFever = me && (me.streak || 0) >= 3 && !isDuel;
   $("quiz-pts").textContent = (isDuel ? "押注 " + q.duel.stake + " 分" : ("+" + q.basePts + " 分" + (myFever ? " (🔥×1.5)" : "") + (me && me.doubleNext ? " (✨×2)" : "")));
-  $("quiz-cat").textContent = "分類：" + cat.name;
+  $("quiz-cat").textContent = "分類：" + (CAT_ICONS[qq[0]] || "🏷️") + " " + cat.name + (q.forcedNote ? " · 🎯 指定出題" : "");
   $("quiz-question").textContent = qq[3];
+
+  // v11: 題中道具按鈕（刪選項卡／雙倍卡）
+  const qItemsEl = $("quiz-items");
+  const liveBtns = [];
+  if (me && q.phase !== "reveal") {
+    const can50 = q.phase === "answer" && q.answering === myId && me.items.includes("fifty_fifty") && (!q.eliminated || !q.eliminated.length);
+    const canDblBuzz = q.phase === "buzz" && !q.locked.includes(myId) &&
+      (q.mode !== "DUEL" || !q.duel || myId === q.duel.challengerId || myId === q.duel.opponentId);
+    const canDblAns = q.phase === "answer" && q.answering === myId;
+    const canDbl = (canDblBuzz || canDblAns) && me.items.includes("double") && !me.doubleNext;
+    if (can50) liveBtns.push('<button type="button" class="quiz-item-btn" data-live-item="fifty_fifty">✂️ 刪選項卡</button>');
+    if (canDbl) liveBtns.push('<button type="button" class="quiz-item-btn double" data-live-item="double">✨ 雙倍卡（×2）</button>');
+  }
+  if (liveBtns.length) {
+    qItemsEl.innerHTML = liveBtns.join("");
+    qItemsEl.classList.remove("hidden");
+    qItemsEl.querySelectorAll("[data-live-item]").forEach((b) => {
+      b.addEventListener("click", () => {
+        sendIntent({ type: "use_live_item", itemId: b.getAttribute("data-live-item") });
+      });
+    });
+  } else {
+    qItemsEl.innerHTML = "";
+    qItemsEl.classList.add("hidden");
+  }
 
   const buzzArea = $("buzz-area");
   const optsGrid = $("quiz-options");
@@ -2612,6 +2900,10 @@ function renderDuelModal() {
       '</div></div>' +
       '<div><div class="duel-sec-label">押注分數</div><div class="duel-stake-grid">' +
       [100, 200, 300].map((st) => '<button type="button" class="duel-choice' + (L.duelPickStake === st ? " active" : "") + '" data-stake="' + st + '">' + st + " 分</button>").join("") +
+      "</div></div>" +
+      '<div><div class="duel-sec-label">題目類別</div><div class="duel-cat-grid">' +
+      '<button type="button" class="duel-choice' + (L.duelPickCat == null ? " active" : "") + '" data-dcat="-1">🎲 隨機</button>' +
+      CATS.map((c, ci) => '<button type="button" class="duel-choice' + (L.duelPickCat === ci ? " active" : "") + '" data-dcat="' + ci + '">' + (CAT_ICONS[ci] || "🏷️") + " " + esc(c.name) + "</button>").join("") +
       "</div></div>";
     actions.innerHTML = '<button type="button" class="btn btn-primary btn-lg" id="btn-duel-go">⚔️ 發起單挑！</button>';
 
@@ -2621,8 +2913,15 @@ function renderDuelModal() {
     body.querySelectorAll("[data-stake]").forEach((b) => {
       b.addEventListener("click", () => { L.duelPickStake = Number(b.getAttribute("data-stake")); renderDuelModal(); });
     });
+    body.querySelectorAll("[data-dcat]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const v = Number(b.getAttribute("data-dcat"));
+        L.duelPickCat = v < 0 ? null : v;
+        renderDuelModal();
+      });
+    });
     $("btn-duel-go").addEventListener("click", () => {
-      sendIntent({ type: "duel_pick", opponentId: L.duelPickOpp, stake: L.duelPickStake });
+      sendIntent({ type: "duel_pick", opponentId: L.duelPickOpp, stake: L.duelPickStake, catIdx: L.duelPickCat });
     });
   } else {
     // duel_bet (5s spectator betting)
@@ -2688,6 +2987,20 @@ function renderBombModal() {
   }
 
   $("bomb-question").textContent = qq[3];
+  const bItemsEl = $("bomb-items");
+  const me = rosterP(myId);
+  const bElim = Array.isArray(b.eliminated) ? b.eliminated : [];
+  if (isHolder && me && me.items.includes("fifty_fifty") && !bElim.length) {
+    bItemsEl.innerHTML = '<button type="button" class="quiz-item-btn" data-live-item="fifty_fifty">✂️ 刪選項卡</button>';
+    bItemsEl.classList.remove("hidden");
+    bItemsEl.querySelector("[data-live-item]").addEventListener("click", () => {
+      sendIntent({ type: "use_live_item", itemId: "fifty_fifty" });
+    });
+  } else {
+    bItemsEl.innerHTML = "";
+    bItemsEl.classList.add("hidden");
+  }
+
   const optsEl = $("bomb-options");
   const revEl = $("bomb-reveal");
   const labels = ["A", "B", "C", "D"];
@@ -2695,8 +3008,9 @@ function renderBombModal() {
   if (b.phase === "tick") {
     revEl.className = "quiz-reveal hidden";
     optsEl.innerHTML = [0, 1, 2, 3].map((i) => {
+      const elim = bElim.includes(i);
       const text = qq[4 + b.perm[i]];
-      return '<button type="button" class="opt-btn" data-bopt="' + i + '"' + (isHolder ? "" : " disabled") + '>' +
+      return '<button type="button" class="opt-btn' + (elim ? " eliminated" : "") + '" data-bopt="' + i + '"' + ((!isHolder || elim) ? " disabled" : "") + '>' +
         '<span class="opt-k">' + labels[i] + "</span><span>" + esc(text) + "</span></button>";
     }).join("");
     if (isHolder) {
@@ -2738,6 +3052,135 @@ function renderBombModal() {
       revEl.className = "quiz-reveal";
       revEl.innerHTML = '<div class="rev-main">正解：' + esc(qq[4]) + "</div>";
     }
+  }
+}
+
+/* ---------- v11: 個人獨享自選類別 Modal ---------- */
+function renderCatPickModal() {
+  const modal = $("modal-catpick");
+  const cp = S.catPick;
+  if (S.phase !== "cat_pick" || !cp || modalHeld()) {
+    modal.classList.add("hidden");
+    if (S.phase === "cat_pick" && cp && modalHeld()) {
+      clearTimeout(L.holdTimer);
+      L.holdTimer = setTimeout(() => render(), Math.max(120, L.holdModalUntil - Date.now() + 30));
+    }
+    return;
+  }
+  modal.classList.remove("hidden");
+  const isPicker = cp.playerId === myId;
+  const body = $("catpick-body");
+  if (!isPicker) {
+    $("catpick-title").textContent = nameOf(cp.playerId) + " 正在挑選獨享題目類別…";
+    $("catpick-sub").textContent = "稍候馬上開始作答！";
+    body.innerHTML = "";
+    return;
+  }
+  $("catpick-title").textContent = "選擇你最拿手的題目類別！";
+  $("catpick-sub").textContent = "6 秒內未選將自動隨機出題";
+  body.innerHTML =
+    CATS.map((c, ci) => '<button type="button" class="catpick-btn" data-cat="' + ci + '">' + (CAT_ICONS[ci] || "🏷️") + " " + esc(c.name) + "</button>").join("") +
+    '<button type="button" class="catpick-btn random" data-cat="-1">🎲 隨機出題</button>';
+  body.querySelectorAll("[data-cat]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const v = Number(b.getAttribute("data-cat"));
+      sendIntent({ type: "cat_pick", catIdx: v < 0 ? null : v });
+    });
+  });
+}
+
+/* ---------- v11: 即時防護罩反制 Modal ---------- */
+function renderCounterModal() {
+  const modal = $("modal-counter");
+  const c = S.counter;
+  if (S.phase !== "shield_counter" || !c || c.targetId !== myId) {
+    modal.classList.add("hidden");
+    return;
+  }
+  modal.classList.remove("hidden");
+  $("counter-icon").textContent = c.itemIcon || "🛡️";
+  $("counter-title").textContent = "🛡️ " + nameOf(c.attackerId) + " 對你使用了【" + c.itemName + "】！";
+  const extra = c.itemId === "assign_cat" && c.val != null && CATS[c.val]
+    ? "（指定下一題必考【" + CATS[c.val].name + "】）"
+    : "";
+  $("counter-desc").textContent = "要立刻消耗手上的【🛡️ 防護罩】擋掉嗎？" + extra;
+}
+
+/* ---------- v11: 觀戰起鬨貼紙 ---------- */
+function isSpectatingActiveQuiz() {
+  if (!S || S.status !== "playing" || modalHeld()) return false;
+  if (S.phase === "quiz" && S.q && S.q.phase !== "reveal") {
+    if (S.q.mode === "SOLO") return S.q.answering !== myId;
+    if (S.q.mode === "DUEL" && S.q.duel) return myId !== S.q.duel.challengerId && myId !== S.q.duel.opponentId;
+    return false;
+  }
+  if (S.phase === "bomb_relay" && S.bomb && S.bomb.phase === "tick") {
+    return S.bomb.holderId !== myId;
+  }
+  return false;
+}
+
+function renderHeckleBar() {
+  const bar = $("heckle-bar");
+  if (!bar) return;
+  bar.classList.toggle("hidden", !isSpectatingActiveQuiz());
+}
+
+function sendHeckle(heckleId) {
+  if (!R || !R.ch || !S || S.status !== "playing") return false;
+  if (!HECKLE_BY_ID[heckleId]) return false;
+  const now = Date.now();
+  if (now - L.lastHeckleAt < HECKLE_COOLDOWN_MS) {
+    toast("起鬨冷卻中，稍等一下再丟！");
+    return false;
+  }
+  L.lastHeckleAt = now;
+  const bar = $("heckle-bar");
+  if (bar) {
+    bar.classList.add("cooling");
+    setTimeout(() => bar.classList.remove("cooling"), HECKLE_COOLDOWN_MS);
+  }
+  spawnHeckleFx(myId, heckleId);
+  window.QM_SFX.heckle(heckleId);
+  R.ch.send({ type: "broadcast", event: "heckle", payload: { from: myId, heckleId } });
+  return true;
+}
+
+function onRemoteHeckle(payload) {
+  if (!payload || !payload.from || !HECKLE_BY_ID[payload.heckleId]) return;
+  const now = Date.now();
+  if (now - (L.heckleCooldowns[payload.from] || 0) < 2000) return;
+  L.heckleCooldowns[payload.from] = now;
+  spawnHeckleFx(payload.from, payload.heckleId);
+  window.QM_SFX.heckle(payload.heckleId);
+}
+
+function spawnHeckleFx(playerId, heckleId) {
+  const hk = HECKLE_BY_ID[heckleId];
+  if (!hk) return;
+  const stage = $("heckle-stage");
+  const toastWrap = $("heckle-toast-wrap");
+  if (stage) {
+    const isNarrow = window.innerWidth <= 640;
+    const lanes = isNarrow ? ["lane-top-lr", "lane-top-rl"] : ["lane-top-lr", "lane-top-rl", "lane-left", "lane-right"];
+    const lane = lanes[Math.floor(Math.random() * lanes.length)];
+    const el = document.createElement("div");
+    el.className = "heckle-fly " + lane;
+    el.dataset.heckle = heckleId;
+    el.textContent = hk.icon;
+    stage.appendChild(el);
+    setTimeout(() => el.remove(), 1950);
+  }
+  if (toastWrap) {
+    const t = document.createElement("div");
+    t.className = "heckle-toast";
+    t.textContent = hk.icon + " " + nameOf(playerId) + " " + hk.text;
+    toastWrap.appendChild(t);
+    while (toastWrap.children.length > 2) toastWrap.removeChild(toastWrap.firstElementChild);
+    setTimeout(() => {
+      t.classList.add("fade");
+      setTimeout(() => t.remove(), 320);
+    }, 2000);
   }
 }
 
@@ -2962,6 +3405,38 @@ function openItemModal(idx) {
         });
       });
     }
+  } else if (item.mode === "target_cat") {
+    const opponents = S.roster.filter((r) => r.id !== myId);
+    if (!opponents.length) {
+      body.innerHTML = '<p class="sub">場上目前沒有其他對手。</p>';
+    } else {
+      let pickedTid = opponents[0].id;
+      let pickedCat = 0;
+      const drawTargetCat = () => {
+        body.innerHTML =
+          '<div class="im-sec-label">1. 選擇對手</div><div class="target-list">' +
+          opponents.map((o) =>
+            '<button type="button" class="target-btn' + (pickedTid === o.id ? " active" : "") + '" data-tid="' + esc(o.id) + '">' +
+            '<span>' + esc(o.av + " " + o.name) + (o.shield ? " 🛡️" : "") + '</span><span>' + o.score + " 分</span></button>"
+          ).join("") +
+          '</div><div class="im-sec-label">2. 指定下一題必考類別</div><div class="im-cat-grid">' +
+          CATS.map((c, ci) =>
+            '<button type="button" class="im-cat-btn' + (pickedCat === ci ? " active" : "") + '" data-icat="' + ci + '">' + (CAT_ICONS[ci] || "🏷️") + " " + esc(c.name) + "</button>"
+          ).join("") + "</div>";
+        body.querySelectorAll("[data-tid]").forEach((b) => {
+          b.addEventListener("click", () => { pickedTid = b.getAttribute("data-tid"); drawTargetCat(); });
+        });
+        body.querySelectorAll("[data-icat]").forEach((b) => {
+          b.addEventListener("click", () => { pickedCat = Number(b.getAttribute("data-icat")); drawTargetCat(); });
+        });
+      };
+      drawTargetCat();
+      confirmBtn.classList.remove("hidden");
+      confirmBtn.onclick = () => {
+        closeItemModal();
+        sendIntent({ type: "use_item", idx, targetId: pickedTid, val: pickedCat });
+      };
+    }
   } else if (item.mode === "dice") {
     body.innerHTML = '<div class="dice-pick-grid">' + [1, 2, 3, 4, 5, 6].map((n) =>
       '<button type="button" class="dice-pick-btn" data-d="' + n + '">🎲 ' + n + "</button>"
@@ -3016,6 +3491,20 @@ setInterval(() => {
     if (S.bomb.phase === "tick" && sec > 0 && sec !== L.lastTickSec) {
       L.lastTickSec = sec;
       window.QM_SFX.bombTick(sec <= 2);
+    }
+  } else if (S.phase === "cat_pick" && S.catPick) {
+    $("catpick-timer-num").textContent = String(sec);
+    $("catpick-timer-fill").style.width = pct + "%";
+    if (sec <= 3 && sec > 0 && sec !== L.lastTickSec) {
+      L.lastTickSec = sec;
+      window.QM_SFX.tick();
+    }
+  } else if (S.phase === "shield_counter" && S.counter) {
+    $("counter-timer-num").textContent = String(sec);
+    $("counter-timer-fill").style.width = pct + "%";
+    if (sec <= 3 && sec > 0 && sec !== L.lastTickSec) {
+      L.lastTickSec = sec;
+      window.QM_SFX.tick();
     }
   }
 }, 100);
@@ -3218,6 +3707,22 @@ if (DEBUG) {
       pushState();
     },
     sendEmote: (id) => sendEmote(id),
+    sendHeckle: (id) => sendHeckle(id),
+    setForcedCat: (playerId, catIdx) => {
+      if (!isHost() || !S) return;
+      const p = rosterP(playerId || myId);
+      if (p) { p.forcedCat = catIdx == null ? null : Number(catIdx); pushState(); }
+    },
+    setItems: (playerId, items) => {
+      if (!isHost() || !S) return;
+      const p = rosterP(playerId || myId);
+      if (p) { p.items = Array.isArray(items) ? items.slice(0, MAX_ITEMS) : []; pushState(); }
+    },
+    clearBuffs: (playerId) => {
+      if (!isHost() || !S) return;
+      const p = rosterP(playerId || myId);
+      if (p) { p.shield = false; p.doubleNext = false; p.fiftyFifty = false; p.frozen = false; p.forcedCat = null; pushState(); }
+    },
     // 僅 debug=1：讓目前拿炸彈的人（含電腦）直接答錯，方便穩定測試爆炸回饋
     forceBombWrong: () => {
       if (!DEBUG || !isHost() || !S || !S.bomb || S.bomb.phase !== "tick") return false;
@@ -3227,6 +3732,18 @@ if (DEBUG) {
     }
   };
 }
+
+$("btn-counter-block").addEventListener("click", () => {
+  sendIntent({ type: "shield_counter", block: true });
+});
+$("btn-counter-skip").addEventListener("click", () => {
+  sendIntent({ type: "shield_counter", block: false });
+});
+document.querySelectorAll("#heckle-bar [data-heckle]").forEach((b) => {
+  b.addEventListener("click", () => {
+    sendHeckle(b.getAttribute("data-heckle"));
+  });
+});
 
 initEmoteUI();
 joinLobby();
