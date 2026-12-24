@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape } from "./board3d.js?v=18";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape } from "./board3d.js?v=19";
 
 /* =========================================================
    大富翁搶答競速 3D — 完整多人連線與遊戲主引擎
@@ -84,16 +84,31 @@ const BOT_POOL = [
   { name: "小豬仔", av: "🐷" }
 ];
 
+const TW_FUN_QUESTIONS = Array.isArray(window.TW_FUN_BANK) ? window.TW_FUN_BANK : [];
 const TW_QUESTIONS = (window.TW_BANK && window.TW_BANK.qs) ? window.TW_BANK.qs : [];
 const BANK_QUESTIONS = (window.BANK && window.BANK.qs) ? window.BANK.qs : [];
+const TW_FUN_LEN = TW_FUN_QUESTIONS.length;
 const TW_LEN = TW_QUESTIONS.length;
-const QUESTIONS = TW_QUESTIONS.concat(BANK_QUESTIONS);
+const TW_FUN_START = 0;
+const TW_START = TW_FUN_LEN;
+const BANK_START = TW_FUN_LEN + TW_LEN;
+const QUESTIONS = TW_FUN_QUESTIONS.concat(TW_QUESTIONS).concat(BANK_QUESTIONS);
 const MINORITY_QUESTIONS = Array.isArray(window.MINORITY_QUESTIONS) ? window.MINORITY_QUESTIONS : [];
 const CATS = window.CATS;
 const DIFF_META = {
   easy: { label: "輕鬆派對", desc: "台灣日常派對題庫 3,000 題" },
   mix:  { label: "綜合混搭", desc: "台灣派對題＋精選簡單題" },
   hard: { label: "硬核挑戰", desc: "完整 3,000 題百科題庫" }
+};
+const QUIZ_MODE_META = {
+  mix: { label: "綜合＋台灣趣味優先", desc: "台灣趣味題優先，並搭配經典台灣題庫" },
+  tw_fun: { label: "台灣趣味專場", desc: "只抽 1,500 題台灣趣味題" },
+  classic: { label: "經典原題庫", desc: "維持原本台灣題庫＋百科題庫" }
+};
+const TW_FUN_PACKS = window.TW_FUN_PACKS || {
+  meme: { id: "meme", label: "台灣迷因梗", emoji: "🤣" },
+  food: { id: "food", label: "夜市美食冷知識", emoji: "🧋" },
+  retro: { id: "retro", label: "台灣懷舊回憶殺", emoji: "📺" }
 };
 
 // 40 格經典大富翁規模派對棋盤（每邊 10 格，角落：0/10/20/30）
@@ -452,7 +467,7 @@ function freshState() {
     v: 0,
     hostId: myId,
     status: "lobby", // lobby | playing | result
-    settings: { maxRounds: 5, targetScore: 2000, difficulty: "easy" },
+    settings: { maxRounds: 5, targetScore: 2000, difficulty: "easy", quizMode: "mix" },
     picks: {},       // 等待室玩家棋子選擇 { [playerId]: { shape, color } }
     readyMap: {},    // 等待室非房主真人玩家的準備狀態 { [playerId]: boolean }
     bots: [],        // 等待室中的電腦對手 [{ id, name, av, shape, color }]
@@ -2702,36 +2717,111 @@ function hostTriggerChance(p, chainDepth) {
 }
 
 /* ---------- 題目抽取與搶答流程 ---------- */
+function quizModeOf() {
+  const mode = S && S.settings && S.settings.quizMode;
+  if (mode === "tw_fun" || mode === "classic" || mode === "mix") return mode;
+  return "mix";
+}
+
+function isFunQuestionIdx(i) { return i >= TW_FUN_START && i < TW_START; }
+function isTwQuestionIdx(i) { return i >= TW_START && i < BANK_START; }
+function isBankQuestionIdx(i) { return i >= BANK_START; }
+
 function inDiffPool(i, diff) {
-  if (diff === "easy") return i < TW_LEN;
-  if (diff === "mix") return i < TW_LEN || (i >= TW_LEN && QUESTIONS[i][1] === 0);
-  return i >= TW_LEN;
+  if (diff === "easy") return isTwQuestionIdx(i);
+  if (diff === "mix") return isTwQuestionIdx(i) || (isBankQuestionIdx(i) && QUESTIONS[i][1] === 0);
+  return isBankQuestionIdx(i);
+}
+
+function collectQuestionPool(pred, catIdx, unusedOnly) {
+  const used = unusedOnly ? new Set(S.usedQs || []) : null;
+  const pool = [];
+  for (let i = 0; i < QUESTIONS.length; i++) {
+    if (!pred(i)) continue;
+    if (catIdx != null && QUESTIONS[i][0] !== catIdx) continue;
+    if (used && used.has(i)) continue;
+    pool.push(i);
+  }
+  return pool;
+}
+
+function pickFromQuestionPools(pools) {
+  for (let p = 0; p < pools.length; p++) {
+    const pool = pools[p];
+    if (pool && pool.length) {
+      const idx = pool[Math.floor(Math.random() * pool.length)];
+      if (!Array.isArray(S.usedQs)) S.usedQs = [];
+      S.usedQs.push(idx);
+      return idx;
+    }
+  }
+  const fallback = Math.floor(Math.random() * Math.max(1, QUESTIONS.length));
+  if (!Array.isArray(S.usedQs)) S.usedQs = [];
+  S.usedQs.push(fallback);
+  return fallback;
+}
+
+function resetUsedFor(pred) {
+  S.usedQs = (S.usedQs || []).filter((i) => !pred(i));
 }
 
 function pickQuestionIdx(catIdx) {
+  const mode = quizModeOf();
+  if (mode === "tw_fun" && TW_FUN_LEN > 0) {
+    let pool = collectQuestionPool(isFunQuestionIdx, catIdx, true);
+    if (!pool.length) pool = collectQuestionPool(isFunQuestionIdx, null, true);
+    if (!pool.length) {
+      resetUsedFor(isFunQuestionIdx);
+      pool = collectQuestionPool(isFunQuestionIdx, catIdx, false);
+      if (!pool.length) pool = collectQuestionPool(isFunQuestionIdx, null, false);
+    }
+    return pickFromQuestionPools([pool]);
+  }
+
+  if (mode === "mix" && TW_FUN_LEN > 0) {
+    const preferFun = Math.random() < 0.65;
+    const funCat = collectQuestionPool(isFunQuestionIdx, catIdx, true);
+    const twCat = collectQuestionPool(isTwQuestionIdx, catIdx, true);
+    const funAny = collectQuestionPool(isFunQuestionIdx, null, true);
+    const twAny = collectQuestionPool(isTwQuestionIdx, null, true);
+    if (preferFun && funCat.length) return pickFromQuestionPools([funCat]);
+    if (twCat.length) return pickFromQuestionPools([twCat]);
+    if (funCat.length) return pickFromQuestionPools([funCat]);
+    if (preferFun && funAny.length) return pickFromQuestionPools([funAny]);
+    if (twAny.length) return pickFromQuestionPools([twAny]);
+    if (funAny.length) return pickFromQuestionPools([funAny]);
+    resetUsedFor((i) => isFunQuestionIdx(i) || isTwQuestionIdx(i));
+    return pickFromQuestionPools([
+      collectQuestionPool(isFunQuestionIdx, catIdx, false),
+      collectQuestionPool(isTwQuestionIdx, catIdx, false),
+      collectQuestionPool(isFunQuestionIdx, null, false),
+      collectQuestionPool(isTwQuestionIdx, null, false)
+    ]);
+  }
+
   const diff = (S.settings && S.settings.difficulty) || "easy";
-  const used = new Set(S.usedQs);
-  let pool = [];
-  for (let i = 0; i < QUESTIONS.length; i++) {
-    if (!inDiffPool(i, diff)) continue;
-    if (catIdx != null && QUESTIONS[i][0] !== catIdx) continue;
-    if (!used.has(i)) pool.push(i);
-  }
+  let pool = collectQuestionPool((i) => inDiffPool(i, diff), catIdx, true);
   if (!pool.length) {
-    S.usedQs = [];
-    for (let i = 0; i < QUESTIONS.length; i++) {
-      if (!inDiffPool(i, diff)) continue;
-      if (catIdx == null || QUESTIONS[i][0] === catIdx) pool.push(i);
-    }
+    resetUsedFor((i) => inDiffPool(i, diff));
+    pool = collectQuestionPool((i) => inDiffPool(i, diff), catIdx, false);
   }
-  if (!pool.length) {
-    for (let i = 0; i < QUESTIONS.length; i++) {
-      if (catIdx == null || QUESTIONS[i][0] === catIdx) pool.push(i);
-    }
-  }
-  const idx = pool[Math.floor(Math.random() * pool.length)];
-  S.usedQs.push(idx);
-  return idx;
+  if (!pool.length) pool = collectQuestionPool(() => true, catIdx, false);
+  return pickFromQuestionPools([pool]);
+}
+
+function funPackOf(qq) {
+  if (!qq || qq[2] !== -2) return null;
+  const packId = qq[8];
+  return (packId && TW_FUN_PACKS[packId]) ? TW_FUN_PACKS[packId] : null;
+}
+
+function quizCatHtml(qq, forcedNote) {
+  const cat = (qq && CATS[qq[0]]) || { name: "分類" };
+  let html = "分類：" + esc((CAT_ICONS[qq[0]] || "🏷️") + " " + cat.name);
+  const pack = funPackOf(qq);
+  if (pack) html += ' <span class="quiz-pack-pill">' + esc(pack.emoji + " " + pack.label) + "</span>";
+  if (forcedNote) html += " · 🎯 指定出題";
+  return html;
 }
 
 function hostStartQuiz(mode, activePlayerId, catIdx, basePts, duelInfo, forcedNote) {
@@ -4022,10 +4112,16 @@ function renderWaitingRoom() {
   });
 
   // 規則與難度按鈕同步
+  const quizMode = quizModeOf();
+  $("opt-quizmode").querySelectorAll(".seg-btn").forEach((b) => {
+    b.classList.toggle("active", b.getAttribute("data-val") === quizMode);
+    b.disabled = !isHost();
+  });
+
   const diff = (S.settings && S.settings.difficulty) || "easy";
   $("opt-difficulty").querySelectorAll(".seg-btn").forEach((b) => {
     b.classList.toggle("active", b.getAttribute("data-val") === diff);
-    b.disabled = !isHost();
+    b.disabled = !isHost() || quizMode !== "classic";
   });
 
   const setSeg = (containerId, activeVal) => {
@@ -4040,7 +4136,9 @@ function renderWaitingRoom() {
   const dMeta = DIFF_META[diff] || DIFF_META.easy;
   const rTxt = S.settings.maxRounds > 0 ? "每人 " + S.settings.maxRounds + " 輪" : "輪數不限";
   const tTxt = S.settings.targetScore > 0 ? "先達 " + S.settings.targetScore.toLocaleString() + " 分" : "分數不限";
-  $("settings-summary").textContent = "題庫：" + dMeta.label + "（" + dMeta.desc + "）｜結算：" + rTxt + "，或 " + tTxt + "。";
+  const qMeta = QUIZ_MODE_META[quizMode] || QUIZ_MODE_META.mix;
+  const diffPart = quizMode === "classic" ? ("｜難度：" + dMeta.label + "（" + dMeta.desc + "）") : "";
+  $("settings-summary").textContent = "題庫：" + qMeta.label + "（" + qMeta.desc + "）" + diffPart + "｜結算：" + rTxt + "，或 " + tTxt + "。";
 
   const joiners = humans.filter((h) => h.id !== S.hostId);
   const unready = joiners.filter((h) => !readyMap[h.id]);
@@ -4210,7 +4308,7 @@ function renderQuizModal() {
   $("quiz-badge").style.background = isDuel ? "#e11d48" : (q.mode === "SOLO" ? "#0ea5e9" : (q.mode === "CATEGORY" ? cat.color : "#ef4444"));
   const myFever = me && (me.streak || 0) >= 3 && !isDuel;
   $("quiz-pts").textContent = (isDuel ? "押注 " + q.duel.stake + " 分" : ("+" + q.basePts + " 分" + (myFever ? " (🔥×1.5)" : "") + (me && me.doubleNext ? " (✨×2)" : "") + (me && me.goldenDouble ? " (⚡×2+100)" : "")));
-  $("quiz-cat").textContent = "分類：" + (CAT_ICONS[qq[0]] || "🏷️") + " " + cat.name + (q.forcedNote ? " · 🎯 指定出題" : "");
+  $("quiz-cat").innerHTML = quizCatHtml(qq, q.forcedNote);
   $("quiz-question").textContent = qq[3];
 
   // v11: 題中道具按鈕（刪選項卡／雙倍卡）
@@ -4479,6 +4577,17 @@ function renderBombModal() {
   }
 
   $("bomb-question").textContent = qq[3];
+  const bombPackEl = $("bomb-pack");
+  if (bombPackEl) {
+    const bombPack = funPackOf(qq);
+    if (bombPack) {
+      bombPackEl.textContent = bombPack.emoji + " " + bombPack.label;
+      bombPackEl.classList.remove("hidden");
+    } else {
+      bombPackEl.textContent = "";
+      bombPackEl.classList.add("hidden");
+    }
+  }
   const bItemsEl = $("bomb-items");
   const me = rosterP(myId);
   const bElim = Array.isArray(b.eliminated) ? b.eliminated : [];
@@ -4622,7 +4731,7 @@ function renderTrustModal() {
       : (t.skipSplit ? "兩人都答錯，直接跳過平分／獨吞！" : ("共享獎金池 " + t.prizePool + " 分"));
     if (qq) {
       const cat = CATS[qq[0]];
-      catEl.textContent = "分類：" + (CAT_ICONS[qq[0]] || "🏷️") + " " + cat.name + (t.forcedNote ? " · 🎯 指定出題" : "");
+      catEl.innerHTML = quizCatHtml(qq, t.forcedNote);
       catEl.classList.remove("hidden");
       qEl.textContent = qq[3];
       qEl.classList.remove("hidden");
@@ -5824,9 +5933,20 @@ $("btn-add-bot").addEventListener("click", () => {
   pushState();
 });
 
+$("opt-quizmode").querySelectorAll(".seg-btn").forEach((b) => {
+  b.addEventListener("click", () => {
+    if (!isHost() || !S) return;
+    const v = b.getAttribute("data-val");
+    if (!QUIZ_MODE_META[v]) return;
+    S.settings.quizMode = v;
+    pushState();
+  });
+});
+
 $("opt-difficulty").querySelectorAll(".seg-btn").forEach((b) => {
   b.addEventListener("click", () => {
     if (!isHost() || !S) return;
+    if (quizModeOf() !== "classic") return;
     const v = b.getAttribute("data-val");
     if (!DIFF_META[v]) return;
     S.settings.difficulty = v;
@@ -5956,10 +6076,18 @@ if (DEBUG) {
     animBusy: () => L.animBusy || L.pendingAnims.length > 0,
     pawnTile: (id) => (board3d ? board3d.pawnTile(id) : -1),
     getQuestionMeta: () => ({
+      twFunLen: TW_FUN_LEN,
       twLen: TW_LEN,
       bankLen: BANK_QUESTIONS.length,
       total: QUESTIONS.length,
-      current: S && S.q ? { idx: S.q.idx, source: S.q.idx < TW_LEN ? "tw" : "opentdb", cat: QUESTIONS[S.q.idx][0], text: QUESTIONS[S.q.idx][3] } : null
+      quizMode: quizModeOf(),
+      current: S && S.q ? {
+        idx: S.q.idx,
+        source: isFunQuestionIdx(S.q.idx) ? "tw_fun" : (isTwQuestionIdx(S.q.idx) ? "tw" : "opentdb"),
+        pack: QUESTIONS[S.q.idx] && QUESTIONS[S.q.idx][8] || null,
+        cat: QUESTIONS[S.q.idx][0],
+        text: QUESTIONS[S.q.idx][3]
+      } : null
     }),
     forceChance: (cardId) => { if (isHost()) forcedChanceId = cardId; },
     forceTeleportTo: (tile) => { if (isHost()) forcedTeleportTo = tile; },
