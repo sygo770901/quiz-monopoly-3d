@@ -2481,3 +2481,128 @@ input:focus { border-color: var(--primary); }
   .mg-rps-btn .rps-ic { font-size: 26px; }
   .mg-res-row { padding: 7px 10px; font-size: 13px; }
 }
+
+/* ===== v13 信任大考驗：合作答題＋平分／獨吞 ===== */
+.trust-card {
+  max-width: 480px;
+  max-height: 88dvh;
+  overflow-y: auto;
+  border: 3px solid #0d9488;
+  background: linear-gradient(180deg, #f0fdfa, #ffffff 28%);
+}
+.trust-badge {
+  background: linear-gradient(135deg, #0d9488, #14b8a6);
+  color: #fff;
+}
+.trust-fill { background: linear-gradient(90deg, #14b8a6, #f59e0b, #ef4444); }
+.trust-body {
+  margin: 10px 0 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.trust-partner-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+.trust-partner-btn {
+  border: 2px solid #99f6e4;
+  background: #f0fdfa;
+  color: #115e59;
+  border-radius: 14px;
+  padding: 12px 8px;
+  font-weight: 800;
+  font-size: 14px;
+  cursor: pointer;
+  text-align: center;
+}
+.trust-partner-btn.active {
+  border-color: #0d9488;
+  background: #ccfbf1;
+  box-shadow: 0 4px 12px rgba(13, 148, 136, 0.22);
+}
+.trust-choice-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 6px;
+}
+.trust-choice-btn {
+  min-height: 92px;
+  border: none;
+  border-radius: 18px;
+  font-family: inherit;
+  font-size: clamp(18px, 4.6vw, 24px);
+  font-weight: 900;
+  cursor: pointer;
+  color: #fff;
+  line-height: 1.25;
+  padding: 12px 8px;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.16);
+}
+.trust-choice-btn.split {
+  background: linear-gradient(135deg, #0d9488, #14b8a6);
+}
+.trust-choice-btn.steal {
+  background: linear-gradient(135deg, #7c3aed, #db2777);
+}
+.trust-choice-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.trust-wait {
+  text-align: center;
+  font-weight: 800;
+  color: #0f766e;
+  padding: 16px 8px;
+  background: #f0fdfa;
+  border: 1.5px dashed #5eead4;
+  border-radius: 14px;
+}
+.trust-prize {
+  text-align: center;
+  font-weight: 900;
+  font-size: 18px;
+  color: #b45309;
+  margin: 4px 0 8px;
+}
+.trust-reveal-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 8px 0;
+}
+.trust-reveal-card {
+  border-radius: 14px;
+  padding: 12px 8px;
+  text-align: center;
+  font-weight: 800;
+  background: #f8fafc;
+  border: 2px solid #e2e8f0;
+}
+.trust-reveal-card .tr-name { font-size: 13px; color: #334155; }
+.trust-reveal-card .tr-pick { font-size: 22px; margin: 6px 0 2px; }
+.trust-reveal-card .tr-pts { font-size: 16px; color: #0f172a; }
+.trust-outcome {
+  text-align: center;
+  font-weight: 900;
+  font-size: clamp(16px, 4.4vw, 20px);
+  line-height: 1.4;
+  margin-top: 8px;
+}
+.trust-outcome.split { color: #0f766e; }
+.trust-outcome.betray { color: #be123c; }
+.trust-outcome.bust { color: #6d28d9; }
+.trust-outcome.skip { color: #b45309; }
+.trust-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 10px;
+}
+@media (max-width: 640px) {
+  .trust-card { padding: 14px 12px; }
+  .trust-choice-btn { min-height: 78px; font-size: 18px; }
+  .trust-partner-grid { grid-template-columns: 1fr 1fr; }
+  .trust-reveal-grid { grid-template-columns: 1fr; }
+}

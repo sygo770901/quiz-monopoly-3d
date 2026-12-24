@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS } from "./board3d.js?v=8";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS } from "./board3d.js?v=13";
 
 /* =========================================================
    大富翁搶答競速 3D — 完整多人連線與遊戲主引擎
@@ -27,6 +27,13 @@ const CAT_PICK_MS = 6000;
 const SHIELD_COUNTER_MS = 4500;
 const FEVER_ANNOUNCE_MS = 5800;
 const HECKLE_COOLDOWN_MS = 2500;
+const TRUST_PICK_MS = 8000;
+const TRUST_QUIZ_MS = 12000;
+const TRUST_QUIZ_REVEAL_MS = 2400;
+const TRUST_SPLIT_MS = 8000;
+const TRUST_REVEAL_MS = 3600;
+const TRUST_PRIZE_ONE = 300;
+const TRUST_PRIZE_BOTH = 400;
 const CAT_ICONS = ["🏠", "🎮", "🎌", "🔬", "🏛️", "🌍", "⚽", "🎵", "🎬"];
 
 const HECKLES = [
@@ -90,7 +97,7 @@ const TILES = [
   { type: "CHANCE",    short: "命運",     icon: "🎴", color: "#f97316", badge: "事件" },
   { type: "CATEGORY",  short: "電影",     icon: "🎬", color: "#4f46e5", badge: "分類", catIdx: 8 },
   { type: "BOMB",      short: "炸彈接力", icon: "💣", color: "#dc2626", badge: "6秒" },
-  { type: "BUZZ",      short: "搶答",     icon: "⚡", color: "#ef4444", badge: "全場" },
+  { type: "TRUST",     short: "信任大考驗", icon: "🤝", color: "#0d9488", badge: "合作" },
   { type: "CATEGORY",  short: "歷史",     icon: "🏛️", color: "#d97706", badge: "分類", catIdx: 4 },
   { type: "DUEL",      short: "單挑PK",   icon: "⚔️", color: "#e11d48", badge: "1v1" },
   { type: "SOLO",      short: "獨享",     icon: "🎯", color: "#0ea5e9", badge: "個人" },
@@ -106,7 +113,7 @@ const TILES = [
   { type: "DUEL",      short: "單挑PK",   icon: "⚔️", color: "#e11d48", badge: "1v1" },
   { type: "CATEGORY",  short: "生活",     icon: "☕", color: "#0284c7", badge: "分類", catIdx: 0 },
   { type: "MINE_TILE", short: "佈雷站",   icon: "💥", color: "#475569", badge: "埋雷" },
-  { type: "BUZZ",      short: "搶答",     icon: "⚡", color: "#ef4444", badge: "全場" },
+  { type: "TRUST",     short: "信任大考驗", icon: "🤝", color: "#0d9488", badge: "合作" },
   // Side 3: #30..#39
   { type: "CHANCE",    short: "命運路口", icon: "🎴", color: "#ea580c", badge: "角落" },
   { type: "CATEGORY",  short: "地理",     icon: "🌍", color: "#0891b2", badge: "分類", catIdx: 5 },
@@ -115,7 +122,7 @@ const TILES = [
   { type: "BOMB",      short: "炸彈接力", icon: "💣", color: "#dc2626", badge: "6秒" },
   { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "3合1" },
   { type: "DUEL",      short: "單挑PK",   icon: "⚔️", color: "#e11d48", badge: "1v1" },
-  { type: "BUZZ",      short: "搶答",     icon: "⚡", color: "#ef4444", badge: "全場" },
+  { type: "TRUST",     short: "信任大考驗", icon: "🤝", color: "#0d9488", badge: "合作" },
   { type: "BONUS",     short: "紅利",     icon: "💰", color: "#eab308", badge: "+120" },
   { type: "CHANCE",    short: "命運",     icon: "🎴", color: "#f97316", badge: "事件" }
 ];
@@ -390,6 +397,9 @@ const L = {
   duelPickOpp: null,
   duelPickStake: 100,
   duelPickCat: null,
+  lastTrustKey: "",
+  trustPickPartner: null,
+  trustMyChoice: "",
   lastLiveItemSeq: 0,
   lastShieldBlockSeq: 0,
   lastHeckleAt: 0,
@@ -419,6 +429,8 @@ function freshState() {
     chance: null,
     duel: null,
     bomb: null,
+    trust: null,
+    mg: null,
     catPick: null,
     counter: null,
     liveItemSeq: 0,
@@ -590,6 +602,7 @@ function migrateHost() {
           S.phase = "turn_ready";
           S.q = null;
           S.chance = null;
+          S.trust = null;
           S.mg = null;
         }
         pushState();
@@ -603,12 +616,24 @@ function migrateHost() {
   }
 }
 
+function currentTimedObj() {
+  if (!S) return null;
+  if (S.phase === "quiz" && S.q) return S.q;
+  if ((S.phase === "duel_setup" || S.phase === "duel_bet") && S.duel) return S.duel;
+  if (S.phase === "bomb_relay" && S.bomb) return S.bomb;
+  if (S.phase === "cat_pick" && S.catPick) return S.catPick;
+  if (S.phase === "shield_counter" && S.counter) return S.counter;
+  if (S.phase === "minigame" && S.mg) return S.mg;
+  if (S.trust && String(S.phase).indexOf("trust_") === 0) return S.trust;
+  return null;
+}
+
 function onState(ns) {
   if (!R) return;
   if (S && ns.hostId !== S.hostId && R.present[S.hostId] && ns.hostId !== myId && S.hostId === myId) return;
   R.gotState = true;
   S = ns;
-  const timedObj = (S.phase === "quiz" && S.q) ? S.q : ((S.phase === "duel_setup" || S.phase === "duel_bet") && S.duel) ? S.duel : (S.phase === "bomb_relay" && S.bomb) ? S.bomb : (S.phase === "cat_pick" && S.catPick) ? S.catPick : (S.phase === "shield_counter" && S.counter) ? S.counter : (S.phase === "minigame" && S.mg) ? S.mg : null;
+  const timedObj = currentTimedObj();
   if (timedObj && typeof timedObj.remain === "number") {
     L.deadline = Date.now() + timedObj.remain;
     L.dur = timedObj.dur || timedObj.remain;
@@ -656,11 +681,12 @@ function pushState() {
   if (S.bomb && S.phase === "bomb_relay") S.bomb.remain = hostRemain();
   if (S.catPick && S.phase === "cat_pick") S.catPick.remain = hostRemain();
   if (S.counter && S.phase === "shield_counter") S.counter.remain = hostRemain();
+  if (S.trust && String(S.phase).indexOf("trust_") === 0) S.trust.remain = hostRemain();
   if (S.mg && S.phase === "minigame") S.mg.remain = hostRemain();
   const snap = JSON.parse(JSON.stringify(S));
   R.ch.send({ type: "broadcast", event: "state", payload: snap });
   R.gotState = true;
-  const timedObj = (S.phase === "quiz" && S.q) ? S.q : ((S.phase === "duel_setup" || S.phase === "duel_bet") && S.duel) ? S.duel : (S.phase === "bomb_relay" && S.bomb) ? S.bomb : (S.phase === "cat_pick" && S.catPick) ? S.catPick : (S.phase === "shield_counter" && S.counter) ? S.counter : (S.phase === "minigame" && S.mg) ? S.mg : null;
+  const timedObj = currentTimedObj();
   if (timedObj && typeof timedObj.remain === "number") {
     L.deadline = Date.now() + timedObj.remain;
     L.dur = timedObj.dur || timedObj.remain;
@@ -849,6 +875,12 @@ function onIntent(m) {
     hostDuelBet(m.from, m.pick);
   } else if (m.type === "bomb_answer") {
     hostBombAnswer(m.from, m.opt);
+  } else if (m.type === "trust_pick") {
+    hostConfirmTrustPartner(m.from, m.partnerId);
+  } else if (m.type === "trust_answer") {
+    hostTrustAnswer(m.from, m.opt);
+  } else if (m.type === "trust_choice") {
+    hostTrustChoice(m.from, m.choice);
   } else if (m.type === "mg_dice2_roll") {
     hostMgDice2Roll(m.from);
   } else if (m.type === "mg_mem_buzz") {
@@ -882,6 +914,8 @@ function hostStartGame() {
   S.chance = null;
   S.duel = null;
   S.bomb = null;
+  S.trust = null;
+  trustSecrets = {};
   S.catPick = null;
   S.counter = null;
   S.mg = null;
@@ -1219,6 +1253,21 @@ function hostUseLiveItem(playerId, itemId) {
       pushState();
       return;
     }
+    if (S.phase === "trust_quiz" && S.trust && isTrustMember(playerId) && S.trust.answers[playerId] == null) {
+      const elim = (S.trust.eliminated && S.trust.eliminated[playerId]) || [];
+      if (!elim.length) {
+        p.items.splice(p.items.indexOf("fifty_fifty"), 1);
+        p.itemsUsed++;
+        const wrongIndices = [0, 1, 2, 3].filter((i) => S.trust.perm[i] !== 0);
+        if (!S.trust.eliminated) S.trust.eliminated = {};
+        S.trust.eliminated[playerId] = shuffle(wrongIndices).slice(0, 2);
+        S.liveItemSeq = (S.liveItemSeq || 0) + 1;
+        S.lastLiveItem = { seq: S.liveItemSeq, playerId, itemId, text: "✂️ " + p.name + " 在信任大考驗使用【刪選項卡】！" };
+        setBanner(S.lastLiveItem.text);
+        pushState();
+        return;
+      }
+    }
   }
 
   if (itemId === "double") {
@@ -1331,6 +1380,11 @@ function hostTriggerTile(playerId, tileIdx, chainDepth) {
     return;
   }
 
+  if (tile.type === "TRUST") {
+    hostStartTrustTrial(p.id);
+    return;
+  }
+
   if (tile.type === "MINIGAME") {
     hostStartMinigame(p.id);
     return;
@@ -1365,6 +1419,8 @@ function hostTriggerTile(playerId, tileIdx, chainDepth) {
 const MAX_TILE_CHAIN = 1;
 let forcedChanceId = null;   // 僅 debug=1 測試用
 let forcedTeleportTo = null; // 僅 debug=1 測試用
+let trustSecrets = {};       // 房主私有：平分／獨吞選擇，揭曉前不廣播
+let debugHoldTrustBots = false;
 
 function hostResolveLanding(playerId, tileIdx, chainDepth, skipMine) {
   chainDepth = chainDepth || 0;
@@ -1648,6 +1704,286 @@ function finishBombRelay() {
   S.bomb = null;
   if (checkImmediateScoreEnd()) return;
   hostEndTurn();
+}
+
+/* ---------- v13: 信任大考驗（合作答題＋平分／獨吞） ---------- */
+function isTrustMember(playerId) {
+  return !!(S && S.trust && (playerId === S.trust.landerId || playerId === S.trust.partnerId));
+}
+
+function trustCorrectOpt() {
+  return S && S.trust ? S.trust.perm.indexOf(0) : -1;
+}
+
+function hostStartTrustTrial(playerId) {
+  const p = rosterP(playerId);
+  const others = S.roster.filter((r) => r.id !== playerId);
+  if (!p) { hostEndTurn(); return; }
+  if (!others.length) {
+    setBanner("🤝 單人練習模式！信任大考驗改為 200 分獨享獎勵題！");
+    hostStartQuiz("SOLO", playerId, null, 200);
+    return;
+  }
+  trustSecrets = {};
+  S.phase = "trust_pick";
+  S.trust = {
+    seq: (S.v || 0) + 1,
+    landerId: p.id,
+    partnerId: others[0].id,
+    idx: -1,
+    perm: [0, 1, 2, 3],
+    answers: {},
+    eliminated: {},
+    results: {},
+    prizePool: 0,
+    picked: {},
+    choices: {},
+    payouts: {},
+    outcome: "",
+    skipSplit: false,
+    forcedNote: "",
+    dur: TRUST_PICK_MS,
+    remain: TRUST_PICK_MS
+  };
+  setBanner("🤝 " + p.name + " 踩到信任大考驗！請選擇一位合作隊友！");
+  setHostTimer(TRUST_PICK_MS, () => {
+    if (S && S.phase === "trust_pick" && S.trust) {
+      hostConfirmTrustPartner(S.trust.landerId, S.trust.partnerId);
+    }
+  });
+  pushState();
+  if (p.isBot && !debugHoldTrustBots) {
+    const pick = others[Math.floor(Math.random() * others.length)];
+    addBotTimer(1100, () => {
+      if (S && S.phase === "trust_pick" && S.trust && S.trust.landerId === p.id) {
+        hostConfirmTrustPartner(p.id, pick.id);
+      }
+    });
+  }
+}
+
+function hostConfirmTrustPartner(playerId, partnerId) {
+  if (!S || S.phase !== "trust_pick" || !S.trust || S.trust.landerId !== playerId) return;
+  const partner = S.roster.find((r) => r.id === partnerId && r.id !== playerId) || S.roster.find((r) => r.id !== playerId);
+  if (!partner) { hostEndTurn(); return; }
+  stopHostTimer();
+  clearBotTimers();
+  S.trust.partnerId = partner.id;
+  hostStartTrustQuiz();
+}
+
+function hostStartTrustQuiz() {
+  if (!S || !S.trust) return;
+  const t = S.trust;
+  const lander = rosterP(t.landerId);
+  let catIdx = null;
+  let forcedNote = "";
+  if (lander && lander.forcedCat != null && lander.forcedCat >= 0 && lander.forcedCat < CATS.length) {
+    catIdx = lander.forcedCat;
+    lander.forcedCat = null;
+    forcedNote = "🎯 指定出題生效！本題必考【" + CATS[catIdx].name + "】！";
+  }
+  t.idx = pickQuestionIdx(catIdx);
+  t.perm = shuffle([0, 1, 2, 3]);
+  t.answers = {};
+  t.eliminated = {};
+  t.results = {};
+  t.prizePool = 0;
+  t.picked = {};
+  t.choices = {};
+  t.payouts = {};
+  t.outcome = "";
+  t.skipSplit = false;
+  t.forcedNote = forcedNote;
+  t.seq++;
+  [t.landerId, t.partnerId].forEach((pid) => {
+    const pl = rosterP(pid);
+    if (pl && pl.fiftyFifty) {
+      pl.fiftyFifty = false;
+      t.eliminated[pid] = shuffle([0, 1, 2, 3].filter((i) => t.perm[i] !== 0)).slice(0, 2);
+    }
+  });
+  S.phase = "trust_quiz";
+  t.dur = TRUST_QUIZ_MS;
+  t.remain = TRUST_QUIZ_MS;
+  setBanner((forcedNote ? forcedNote + " " : "") + "🤝 " + nameOf(t.landerId) + " 與 " + nameOf(t.partnerId) + " 同時作答信任大考驗！");
+  setHostTimer(TRUST_QUIZ_MS, hostResolveTrustQuiz);
+  pushState();
+  scheduleBotTrustAnswers();
+}
+
+function hostTrustAnswer(playerId, opt) {
+  if (!S || S.phase !== "trust_quiz" || !S.trust || !isTrustMember(playerId)) return;
+  if (S.trust.answers[playerId] != null) return;
+  const n = Number(opt);
+  S.trust.answers[playerId] = (n >= 0 && n < 4) ? n : -1;
+  const bothDone = S.trust.answers[S.trust.landerId] != null && S.trust.answers[S.trust.partnerId] != null;
+  if (bothDone) {
+    stopHostTimer();
+    clearBotTimers();
+    hostResolveTrustQuiz();
+    return;
+  }
+  pushState();
+}
+
+function hostResolveTrustQuiz() {
+  if (!S || S.phase !== "trust_quiz" || !S.trust) return;
+  stopHostTimer();
+  clearBotTimers();
+  const t = S.trust;
+  [t.landerId, t.partnerId].forEach((pid) => {
+    if (t.answers[pid] == null) t.answers[pid] = -1;
+    const opt = t.answers[pid];
+    const p = rosterP(pid);
+    const correct = opt >= 0 && opt < 4 && t.perm[opt] === 0;
+    t.results[pid] = opt < 0 ? "timeout" : (correct ? "right" : "wrong");
+    if (p) {
+      if (correct) {
+        p.right++;
+        p.streak = (p.streak || 0) + 1;
+        if (p.streak === 3) hostFeverAnnounce(p, true);
+      } else {
+        p.streak = 0;
+      }
+    }
+  });
+  const rightCount = [t.landerId, t.partnerId].filter((pid) => t.results[pid] === "right").length;
+  t.prizePool = rightCount === 2 ? TRUST_PRIZE_BOTH : (rightCount === 1 ? TRUST_PRIZE_ONE : 0);
+  t.skipSplit = rightCount === 0;
+  S.phase = "trust_quiz_reveal";
+  t.dur = TRUST_QUIZ_REVEAL_MS;
+  t.remain = TRUST_QUIZ_REVEAL_MS;
+  if (t.skipSplit) {
+    setBanner("🤝 兩人都答錯，直接跳過平分／獨吞！");
+  } else {
+    setBanner("🤝 合作成功！共享獎金池 " + t.prizePool + " 分，準備秘密選擇平分或獨吞！");
+  }
+  setHostTimer(TRUST_QUIZ_REVEAL_MS, () => {
+    if (!S || !S.trust) return;
+    if (S.trust.skipSplit) finishTrustTrial();
+    else hostStartTrustSplit();
+  });
+  pushState();
+}
+
+function hostStartTrustSplit() {
+  if (!S || !S.trust) return;
+  trustSecrets = {};
+  S.trust.picked = {};
+  S.trust.choices = {};
+  S.phase = "trust_split";
+  S.trust.dur = TRUST_SPLIT_MS;
+  S.trust.remain = TRUST_SPLIT_MS;
+  S.trust.seq++;
+  setBanner("🤫 " + nameOf(S.trust.landerId) + " 與 " + nameOf(S.trust.partnerId) + " 正在秘密選擇平分或獨吞…");
+  setHostTimer(TRUST_SPLIT_MS, hostResolveTrustSplit);
+  pushState();
+  scheduleBotTrustChoices();
+}
+
+function hostTrustChoice(playerId, choice) {
+  if (!S || S.phase !== "trust_split" || !S.trust || !isTrustMember(playerId)) return;
+  if (S.trust.picked[playerId]) return;
+  const pick = choice === "steal" ? "steal" : "split";
+  trustSecrets[playerId] = pick;
+  S.trust.picked[playerId] = true;
+  const bothDone = S.trust.picked[S.trust.landerId] && S.trust.picked[S.trust.partnerId];
+  if (bothDone) {
+    stopHostTimer();
+    clearBotTimers();
+    hostResolveTrustSplit();
+    return;
+  }
+  pushState();
+}
+
+function hostResolveTrustSplit() {
+  if (!S || S.phase !== "trust_split" || !S.trust) return;
+  stopHostTimer();
+  clearBotTimers();
+  const t = S.trust;
+  [t.landerId, t.partnerId].forEach((pid) => {
+    if (!trustSecrets[pid]) trustSecrets[pid] = "split";
+    t.picked[pid] = true;
+  });
+  const a = t.landerId;
+  const b = t.partnerId;
+  const ca = trustSecrets[a];
+  const cb = trustSecrets[b];
+  t.choices = { [a]: ca, [b]: cb };
+  const pool = t.prizePool || 0;
+  let pa = 0;
+  let pb = 0;
+  if (ca === "split" && cb === "split") {
+    t.outcome = "both_split";
+    pa = Math.floor(pool / 2);
+    pb = pool - pa;
+  } else if (ca === "steal" && cb === "steal") {
+    t.outcome = "both_steal";
+  } else {
+    t.outcome = "one_steal";
+    if (ca === "steal") pa = pool;
+    else pb = pool;
+  }
+  t.payouts = { [a]: pa, [b]: pb };
+  const lander = rosterP(a);
+  const partner = rosterP(b);
+  if (lander) lander.score += pa;
+  if (partner) partner.score += pb;
+  S.phase = "trust_reveal";
+  t.dur = TRUST_REVEAL_MS;
+  t.remain = TRUST_REVEAL_MS;
+  t.seq++;
+  if (t.outcome === "both_split") {
+    setBanner("🤝 兩人都選平分！" + nameOf(a) + " +" + pa + "、" + nameOf(b) + " +" + pb + "！");
+  } else if (t.outcome === "both_steal") {
+    setBanner("💥 兩人都想獨吞！貪婪翻車，雙方都拿 0 分！");
+  } else {
+    const stealer = ca === "steal" ? a : b;
+    const splitter = ca === "steal" ? b : a;
+    setBanner("😈 " + nameOf(stealer) + " 選擇獨吞，拿走全部 " + pool + " 分！" + nameOf(splitter) + " 選擇平分，得到 0 分！");
+  }
+  setHostTimer(TRUST_REVEAL_MS, finishTrustTrial);
+  pushState();
+}
+
+function finishTrustTrial() {
+  if (!S) return;
+  S.trust = null;
+  trustSecrets = {};
+  if (checkImmediateScoreEnd()) return;
+  hostEndTurn();
+}
+
+function scheduleBotTrustAnswers() {
+  if (!isHost() || !S || S.phase !== "trust_quiz" || !S.trust || debugHoldTrustBots) return;
+  const seq = S.trust.seq;
+  [S.trust.landerId, S.trust.partnerId].forEach((pid) => {
+    const p = rosterP(pid);
+    if (!p || !p.isBot) return;
+    addBotTimer(1400 + Math.floor(Math.random() * 1800), () => {
+      if (!S || S.phase !== "trust_quiz" || !S.trust || S.trust.seq !== seq || S.trust.answers[pid] != null) return;
+      const correctIdx = trustCorrectOpt();
+      const elim = (S.trust.eliminated && S.trust.eliminated[pid]) || [];
+      const valid = [0, 1, 2, 3].filter((i) => !elim.includes(i));
+      const pick = Math.random() < 0.65 ? correctIdx : valid[Math.floor(Math.random() * valid.length)];
+      hostTrustAnswer(pid, pick);
+    });
+  });
+}
+
+function scheduleBotTrustChoices() {
+  if (!isHost() || !S || S.phase !== "trust_split" || !S.trust || debugHoldTrustBots) return;
+  const seq = S.trust.seq;
+  [S.trust.landerId, S.trust.partnerId].forEach((pid) => {
+    const p = rosterP(pid);
+    if (!p || !p.isBot) return;
+    addBotTimer(900 + Math.floor(Math.random() * 1600), () => {
+      if (!S || S.phase !== "trust_split" || !S.trust || S.trust.seq !== seq || S.trust.picked[pid]) return;
+      hostTrustChoice(pid, Math.random() < 0.30 ? "steal" : "split");
+    });
+  });
 }
 
 function scheduleBotBombAnswerIfNeeded(playerId) {
@@ -2557,6 +2893,8 @@ function hostEndTurn() {
   S.chance = null;
   S.duel = null;
   S.bomb = null;
+  S.trust = null;
+  trustSecrets = {};
   S.mg = null;
   const next = currentTurnPlayer();
   setBanner("🎲 輪到 " + next.name + " 擲骰子！");
@@ -2573,6 +2911,8 @@ function hostEnd(reason) {
   S.chance = null;
   S.duel = null;
   S.bomb = null;
+  S.trust = null;
+  trustSecrets = {};
   S.mg = null;
   S.endReason = reason || "本局結束";
   pushState();
@@ -2739,6 +3079,29 @@ function handleClientEffects() {
   } else {
     L.lastBombKey = "";
   }
+  if (S.trust && String(S.phase).indexOf("trust_") === 0) {
+    const tk = S.trust.seq + ":" + S.phase + ":" + (S.trust.outcome || "");
+    if (tk !== L.lastTrustKey) {
+      L.lastTrustKey = tk;
+      if (S.phase === "trust_pick") {
+        L.trustPickPartner = S.trust.partnerId;
+        L.trustMyChoice = "";
+      } else if (S.phase === "trust_quiz") {
+        window.QM_SFX.coop();
+      } else if (S.phase === "trust_quiz_reveal") {
+        if (S.trust.skipSplit) window.QM_SFX.bad();
+        else window.QM_SFX.good();
+      } else if (S.phase === "trust_split") {
+        L.trustMyChoice = "";
+      } else if (S.phase === "trust_reveal") {
+        if (S.trust.outcome === "both_split") window.QM_SFX.splitCheer();
+        else if (S.trust.outcome === "one_steal") window.QM_SFX.betray();
+        else window.QM_SFX.bust();
+      }
+    }
+  } else {
+    L.lastTrustKey = "";
+  }
   if (S.q && S.q.phase === "reveal" && S.q.fever && S.bannerSeq !== L.lastBannerSeq) {
     const fw = rosterP(S.q.winnerId);
     if (!fw || (fw.streak || 0) !== 3) window.QM_SFX.fever(); // 第 3 題由系統公告播放號角，避免重複
@@ -2789,6 +3152,7 @@ function tileLabel(t) {
   if (t.type === "ITEM") return "🎁 道具格";
   if (t.type === "DUEL") return "⚔️ 1v1 單挑 PK";
   if (t.type === "BOMB") return "💣 限時炸彈接力";
+  if (t.type === "TRUST") return "🤝 信任大考驗";
   if (t.type === "MINE_TILE") return "💥 佈雷站";
   if (t.type === "BONUS") return "💰 紅利格 (+120)";
   if (t.type === "MINIGAME") return "🎪 小遊戲格";
@@ -2802,6 +3166,7 @@ function tileNext(t) {
   if (t.type === "ITEM") return "抽一張道具！";
   if (t.type === "DUEL") return "點名對手單挑押注！";
   if (t.type === "BOMB") return "6 秒接力快問快答！";
+  if (t.type === "TRUST") return "找隊友合作答題，再秘密平分或獨吞！";
   if (t.type === "MINE_TILE") return "在這裡埋下地雷！";
   if (t.type === "BONUS") return "直接領取紅利分數！";
   if (t.type === "MINIGAME") return "隨機挑戰 3 合 1 派對小遊戲！";
@@ -3164,6 +3529,10 @@ function renderGameHUD() {
     else if (S.phase === "shield_counter") statusEl.textContent = "🛡️ 等待對方是否發動防護罩…";
     else if (S.phase === "duel_setup" || S.phase === "duel_bet") statusEl.textContent = "⚔️ 1v1 單挑準備中…";
     else if (S.phase === "bomb_relay") statusEl.textContent = "💣 限時炸彈接力進行中！";
+    else if (S.phase === "trust_pick") statusEl.textContent = "🤝 挑選信任大考驗隊友中…";
+    else if (S.phase === "trust_quiz" || S.phase === "trust_quiz_reveal") statusEl.textContent = "🤝 信任大考驗合作答題中…";
+    else if (S.phase === "trust_split") statusEl.textContent = "🤫 秘密選擇平分或獨吞…";
+    else if (S.phase === "trust_reveal") statusEl.textContent = "🤝 揭曉平分／獨吞結果！";
     else if (S.phase === "minigame") statusEl.textContent = "🎪 派對小遊戲進行中！";
   }
 
@@ -3172,6 +3541,7 @@ function renderGameHUD() {
   renderChanceModal();
   renderDuelModal();
   renderBombModal();
+  renderTrustModal();
   renderCatPickModal();
   renderCounterModal();
   renderMinigameModal();
@@ -3534,6 +3904,206 @@ function renderBombModal() {
   }
 }
 
+/* ---------- v13: 信任大考驗 Modal ---------- */
+function renderTrustModal() {
+  const modal = $("modal-trust");
+  const t = S.trust;
+  const isTrustPhase = !!(t && String(S.phase).indexOf("trust_") === 0);
+  if (!isTrustPhase || modalHeld()) {
+    modal.classList.add("hidden");
+    if (isTrustPhase && modalHeld()) {
+      clearTimeout(L.holdTimer);
+      L.holdTimer = setTimeout(() => render(), Math.max(120, L.holdModalUntil - Date.now() + 30));
+    }
+    return;
+  }
+  modal.classList.remove("hidden");
+  const rem = Math.max(0, L.deadline - Date.now());
+  $("trust-timer-num").textContent = String(Math.ceil(rem / 1000));
+  $("trust-timer-fill").style.width = (L.dur > 0 ? Math.min(100, (rem / L.dur) * 100) : 0) + "%";
+  const body = $("trust-body");
+  const actions = $("trust-actions");
+  const optsEl = $("trust-options");
+  const revEl = $("trust-reveal");
+  const qEl = $("trust-question");
+  const catEl = $("trust-cat");
+  const stEl = $("trust-status");
+  const itemsEl = $("trust-items");
+  const landerName = nameOf(t.landerId);
+  const partnerName = nameOf(t.partnerId);
+  const me = rosterP(myId);
+  const iAmMember = isTrustMember(myId);
+
+  qEl.classList.add("hidden");
+  catEl.classList.add("hidden");
+  stEl.classList.add("hidden");
+  itemsEl.classList.add("hidden");
+  optsEl.classList.add("hidden");
+  revEl.classList.add("hidden");
+  body.innerHTML = "";
+  actions.innerHTML = "";
+
+  if (S.phase === "trust_pick") {
+    $("trust-badge").textContent = "🤝 信任大考驗";
+    const isLander = t.landerId === myId;
+    if (!isLander) {
+      $("trust-title").textContent = landerName + " 正在挑選合作隊友…";
+      $("trust-sub").textContent = "稍候開始合作答題！";
+      body.innerHTML = '<div class="trust-wait">🤝 等待 ' + esc(landerName) + " 選擇隊友</div>";
+      return;
+    }
+    const opps = S.roster.filter((r) => r.id !== myId);
+    if (!opps.some((o) => o.id === L.trustPickPartner)) L.trustPickPartner = opps[0] ? opps[0].id : null;
+    $("trust-title").textContent = "選擇一位合作隊友！";
+    $("trust-sub").textContent = "兩人同時答同一題；至少一人答對就能進入平分／獨吞";
+    body.innerHTML = '<div class="trust-partner-grid">' +
+      opps.map((o) => '<button type="button" class="trust-partner-btn' + (L.trustPickPartner === o.id ? " active" : "") + '" data-partner="' + esc(o.id) + '">' +
+        esc(o.av) + " " + esc(o.name) + "<br><small>" + o.score + " 分</small></button>").join("") +
+      "</div>";
+    actions.innerHTML = '<button type="button" class="btn btn-primary btn-lg" id="btn-trust-go">🤝 組成合作！</button>';
+    body.querySelectorAll("[data-partner]").forEach((b) => {
+      b.addEventListener("click", () => { L.trustPickPartner = b.getAttribute("data-partner"); renderTrustModal(); });
+    });
+    $("btn-trust-go").addEventListener("click", () => {
+      sendIntent({ type: "trust_pick", partnerId: L.trustPickPartner });
+    });
+    return;
+  }
+
+  const qq = QUESTIONS[t.idx];
+  if (S.phase === "trust_quiz" || S.phase === "trust_quiz_reveal") {
+    $("trust-badge").textContent = "🤝 合作答題";
+    $("trust-title").textContent = landerName + " ＋ " + partnerName;
+    $("trust-sub").textContent = S.phase === "trust_quiz"
+      ? "兩人同時作答同一題，答案互相保密直到揭曉"
+      : (t.skipSplit ? "兩人都答錯，直接跳過平分／獨吞！" : ("共享獎金池 " + t.prizePool + " 分"));
+    if (qq) {
+      const cat = CATS[qq[0]];
+      catEl.textContent = "分類：" + (CAT_ICONS[qq[0]] || "🏷️") + " " + cat.name + (t.forcedNote ? " · 🎯 指定出題" : "");
+      catEl.classList.remove("hidden");
+      qEl.textContent = qq[3];
+      qEl.classList.remove("hidden");
+    }
+    stEl.classList.remove("hidden");
+    const labels = ["A", "B", "C", "D"];
+    const myAns = t.answers ? t.answers[myId] : null;
+    const myElim = (t.eliminated && t.eliminated[myId]) || [];
+
+    if (S.phase === "trust_quiz") {
+      if (!me) stEl.textContent = "👀 觀戰中：" + landerName + " 與 " + partnerName + " 正在同時作答…";
+      else if (!iAmMember) stEl.textContent = "👀 " + landerName + " 與 " + partnerName + " 正在同時作答…";
+      else if (myAns != null) stEl.textContent = "✅ 已送出答案，等待隊友作答…";
+      else stEl.textContent = "🔥 輪到你作答！選好答案就送出！";
+
+      if (iAmMember && me && me.items.includes("fifty_fifty") && myAns == null && !myElim.length) {
+        itemsEl.innerHTML = '<button type="button" class="quiz-item-btn" data-live-item="fifty_fifty">✂️ 刪選項卡</button>';
+        itemsEl.classList.remove("hidden");
+        itemsEl.querySelector("[data-live-item]").addEventListener("click", () => {
+          sendIntent({ type: "use_live_item", itemId: "fifty_fifty" });
+        });
+      }
+
+      if (qq) {
+        optsEl.classList.remove("hidden");
+        const canAnswer = iAmMember && myAns == null;
+        optsEl.innerHTML = [0, 1, 2, 3].map((i) => {
+          const elim = myElim.includes(i);
+          return '<button type="button" class="opt-btn' + (elim ? " eliminated" : "") + '" data-topt="' + i + '"' +
+            ((!canAnswer || elim) ? " disabled" : "") + '>' +
+            '<span class="opt-k">' + labels[i] + "</span><span>" + esc(qq[4 + t.perm[i]]) + "</span></button>";
+        }).join("");
+        if (canAnswer) {
+          optsEl.querySelectorAll(".opt-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              sendIntent({ type: "trust_answer", opt: Number(btn.getAttribute("data-topt")) });
+            });
+          });
+        }
+      }
+      const waiting = [t.landerId, t.partnerId].map((pid) =>
+        esc(nameOf(pid)) + (t.answers && t.answers[pid] != null ? " ✅已作答" : " ⏳作答中")
+      ).join("　");
+      body.innerHTML = '<div class="trust-wait">' + waiting + "</div>";
+      return;
+    }
+
+    // quiz reveal
+    if (qq) {
+      optsEl.classList.remove("hidden");
+      optsEl.innerHTML = [0, 1, 2, 3].map((i) => {
+        const isRight = t.perm[i] === 0;
+        return '<button type="button" class="opt-btn' + (isRight ? " correct" : "") + '" disabled>' +
+          '<span class="opt-k">' + labels[i] + "</span><span>" + esc(qq[4 + t.perm[i]]) + "</span></button>";
+      }).join("");
+    }
+    const resultLine = [t.landerId, t.partnerId].map((pid) => {
+      const r = t.results && t.results[pid];
+      const tag = r === "right" ? "✅ 答對" : (r === "timeout" ? "⏰ 超時" : "❌ 答錯");
+      return esc(nameOf(pid)) + " " + tag;
+    }).join("　");
+    stEl.textContent = resultLine;
+    revEl.classList.remove("hidden");
+    if (t.skipSplit) {
+      revEl.innerHTML = '<div class="trust-outcome skip">兩人都答錯，直接跳過平分／獨吞！</div>' +
+        (qq ? '<div class="rev-main">正解：' + esc(qq[4]) + "</div>" : "");
+    } else {
+      revEl.innerHTML = '<div class="trust-prize">共享獎金池 ' + t.prizePool + " 分</div>" +
+        (qq ? '<div class="rev-main">正解：' + esc(qq[4]) + "</div>" : "");
+    }
+    return;
+  }
+
+  if (S.phase === "trust_split") {
+    $("trust-badge").textContent = "🤫 平分／獨吞";
+    $("trust-title").textContent = "秘密選擇：平分還是獨吞？";
+    $("trust-sub").textContent = "獎金池 " + t.prizePool + " 分 · 超時預設平分";
+    if (!iAmMember) {
+      body.innerHTML = '<div class="trust-wait">' + esc(landerName) + " 與 " + esc(partnerName) + " 正在秘密選擇平分或獨吞…</div>";
+      return;
+    }
+    const already = !!(t.picked && t.picked[myId]);
+    if (already) {
+      const mine = L.trustMyChoice === "steal" ? "😈 獨吞" : "🤝 平分";
+      body.innerHTML = '<div class="trust-wait">你已選擇 ' + mine + "，等待對方決定…</div>";
+      return;
+    }
+    body.innerHTML =
+      '<div class="trust-prize">共享獎金池 ' + t.prizePool + " 分</div>" +
+      '<div class="trust-choice-grid">' +
+      '<button type="button" class="trust-choice-btn split" data-trust-choice="split">🤝 平分</button>' +
+      '<button type="button" class="trust-choice-btn steal" data-trust-choice="steal">😈 獨吞</button>' +
+      "</div>";
+    body.querySelectorAll("[data-trust-choice]").forEach((b) => {
+      b.addEventListener("click", () => {
+        L.trustMyChoice = b.getAttribute("data-trust-choice");
+        sendIntent({ type: "trust_choice", choice: L.trustMyChoice });
+      });
+    });
+    return;
+  }
+
+  // trust_reveal
+  $("trust-badge").textContent = "🤝 揭曉結果";
+  $("trust-title").textContent = landerName + " 與 " + partnerName;
+  $("trust-sub").textContent = "同時公開雙方選擇";
+  const cards = [t.landerId, t.partnerId].map((pid) => {
+    const ch = t.choices && t.choices[pid];
+    const pick = ch === "steal" ? "😈 獨吞" : "🤝 平分";
+    const pts = (t.payouts && t.payouts[pid]) || 0;
+    return '<div class="trust-reveal-card"><div class="tr-name">' + esc(nameOf(pid)) + '</div><div class="tr-pick">' + pick +
+      '</div><div class="tr-pts">+' + pts + " 分</div></div>";
+  }).join("");
+  let outcomeHtml = "";
+  if (t.outcome === "both_split") outcomeHtml = '<div class="trust-outcome split">🎉 兩人都選平分！獎金池一人一半！</div>';
+  else if (t.outcome === "both_steal") outcomeHtml = '<div class="trust-outcome bust">💥 兩人都想獨吞！貪婪翻車，雙方都拿 0 分！</div>';
+  else {
+    const stealer = t.choices && t.choices[t.landerId] === "steal" ? t.landerId : t.partnerId;
+    const splitter = stealer === t.landerId ? t.partnerId : t.landerId;
+    outcomeHtml = '<div class="trust-outcome betray">😈 ' + esc(nameOf(stealer)) + " 背叛了 " + esc(nameOf(splitter)) + "！獨吞全部 " + t.prizePool + " 分！</div>";
+  }
+  body.innerHTML = '<div class="trust-reveal-grid">' + cards + "</div>" + outcomeHtml;
+}
+
 /* ---------- v11: 個人獨享自選類別 Modal ---------- */
 function renderCatPickModal() {
   const modal = $("modal-catpick");
@@ -3595,6 +4165,9 @@ function isSpectatingActiveQuiz() {
   }
   if (S.phase === "bomb_relay" && S.bomb && S.bomb.phase === "tick") {
     return S.bomb.holderId !== myId;
+  }
+  if (S.phase === "trust_quiz" && S.trust) {
+    return myId !== S.trust.landerId && myId !== S.trust.partnerId;
   }
   return false;
 }
@@ -4185,6 +4758,13 @@ setInterval(() => {
       L.lastTickSec = sec;
       window.QM_SFX.tick();
     }
+  } else if (S.trust && String(S.phase).indexOf("trust_") === 0) {
+    $("trust-timer-num").textContent = String(sec);
+    $("trust-timer-fill").style.width = pct + "%";
+    if ((S.phase === "trust_pick" || S.phase === "trust_quiz" || S.phase === "trust_split") && sec <= 3 && sec > 0 && sec !== L.lastTickSec) {
+      L.lastTickSec = sec;
+      window.QM_SFX.tick();
+    }
   } else if (S.phase === "minigame" && S.mg) {
     $("mg-timer-num").textContent = String(sec);
     $("mg-timer-fill").style.width = pct + "%";
@@ -4301,6 +4881,9 @@ $("btn-again").addEventListener("click", () => {
   S.chance = null;
   S.duel = null;
   S.bomb = null;
+  S.trust = null;
+  trustSecrets = {};
+  S.mg = null;
   S.mines = {};
   S.lastBlast = null;
   S.readyMap = {};
@@ -4416,6 +4999,33 @@ if (DEBUG) {
       if (!DEBUG || !isHost() || !S || !S.bomb || S.bomb.phase !== "tick") return false;
       const wrong = [0, 1, 2, 3].find((i) => S.bomb.perm[i] !== 0);
       hostBombAnswer(S.bomb.holderId, wrong);
+      return true;
+    },
+    holdTrustBots: (on) => { debugHoldTrustBots = !!on; },
+    forceTrust: () => {
+      if (!DEBUG || !isHost() || !S || S.status !== "playing") return false;
+      hostStartTrustTrial(currentTurnPlayer()?.id || myId);
+      return true;
+    },
+    forceTrustPartner: (partnerId) => {
+      if (!DEBUG || !isHost() || !S || !S.trust) return false;
+      hostConfirmTrustPartner(S.trust.landerId, partnerId || S.trust.partnerId);
+      return true;
+    },
+    trustCorrectOpt: () => trustCorrectOpt(),
+    trustWrongOpt: () => {
+      if (!S || !S.trust) return 1;
+      return [0, 1, 2, 3].find((i) => S.trust.perm[i] !== 0);
+    },
+    forceTrustAnswer: (playerId, correct) => {
+      if (!DEBUG || !isHost() || !S || S.phase !== "trust_quiz" || !S.trust) return false;
+      const opt = correct ? trustCorrectOpt() : [0, 1, 2, 3].find((i) => S.trust.perm[i] !== 0);
+      hostTrustAnswer(playerId, opt);
+      return true;
+    },
+    forceTrustChoice: (playerId, choice) => {
+      if (!DEBUG || !isHost() || !S || S.phase !== "trust_split" || !S.trust) return false;
+      hostTrustChoice(playerId, choice);
       return true;
     }
   };
