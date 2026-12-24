@@ -19,6 +19,9 @@ const DUEL_SETUP_MS = 12000;
 const DUEL_BET_MS = 5000;
 const BOMB_MS = 6000;
 const BOMB_MAX_PASSES = 12;
+const BOMB_BOOM_MS = 3500;
+const BOMB_PASS_MS = 1200; // 答對後顯示傳棒提示的時間
+const MINE_BLAST_MS = 2200; // 踩到地雷後，爆炸提示停留多久才繼續結算原本那格 // 爆炸結果停留時間（原本 2500，拉長讓大家看清楚扣分）
 const EMOTE_COOLDOWN_MS = 2000;
 
 const EMOTES = [
@@ -1154,6 +1157,7 @@ function hostResolveLanding(playerId, tileIdx, chainDepth, skipMine) {
     delete S.mines[tileIdx];
     S.blastSeq = (S.blastSeq || 0) + 1;
     const blocked = !!p.shield;
+    const beforeScore = p.score;
     let loss = 0;
     if (blocked) {
       p.shield = false;
@@ -1163,9 +1167,9 @@ function hostResolveLanding(playerId, tileIdx, chainDepth, skipMine) {
       p.score -= loss;
       setBanner("💥 " + p.name + " 踩到 " + mine.ownerName + " 埋的地雷！扣 " + loss + " 分！");
     }
-    S.lastBlast = { seq: S.blastSeq, tileIdx, victimId: p.id, ownerName: mine.ownerName, blocked, loss };
+    S.lastBlast = { seq: S.blastSeq, tileIdx, victimId: p.id, victimName: p.name, ownerName: mine.ownerName, blocked, loss, beforeScore, afterScore: p.score };
     pushState();
-    setHostTimer(1500, () => {
+    setHostTimer(MINE_BLAST_MS, () => {
       if (checkImmediateScoreEnd()) return;
       hostResolveLanding(playerId, tileIdx, chainDepth, true);
     });
@@ -1323,18 +1327,18 @@ function hostBombAnswer(playerId, opt) {
       pushState();
       return;
     }
-    b.holderIdx = (b.holderIdx + 1) % S.roster.length;
-    b.holderId = S.roster[b.holderIdx].id;
-    b.seq++;
-    b.idx = pickQuestionIdx(null);
-    b.perm = shuffle([0, 1, 2, 3]);
-    b.chosenOpt = -1;
-    b.dur = BOMB_MS;
-    b.remain = BOMB_MS;
-    setBanner("✅ " + p.name + " 答對 +50 分！炸彈傳給 " + nameOf(b.holderId) + "！");
-    setHostTimer(BOMB_MS, () => hostBombAnswer(b.holderId, -1));
+    // v10: 答對先停 1.2 秒顯示「答對 +50、炸彈傳給下一位」，再換下一題
+    const nextIdx = (b.holderIdx + 1) % S.roster.length;
+    b.phase = "pass";
+    b.chosenOpt = opt;
+    b.passerId = p.id;
+    b.nextHolderIdx = nextIdx;
+    b.nextHolderId = S.roster[nextIdx].id;
+    b.dur = BOMB_PASS_MS;
+    b.remain = BOMB_PASS_MS;
+    setBanner("✅ " + p.name + " 答對 +50 分！💣 炸彈傳給 " + nameOf(b.nextHolderId) + "！");
+    setHostTimer(BOMB_PASS_MS, hostBombAdvancePass);
     pushState();
-    scheduleBotBombAnswerIfNeeded(b.holderId);
     return;
   }
 
@@ -1342,8 +1346,10 @@ function hostBombAnswer(playerId, opt) {
   b.phase = "boom";
   b.chosenOpt = opt;
   b.victimId = playerId;
-  b.dur = 2500;
-  b.remain = 2500;
+  b.reason = opt < 0 ? "timeout" : "wrong";
+  b.beforeScore = p ? p.score : 0;
+  b.dur = BOMB_BOOM_MS;
+  b.remain = BOMB_BOOM_MS;
   if (p && p.shield) {
     p.shield = false;
     b.blocked = true;
@@ -1356,8 +1362,38 @@ function hostBombAnswer(playerId, opt) {
     b.loss = loss;
     setBanner("💥 BOOM！" + p.name + (opt < 0 ? " 超時" : " 答錯") + "炸彈爆炸，扣 " + loss + " 分！");
   }
-  setHostTimer(2500, finishBombRelay);
+  b.afterScore = p ? p.score : 0;
+  setHostTimer(BOMB_BOOM_MS, finishBombRelay);
   pushState();
+}
+
+/* v10: 連續答對 3 題進入狂熱 → 全房系統公告（同步給所有玩家） */
+function feverAnnounceText(name) {
+  return "🔥 系統公告：" + name + " 已連續答對 3 題！進入狂熱模式（接下來答對 1.5 倍分）！";
+}
+function hostFeverAnnounce(p, keepBanner) {
+  if (!p) return;
+  S.feverSeq = (S.feverSeq || 0) + 1;
+  S.feverAnnounce = { seq: S.feverSeq, playerId: p.id, name: p.name, text: feverAnnounceText(p.name) };
+  if (!keepBanner) setBanner(feverAnnounceText(p.name));
+}
+
+function hostBombAdvancePass() {
+  if (!S || S.status !== "playing" || S.phase !== "bomb_relay" || !S.bomb || S.bomb.phase !== "pass") return;
+  const b = S.bomb;
+  b.holderIdx = b.nextHolderIdx;
+  b.holderId = b.nextHolderId;
+  b.phase = "tick";
+  b.seq++;
+  b.idx = pickQuestionIdx(null);
+  b.perm = shuffle([0, 1, 2, 3]);
+  b.chosenOpt = -1;
+  b.dur = BOMB_MS;
+  b.remain = BOMB_MS;
+  setBanner("💣 炸彈傳給 " + nameOf(b.holderId) + "！6 秒內快答！");
+  setHostTimer(BOMB_MS, () => hostBombAnswer(b.holderId, -1));
+  pushState();
+  scheduleBotBombAnswerIfNeeded(b.holderId);
 }
 
 function finishBombRelay() {
@@ -1371,7 +1407,11 @@ function scheduleBotBombAnswerIfNeeded(playerId) {
   const p = rosterP(playerId);
   if (!isHost() || !p || !p.isBot || !S || S.phase !== "bomb_relay" || !S.bomb) return;
   const bSeq = S.bomb.seq;
-  addBotTimer(1500 + Math.floor(Math.random() * 1400), () => {
+  // 第 1 棒多等一下，確保落點提示播完、大家先看清楚題目，電腦才作答（仍遠小於 6 秒）
+  const botDelay = S.bomb.pass === 0
+    ? 2200 + Math.floor(Math.random() * 1200)
+    : 1500 + Math.floor(Math.random() * 1400);
+  addBotTimer(botDelay, () => {
     if (!S || S.phase !== "bomb_relay" || !S.bomb || S.bomb.seq !== bSeq || S.bomb.phase !== "tick" || S.bomb.holderId !== playerId) return;
     const correctIdx = S.bomb.perm.indexOf(0);
     const pick = Math.random() < 0.70 ? correctIdx : ((correctIdx + 1 + Math.floor(Math.random() * 3)) % 4);
@@ -1681,7 +1721,8 @@ function hostAnswer(playerId, opt) {
     q.duelSummary = summary;
     q.dur = REVEAL_MS;
     q.remain = REVEAL_MS;
-    setBanner(summary);
+    setBanner(winner && winner.streak === 3 ? summary + "｜" + feverAnnounceText(winner.name) : summary);
+    if (winner && winner.streak === 3) hostFeverAnnounce(winner, true);
     setHostTimer(REVEAL_MS, finishQuiz);
     pushState();
     return;
@@ -1728,6 +1769,10 @@ function hostAnswer(playerId, opt) {
     if (doubled) tags.push("✨ 雙倍卡 ×2");
     if (bountyTotal > 0) tags.push("💰 終結 " + bountyVictims.join("、") + " 賞金 +" + bountyTotal);
     setBanner("🎉 " + p.name + " 答對了！+" + pts + " 分" + (tags.length ? "（" + tags.join(" · ") + "）" : "！"));
+    if (p.streak === 3) {
+      setBanner(S.banner + "｜" + feverAnnounceText(p.name));
+      hostFeverAnnounce(p, true);
+    }
     setHostTimer(REVEAL_MS, finishQuiz);
     pushState();
     return;
@@ -1920,9 +1965,10 @@ function handleClientEffects() {
     L.lastMineCount = mineCnt;
     if (S.lastBlast && S.lastBlast.seq > L.lastBlastSeq) {
       L.lastBlastSeq = S.lastBlast.seq;
-      if (board3d) board3d.triggerMineBlast(S.lastBlast.tileIdx);
+      if (board3d) board3d.playBlast(S.lastBlast.tileIdx, !!S.lastBlast.blocked);
       if (S.lastBlast.blocked) window.QM_SFX.shield();
       else window.QM_SFX.explosion();
+      showBlastCallout(S.lastBlast, MINE_BLAST_MS + 300);
     }
   } else if (S.status === "result") {
     if (curScreen !== "result") {
@@ -1984,17 +2030,25 @@ function handleClientEffects() {
     const bk = S.bomb.seq + ":" + S.bomb.phase;
     if (bk !== L.lastBombKey) {
       L.lastBombKey = bk;
-      if (S.bomb.phase === "tick" && S.bomb.pass > 0) window.QM_SFX.pass();
+      if (S.bomb.phase === "pass") window.QM_SFX.pass();
       else if (S.bomb.phase === "boom") {
         if (S.bomb.blocked) window.QM_SFX.shield();
         else window.QM_SFX.explosion();
+        const bv = rosterP(S.bomb.victimId);
+        if (board3d && bv) board3d.playBlast(bv.pos, !!S.bomb.blocked);
       } else if (S.bomb.phase === "fizzle") window.QM_SFX.good();
     }
   } else {
     L.lastBombKey = "";
   }
   if (S.q && S.q.phase === "reveal" && S.q.fever && S.bannerSeq !== L.lastBannerSeq) {
+    const fw = rosterP(S.q.winnerId);
+    if (!fw || (fw.streak || 0) !== 3) window.QM_SFX.fever(); // 第 3 題由系統公告播放號角，避免重複
+  }
+  if (S.status === "playing" && S.feverAnnounce && S.feverAnnounce.seq > (L.lastFeverSeq || 0)) {
+    L.lastFeverSeq = S.feverAnnounce.seq;
     window.QM_SFX.fever();
+    showFeverAnnounce(S.feverAnnounce, 2800);
   }
   L.lastBannerSeq = S.bannerSeq || 0;
 }
@@ -2034,6 +2088,8 @@ function showLandCallout(html, ms) {
     el.className = "land-callout";
     $("scr-game").appendChild(el);
   }
+  const bc = document.getElementById("blast-callout");
+  if (bc && !bc.classList.contains("hidden")) return; // 地雷爆炸提示顯示中，不再蓋上落點提示
   el.innerHTML = html;
   el.classList.remove("hidden");
   el.classList.remove("pop");
@@ -2041,6 +2097,49 @@ function showLandCallout(html, ms) {
   el.classList.add("pop");
   clearTimeout(calloutTimer);
   calloutTimer = setTimeout(() => el.classList.add("hidden"), ms || 1700);
+}
+
+let feverAnnounceTimer = null;
+function showFeverAnnounce(fa, ms) {
+  let el = document.getElementById("fever-announce");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "fever-announce";
+    $("scr-game").appendChild(el);
+  }
+  el.className = "fever-announce";
+  el.innerHTML = '<div class="fa-icon">🔥</div><div class="fa-text">' + esc((fa.text || feverAnnounceText(fa.name || "玩家")).replace(/^🔥\s*/, "")) + '</div><div class="fa-halo">👑</div>';
+  void el.offsetWidth;
+  el.classList.add("run");
+  clearTimeout(feverAnnounceTimer);
+  feverAnnounceTimer = setTimeout(() => el.classList.add("hidden"), ms || 2800);
+}
+
+let blastCalloutTimer = null;
+function showBlastCallout(lb, ms) {
+  let el = document.getElementById("blast-callout");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "blast-callout";
+    $("scr-game").appendChild(el);
+  }
+  const vn = esc(lb.victimName || nameOf(lb.victimId));
+  const on = esc(lb.ownerName || "對手");
+  let msg;
+  if (lb.blocked) msg = "🛡️ " + vn + " 的防護罩擋掉了 " + on + " 的地雷！（未扣分）";
+  else if (lb.loss > 0) {
+    msg = "💥 地雷引爆！" + vn + " 踩到 " + on + " 埋的地雷，扣 " + lb.loss + " 分！" +
+      (typeof lb.beforeScore === "number" && typeof lb.afterScore === "number" ? "（" + lb.beforeScore + " → " + lb.afterScore + "）" : "");
+  } else msg = "💥 地雷引爆！" + vn + " 踩到 " + on + " 埋的地雷！（原本 0 分，不扣成負分）";
+  el.className = "blast-callout" + (lb.blocked ? " shield" : "");
+  el.innerHTML = '<div class="blast-flash"></div><div class="blast-box"><div class="blast-icon">' + (lb.blocked ? "🛡️" : "💥") + '</div><div class="blast-msg">' + msg.replace(lb.blocked ? /^🛡️\s*/ : /^💥\s*/, "") + "</div></div>";
+  void el.offsetWidth;
+  el.classList.add("run");
+  // 落點提示先收起來，避免蓋住爆炸訊息
+  const lc = document.getElementById("land-callout");
+  if (lc) lc.classList.add("hidden");
+  clearTimeout(blastCalloutTimer);
+  blastCalloutTimer = setTimeout(() => el.classList.add("hidden"), ms || 2500);
 }
 
 function describeLanding(a) {
@@ -2557,8 +2656,10 @@ function renderDuelModal() {
 function renderBombModal() {
   const modal = $("modal-bomb");
   const b = S.bomb;
-  if (S.phase !== "bomb_relay" || !b || modalHeld()) {
+  const bombResult = !!(b && (b.phase === "boom" || b.phase === "fizzle" || b.phase === "pass"));
+  if (S.phase !== "bomb_relay" || !b || (modalHeld() && !bombResult)) {
     modal.classList.add("hidden");
+    clearBombBoomFx();
     if (S.phase === "bomb_relay" && b && modalHeld()) {
       clearTimeout(L.holdTimer);
       L.holdTimer = setTimeout(() => render(), Math.max(120, L.holdModalUntil - Date.now() + 30));
@@ -2566,17 +2667,22 @@ function renderBombModal() {
     return;
   }
   modal.classList.remove("hidden");
+  if (b.phase === "boom") applyBombBoomFx(b);
+  else clearBombBoomFx();
   const qq = QUESTIONS[b.idx];
   const isHolder = b.holderId === myId && b.phase === "tick";
   $("bomb-pass").textContent = "第 " + (b.pass + 1) + " 棒";
   const holderEl = $("bomb-holder");
   holderEl.classList.toggle("mine", isHolder);
+  holderEl.classList.toggle("pass", b.phase === "pass");
   if (b.phase === "tick") {
     holderEl.textContent = isHolder ? "💣 炸彈在你手上！快答題傳給下一位！" : ("💣 炸彈在 " + nameOf(b.holderId) + " 手上！");
+  } else if (b.phase === "pass") {
+    holderEl.textContent = "✅ " + nameOf(b.passerId) + " 答對 +50 分！💣 炸彈傳給 " + nameOf(b.nextHolderId) + "！";
   } else if (b.phase === "boom") {
     holderEl.textContent = b.blocked
       ? ("🛡️ " + nameOf(b.victimId) + " 用防護罩擋掉了炸彈！")
-      : ("💥 BOOM！" + nameOf(b.victimId) + " 炸彈爆炸 -" + b.loss + " 分！");
+      : ("💥 BOOM！" + nameOf(b.victimId) + " 炸彈爆炸" + (b.loss > 0 ? " -" + b.loss + " 分！" : "！"));
   } else {
     holderEl.textContent = "🎉 連過 " + BOMB_MAX_PASSES + " 關！炸彈安全熄火，全員 +50 分！";
   }
@@ -2587,7 +2693,7 @@ function renderBombModal() {
   const labels = ["A", "B", "C", "D"];
 
   if (b.phase === "tick") {
-    revEl.classList.add("hidden");
+    revEl.className = "quiz-reveal hidden";
     optsEl.innerHTML = [0, 1, 2, 3].map((i) => {
       const text = qq[4 + b.perm[i]];
       return '<button type="button" class="opt-btn" data-bopt="' + i + '"' + (isHolder ? "" : " disabled") + '>' +
@@ -2609,8 +2715,71 @@ function renderBombModal() {
       return '<button type="button" class="opt-btn' + cls + '" disabled>' +
         '<span class="opt-k">' + labels[i] + "</span><span>" + esc(qq[4 + b.perm[i]]) + "</span></button>";
     }).join("");
-    revEl.innerHTML = '<div class="rev-main">正解：' + esc(qq[4]) + "</div>";
+    if (b.phase === "pass") {
+      revEl.className = "quiz-reveal bomb-result bomb-result-pass";
+      revEl.innerHTML = '<div class="bomb-result-main">✅ ' + esc(nameOf(b.passerId)) + " 答對 +50 分！💣 炸彈傳給 " + esc(nameOf(b.nextHolderId)) + "！</div>";
+    } else if (b.phase === "boom") {
+      const vn = esc(nameOf(b.victimId));
+      const why = b.reason === "timeout" ? "超時" : "答錯";
+      const before = typeof b.beforeScore === "number" ? b.beforeScore : null;
+      const after = typeof b.afterScore === "number" ? b.afterScore : null;
+      let msg;
+      if (b.blocked) {
+        msg = "🛡️ " + vn + " 的防護罩擋掉了炸彈！（未扣分）";
+      } else if (b.loss > 0) {
+        msg = "💥 BOOM！" + vn + " " + why + "炸彈爆炸，扣 " + b.loss + " 分！" +
+          (before !== null && after !== null ? "（" + before + " → " + after + "）" : "");
+      } else {
+        msg = "💥 BOOM！" + vn + " " + why + "炸彈爆炸！（原本 0 分，不扣成負分）";
+      }
+      revEl.className = "quiz-reveal bomb-result " + (b.blocked ? "bomb-result-shield" : "bomb-result-boom");
+      revEl.innerHTML = '<div class="bomb-result-main">' + msg + '</div><div class="rev-main bomb-result-ans">正解：' + esc(qq[4]) + "</div>";
+    } else {
+      revEl.className = "quiz-reveal";
+      revEl.innerHTML = '<div class="rev-main">正解：' + esc(qq[4]) + "</div>";
+    }
   }
+}
+
+/* v10: 炸彈爆炸的畫面特效（閃光 + 震動 + 大字 BOOM），同一輪爆炸只播一次 */
+let bombFxKey = "";
+function applyBombBoomFx(b) {
+  const modal = $("modal-bomb");
+  const card = $("bomb-card");
+  const key = b.seq + ":boom";
+  let badge = $("bomb-boom-badge");
+  if (!badge) {
+    badge = document.createElement("div");
+    badge.id = "bomb-boom-badge";
+    badge.className = "bomb-boom-badge";
+    card.appendChild(badge);
+  }
+  badge.textContent = b.blocked ? "🛡️ 擋住了！" : "💥 BOOM!";
+  badge.classList.toggle("shield", !!b.blocked);
+  badge.classList.remove("hidden");
+  card.classList.add("bomb-boom-fx");
+  card.classList.toggle("bomb-boom-shield", !!b.blocked);
+  modal.classList.add("bomb-boom-flash");
+  modal.classList.toggle("shield", !!b.blocked);
+  if (bombFxKey !== key) {
+    bombFxKey = key;
+    // 重新觸發動畫
+    [card, badge, modal].forEach((el) => {
+      el.classList.remove("bomb-fx-run");
+      void el.offsetWidth;
+      el.classList.add("bomb-fx-run");
+    });
+  }
+}
+function clearBombBoomFx() {
+  const modal = $("modal-bomb");
+  const card = $("bomb-card");
+  if (card) {
+    card.classList.remove("bomb-boom-fx", "bomb-boom-shield", "bomb-fx-run");
+    const badge = $("bomb-boom-badge");
+    if (badge) badge.classList.add("hidden");
+  }
+  if (modal) modal.classList.remove("bomb-boom-flash", "shield", "bomb-fx-run");
 }
 
 /* ---------- Feature C1: 一鍵表情嗆聲 ---------- */
@@ -2647,6 +2816,7 @@ function sendEmote(emoteId) {
     setTimeout(() => fab.classList.remove("cooling"), EMOTE_COOLDOWN_MS);
   }
   spawnEmoteBubble(myId, emoteId);
+  pushEmoteFeed(myId, emoteId);
   window.QM_SFX.emote(emoteId);
   R.ch.send({ type: "broadcast", event: "emote", payload: { from: myId, emoteId } });
   return true;
@@ -2658,7 +2828,34 @@ function onRemoteEmote(payload) {
   if (now - (L.emoteCooldowns[payload.from] || 0) < 1800) return;
   L.emoteCooldowns[payload.from] = now;
   spawnEmoteBubble(payload.from, payload.emoteId);
+  pushEmoteFeed(payload.from, payload.emoteId);
   window.QM_SFX.emote(payload.emoteId);
+}
+
+/* v10: 左上角表情訊息列（最多 3 則，約 3.2 秒後淡出） */
+function pushEmoteFeed(playerId, emoteId) {
+  const em = EMOTE_BY_ID[emoteId];
+  if (!em) return;
+  let feed = document.getElementById("emote-feed");
+  if (!feed) {
+    feed = document.createElement("div");
+    feed.id = "emote-feed";
+    feed.className = "emote-feed";
+    feed.setAttribute("aria-live", "polite");
+    $("scr-game").appendChild(feed);
+  }
+  const p = rosterP(playerId);
+  const item = document.createElement("div");
+  item.className = "emote-feed-item";
+  item.dataset.pid = playerId;
+  if (p && p.colorHex) item.style.setProperty("--pc", p.colorHex);
+  item.innerHTML = '<span class="ef-who">' + esc(p ? p.av : "") + " " + esc(p ? p.name : nameOf(playerId)) + '：</span><span class="ef-msg">' + em.icon + " " + esc(em.text) + "</span>";
+  feed.appendChild(item);
+  while (feed.children.length > 3) feed.removeChild(feed.firstElementChild);
+  setTimeout(() => {
+    item.classList.add("fade");
+    setTimeout(() => item.remove(), 380);
+  }, 3200);
 }
 
 function spawnEmoteBubble(playerId, emoteId) {
@@ -3020,7 +3217,14 @@ if (DEBUG) {
       S.mines[tileIdx] = { ownerId: o ? o.id : myId, ownerName: o ? o.name : "玩家" };
       pushState();
     },
-    sendEmote: (id) => sendEmote(id)
+    sendEmote: (id) => sendEmote(id),
+    // 僅 debug=1：讓目前拿炸彈的人（含電腦）直接答錯，方便穩定測試爆炸回饋
+    forceBombWrong: () => {
+      if (!DEBUG || !isHost() || !S || !S.bomb || S.bomb.phase !== "tick") return false;
+      const wrong = [0, 1, 2, 3].find((i) => S.bomb.perm[i] !== 0);
+      hostBombAnswer(S.bomb.holderId, wrong);
+      return true;
+    }
   };
 }
 

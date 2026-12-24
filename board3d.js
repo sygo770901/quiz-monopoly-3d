@@ -5,6 +5,7 @@ const SIDE_LEN = 10;
 const HALF_SIDE = 5;
 const TILE_STEP = 2.25;
 const BOARD_Y = 0.22;
+const FEVER_HALO_Y = 1.92; // v10: 狂熱光環高度（棋子頭頂上方）
 
 export const PAWN_SHAPES = [
   { id: "crown",  name: "皇冠騎士", icon: "👑" },
@@ -885,29 +886,39 @@ export class PartyBoard3D {
     g.add(shield);
 
     // Golden Fever Aura (visible when streak >= 3)
+    // v10: 光環移到棋子頭頂上方（最高的棋子約 1.6），像漂浮的金色光環，並加強特效
     const feverAura = new THREE.Group();
     const auraRing1 = new THREE.Mesh(
-      new THREE.TorusGeometry(0.66, 0.055, 8, 28),
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf97316, emissiveIntensity: 0.75, roughness: 0.2, metalness: 0.5 })
+      new THREE.TorusGeometry(0.42, 0.05, 10, 36),
+      new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xffb300, emissiveIntensity: 1.6, roughness: 0.15, metalness: 0.55 })
     );
-    auraRing1.rotation.x = Math.PI / 2;
-    auraRing1.position.y = 0.16;
+    auraRing1.rotation.x = Math.PI / 2 - 0.32;
     const auraRing2 = new THREE.Mesh(
-      new THREE.TorusGeometry(0.56, 0.038, 8, 24),
-      new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xeab308, emissiveIntensity: 0.85, roughness: 0.15 })
+      new THREE.TorusGeometry(0.33, 0.028, 8, 32),
+      new THREE.MeshStandardMaterial({ color: 0xfff7c2, emissive: 0xffd54a, emissiveIntensity: 1.9, roughness: 0.12, metalness: 0.4 })
     );
-    auraRing2.rotation.x = Math.PI / 2;
-    auraRing2.position.y = 0.62;
+    auraRing2.rotation.x = Math.PI / 2 + 0.22;
+    auraRing2.rotation.z = 0.18;
+    // 柔光暈：外圈半透明金色光環
+    const auraGlow = new THREE.Mesh(
+      new THREE.TorusGeometry(0.44, 0.12, 10, 36),
+      new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending })
+    );
+    auraGlow.rotation.x = Math.PI / 2 - 0.32;
     const sparks = [];
-    const sparkGeo = new THREE.OctahedronGeometry(0.09, 0);
-    const sparkMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf97316, emissiveIntensity: 0.9 });
-    for (let si = 0; si < 4; si++) {
+    const sparkGeo = new THREE.OctahedronGeometry(0.075, 0);
+    const sparkMat = new THREE.MeshStandardMaterial({ color: 0xfff3b0, emissive: 0xffa000, emissiveIntensity: 1.8 });
+    for (let si = 0; si < 8; si++) {
       const sp = new THREE.Mesh(sparkGeo, sparkMat);
-      sp.position.set(Math.cos(si * Math.PI / 2) * 0.62, 0.4 + si * 0.18, Math.sin(si * Math.PI / 2) * 0.62);
       feverAura.add(sp);
       sparks.push(sp);
     }
-    feverAura.add(auraRing1, auraRing2);
+    const feverLight = new THREE.PointLight(0xffc53d, 0, 3.6, 2);
+    feverLight.position.set(0, 0, 0);
+    feverAura.add(auraRing1, auraRing2, auraGlow, feverLight);
+    feverAura.userData.glow = auraGlow;
+    feverAura.userData.light = feverLight;
+    feverAura.position.y = FEVER_HALO_Y;
     feverAura.visible = false;
     g.add(feverAura);
 
@@ -1102,6 +1113,82 @@ export class PartyBoard3D {
         this.scene.remove(blast, ring);
         blast.geometry.dispose(); blast.material.dispose();
         ring.geometry.dispose(); ring.material.dispose();
+        return true;
+      }
+      return false;
+    });
+  }
+
+  // v10: 炸彈接力爆炸 — 在受害者所在格子炸開（火花 + 衝擊波 + 閃光）；防護罩擋住時改成青色護盾光罩
+  playBlast(tileIdx, blocked) {
+    const pos = tileGridPos(tileIdx);
+    const objs = [];
+    const add = (mesh) => { this.scene.add(mesh); objs.push(mesh); };
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(0.5, 18, 14),
+      new THREE.MeshBasicMaterial({ color: blocked ? 0x67e8f9 : 0xfff1a8, transparent: true, opacity: 0.95, depthWrite: false })
+    );
+    core.position.set(pos.x, BOARD_Y + 0.7, pos.z);
+    add(core);
+    const fire = new THREE.Mesh(
+      new THREE.SphereGeometry(0.55, 18, 14),
+      new THREE.MeshBasicMaterial({ color: blocked ? 0x22d3ee : 0xf97316, transparent: true, opacity: 0.8, depthWrite: false })
+    );
+    fire.position.set(pos.x, BOARD_Y + 0.65, pos.z);
+    add(fire);
+    const rings = [0, 1].map((k) => {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.35, 0.6, 28),
+        new THREE.MeshBasicMaterial({ color: blocked ? 0x06b6d4 : (k ? 0xfacc15 : 0xef4444), side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(pos.x, BOARD_Y + 0.26 + k * 0.02, pos.z);
+      add(ring);
+      return ring;
+    });
+    const sparks = [];
+    const nSparks = blocked ? 8 : 16;
+    for (let i = 0; i < nSparks; i++) {
+      const sp = new THREE.Mesh(
+        new THREE.SphereGeometry(blocked ? 0.07 : 0.09, 8, 6),
+        new THREE.MeshBasicMaterial({ color: blocked ? 0xa5f3fc : (i % 3 === 0 ? 0xfde047 : (i % 3 === 1 ? 0xfb923c : 0xef4444)), transparent: true, opacity: 1, depthWrite: false })
+      );
+      const ang = (i / nSparks) * Math.PI * 2 + Math.random() * 0.3;
+      sp.position.set(pos.x, BOARD_Y + 0.6, pos.z);
+      sp.userData.v = { x: Math.cos(ang) * (1.8 + Math.random() * 1.4), y: 2.6 + Math.random() * 2.2, z: Math.sin(ang) * (1.8 + Math.random() * 1.4) };
+      add(sp);
+      sparks.push(sp);
+    }
+    const flash = new THREE.PointLight(blocked ? 0x67e8f9 : 0xffa040, 0, 9, 2);
+    flash.position.set(pos.x, BOARD_Y + 1.6, pos.z);
+    add(flash);
+    let elapsed = 0;
+    const dur = 1.25;
+    this.activeAnims.push((dt) => {
+      elapsed += dt;
+      const t = Math.min(1, elapsed / dur);
+      const ease = 1 - Math.pow(1 - t, 2);
+      core.scale.setScalar(0.6 + ease * (blocked ? 2.4 : 3.2));
+      core.material.opacity = (1 - t) * 0.95;
+      fire.scale.setScalar(1 + ease * (blocked ? 2.6 : 4.6));
+      fire.material.opacity = (1 - t) * 0.8;
+      rings.forEach((ring, k) => {
+        const tk = Math.max(0, Math.min(1, (t - k * 0.12) / (1 - k * 0.12)));
+        ring.scale.setScalar(1 + tk * (blocked ? 4.5 : 7));
+        ring.material.opacity = (1 - tk) * 0.95;
+      });
+      sparks.forEach((sp) => {
+        const v = sp.userData.v;
+        sp.position.set(pos.x + v.x * elapsed, BOARD_Y + 0.6 + v.y * elapsed - 4.5 * elapsed * elapsed, pos.z + v.z * elapsed);
+        sp.material.opacity = 1 - t;
+      });
+      flash.intensity = (1 - t) * (blocked ? 3 : 6) * (t < 0.08 ? t / 0.08 : 1);
+      if (t >= 1) {
+        objs.forEach((o) => {
+          this.scene.remove(o);
+          if (o.geometry) o.geometry.dispose();
+          if (o.material) o.material.dispose();
+        });
         return true;
       }
       return false;
@@ -1475,13 +1562,26 @@ export class PartyBoard3D {
         rec.ring.scale.set(s, s, 1);
       }
       if (rec.feverAura && rec.feverAura.visible) {
-        rec.feverAura.rotation.y = t * 2.4;
-        const fs = 1 + Math.sin(t * 6) * 0.07;
-        rec.feverAura.scale.set(fs, 1, fs);
+        const fa = rec.feverAura;
+        fa.rotation.y = t * 1.8;
+        fa.position.y = FEVER_HALO_Y + Math.sin(t * 2.6) * 0.07; // 輕輕上下漂浮
+        const fs = 1 + Math.sin(t * 5) * 0.06;
+        fa.scale.set(fs, 1, fs);
+        const glow = fa.userData.glow;
+        if (glow) glow.material.opacity = 0.2 + 0.16 * (0.5 + 0.5 * Math.sin(t * 4.2));
+        const fl = fa.userData.light;
+        if (fl) fl.intensity = 1.4 + 0.8 * (0.5 + 0.5 * Math.sin(t * 4.2));
         if (rec.feverSparks) {
+          const n = rec.feverSparks.length;
           rec.feverSparks.forEach((sp, si) => {
-            sp.position.y = 0.28 + ((t * 0.9 + si * 0.25) % 1) * 0.95;
+            const prog = (t * 0.55 + si / n) % 1; // 0..1 往上飄
+            const ang = t * 2.2 + si * (Math.PI * 2 / n);
+            const rad = 0.42 + prog * 0.12;
+            sp.position.set(Math.cos(ang) * rad, -0.55 + prog * 1.05, Math.sin(ang) * rad);
+            const sc = 0.45 + Math.sin(prog * Math.PI) * 0.8;
+            sp.scale.setScalar(sc);
             sp.rotation.y = t * 4;
+            sp.rotation.x = t * 3;
           });
         }
       }

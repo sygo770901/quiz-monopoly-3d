@@ -1589,3 +1589,257 @@ input:focus { border-color: var(--primary); }
   color: #fff;
   border-color: #991b1b;
 }
+
+/* ===== v10 炸彈接力爆炸特效 ===== */
+.bomb-card { position: relative; }
+#modal-bomb.bomb-boom-flash::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 237, 160, 0.95) 0%, rgba(249, 115, 22, 0.75) 28%, rgba(220, 38, 38, 0.55) 55%, rgba(127, 29, 29, 0) 80%);
+  opacity: 0;
+}
+#modal-bomb.bomb-boom-flash.shield::before {
+  background: radial-gradient(circle at 50% 50%, rgba(224, 255, 255, 0.95) 0%, rgba(34, 211, 238, 0.65) 35%, rgba(8, 145, 178, 0) 78%);
+}
+#modal-bomb.bomb-boom-flash.bomb-fx-run::before { animation: bombFlashBurst 0.9s ease-out 1; }
+@keyframes bombFlashBurst {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  35% { opacity: 0.35; }
+  55% { opacity: 0.7; }
+  100% { opacity: 0; }
+}
+.bomb-card.bomb-boom-fx.bomb-fx-run { animation: bombBoomShake 0.75s cubic-bezier(.36,.07,.19,.97) 1; }
+.bomb-card.bomb-boom-fx {
+  border-color: #b91c1c;
+  box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.35), 0 0 46px rgba(249, 115, 22, 0.75);
+}
+.bomb-card.bomb-boom-shield {
+  border-color: #0891b2;
+  box-shadow: 0 0 0 4px rgba(34, 211, 238, 0.35), 0 0 40px rgba(34, 211, 238, 0.7);
+}
+@keyframes bombBoomShake {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  10% { transform: translate(-12px, 4px) rotate(-2deg) scale(1.04); }
+  20% { transform: translate(12px, -5px) rotate(2deg); }
+  30% { transform: translate(-10px, -3px) rotate(-1.5deg); }
+  40% { transform: translate(9px, 4px) rotate(1.5deg); }
+  50% { transform: translate(-7px, 2px) rotate(-1deg); }
+  60% { transform: translate(6px, -2px) rotate(1deg); }
+  75% { transform: translate(-3px, 1px); }
+  90% { transform: translate(2px, 0); }
+}
+.bomb-boom-badge {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  pointer-events: none;
+  font-size: clamp(40px, 11vw, 68px);
+  font-weight: 1000;
+  font-weight: 900;
+  letter-spacing: 2px;
+  white-space: nowrap;
+  color: #fff7ed;
+  -webkit-text-stroke: 3px #991b1b;
+  text-shadow: 0 0 18px #f97316, 0 0 40px #dc2626, 0 6px 0 #7f1d1d;
+}
+.bomb-boom-badge.shield {
+  -webkit-text-stroke: 3px #0e7490;
+  text-shadow: 0 0 18px #22d3ee, 0 0 40px #0891b2, 0 6px 0 #155e75;
+}
+.bomb-boom-badge.bomb-fx-run { animation: bombBadgePop 3.2s ease-out 1 forwards; }
+@keyframes bombBadgePop {
+  0% { transform: translate(-50%, -50%) scale(0.2) rotate(-12deg); opacity: 0; }
+  18% { transform: translate(-50%, -50%) scale(1.35) rotate(4deg); opacity: 1; }
+  32% { transform: translate(-50%, -50%) scale(1) rotate(0); opacity: 1; }
+  85% { transform: translate(-50%, -55%) scale(1) rotate(0); opacity: 1; }
+  100% { transform: translate(-50%, -85%) scale(0.85) rotate(0); opacity: 0; }
+}
+#bomb-reveal.bomb-result {
+  text-align: center;
+  padding: 14px 12px;
+  border-width: 2.5px;
+}
+#bomb-reveal.bomb-result-boom {
+  background: linear-gradient(180deg, #fee2e2, #fff7ed);
+  border-color: #ef4444;
+  box-shadow: 0 6px 18px rgba(220, 38, 38, 0.22);
+}
+#bomb-reveal.bomb-result-shield {
+  background: linear-gradient(180deg, #cffafe, #ecfeff);
+  border-color: #06b6d4;
+  box-shadow: 0 6px 18px rgba(8, 145, 178, 0.22);
+}
+#bomb-reveal .bomb-result-main {
+  font-size: clamp(17px, 4.6vw, 21px);
+  font-weight: 900;
+  line-height: 1.45;
+  color: #991b1b;
+}
+#bomb-reveal.bomb-result-shield .bomb-result-main { color: #0e7490; }
+#bomb-reveal .bomb-result-ans { margin-top: 6px; font-size: 14px !important; color: #334155 !important; }
+
+/* ===== v10 地雷引爆提示 ===== */
+.blast-callout {
+  position: absolute;
+  inset: 0;
+  z-index: 28;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+}
+.blast-callout.hidden { display: none; }
+.blast-callout .blast-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 237, 160, 0.9) 0%, rgba(249, 115, 22, 0.65) 30%, rgba(220, 38, 38, 0.45) 55%, rgba(127, 29, 29, 0) 80%);
+}
+.blast-callout.shield .blast-flash {
+  background: radial-gradient(circle at 50% 50%, rgba(224, 255, 255, 0.9) 0%, rgba(34, 211, 238, 0.6) 35%, rgba(8, 145, 178, 0) 78%);
+}
+.blast-callout.run .blast-flash { animation: bombFlashBurst 1s ease-out 1; }
+.blast-callout .blast-box {
+  position: relative;
+  max-width: min(92vw, 540px);
+  padding: 18px 24px 16px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #fff1f2, #ffffff);
+  border: 4px solid #dc2626;
+  box-shadow: 0 0 0 6px rgba(249, 115, 22, 0.35), 0 18px 50px rgba(127, 29, 29, 0.45);
+  text-align: center;
+}
+.blast-callout.shield .blast-box {
+  background: linear-gradient(180deg, #ecfeff, #ffffff);
+  border-color: #0891b2;
+  box-shadow: 0 0 0 6px rgba(34, 211, 238, 0.3), 0 18px 50px rgba(8, 145, 178, 0.4);
+}
+.blast-callout.run .blast-box { animation: blastBoxShake 0.7s cubic-bezier(.36,.07,.19,.97) 1; }
+@keyframes blastBoxShake {
+  0% { transform: scale(0.4); opacity: 0; }
+  15% { transform: translate(-10px, 3px) scale(1.12) rotate(-2deg); opacity: 1; }
+  28% { transform: translate(10px, -3px) rotate(2deg); }
+  40% { transform: translate(-8px, 2px) rotate(-1.5deg); }
+  52% { transform: translate(6px, -2px) rotate(1deg); }
+  66% { transform: translate(-3px, 1px); }
+  100% { transform: translate(0, 0) scale(1); opacity: 1; }
+}
+.blast-callout .blast-icon { font-size: clamp(44px, 12vw, 68px); line-height: 1.05; }
+.blast-callout.run .blast-icon { animation: blastIconPulse 0.6s ease-in-out 2; }
+@keyframes blastIconPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.25); }
+}
+.blast-callout .blast-msg {
+  margin-top: 6px;
+  font-size: clamp(18px, 4.8vw, 23px);
+  font-weight: 900;
+  line-height: 1.45;
+  color: #991b1b;
+}
+.blast-callout.shield .blast-msg { color: #0e7490; }
+
+/* ===== v10 狂熱模式系統公告 ===== */
+.fever-announce {
+  position: absolute;
+  left: 50%;
+  top: 22%;
+  transform: translate(-50%, -50%);
+  z-index: 46;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(92vw, 560px);
+  padding: 12px 20px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #fff7cc, #fde68a 45%, #fbbf24);
+  border: 3px solid #f59e0b;
+  box-shadow: 0 0 0 5px rgba(251, 191, 36, 0.35), 0 0 38px rgba(245, 158, 11, 0.85), 0 16px 40px rgba(120, 53, 15, 0.35);
+  text-align: center;
+}
+.fever-announce.hidden { display: none; }
+.fever-announce.run { animation: feverAnnouncePop 2.8s ease-out 1 both; }
+@keyframes feverAnnouncePop {
+  0% { transform: translate(-50%, -50%) scale(0.4); opacity: 0; }
+  10% { transform: translate(-50%, -50%) scale(1.12); opacity: 1; }
+  18% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  26% { transform: translate(-50%, -50%) scale(1.04); }
+  34% { transform: translate(-50%, -50%) scale(1); }
+  88% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -70%) scale(0.92); opacity: 0; }
+}
+.fever-announce .fa-icon { font-size: clamp(30px, 8vw, 44px); line-height: 1; animation: blastIconPulse 0.55s ease-in-out 3; }
+.fever-announce .fa-halo { font-size: clamp(24px, 6vw, 34px); line-height: 1; }
+.fever-announce .fa-text {
+  font-size: clamp(16px, 4.3vw, 21px);
+  font-weight: 900;
+  line-height: 1.4;
+  color: #78350f;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+/* v10 炸彈接力：答對傳棒提示 */
+.bomb-holder.pass {
+  background: linear-gradient(135deg, #16a34a, #22c55e);
+  color: #fff;
+  border-color: #15803d;
+  font-size: 16px;
+}
+#bomb-reveal.bomb-result-pass {
+  background: linear-gradient(180deg, #dcfce7, #f0fdf4);
+  border-color: #22c55e;
+  box-shadow: 0 6px 18px rgba(22, 163, 74, 0.22);
+  animation: bombPassPop 0.35s ease-out 1;
+}
+#bomb-reveal.bomb-result-pass .bomb-result-main { color: #15803d; font-size: clamp(18px, 4.8vw, 22px); }
+@keyframes bombPassPop {
+  from { transform: scale(0.85); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+/* ===== v10 左上角表情訊息列 ===== */
+.emote-feed {
+  position: absolute;
+  left: 10px;
+  top: calc(max(6px, env(safe-area-inset-top)) + 104px);
+  z-index: 14;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: min(62vw, 320px);
+}
+.emote-feed-item {
+  --pc: #f59e0b;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 2px solid var(--pc);
+  border-left: 6px solid var(--pc);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.22);
+  font-size: 13px;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.3;
+  animation: emoteFeedIn 0.32s cubic-bezier(.2,.9,.3,1.3) 1 both;
+  transition: opacity 0.36s ease, transform 0.36s ease;
+}
+.emote-feed-item.fade { opacity: 0; transform: translateX(-18px); }
+.emote-feed-item .ef-who { color: #334155; white-space: nowrap; }
+.emote-feed-item .ef-msg { white-space: nowrap; }
+@keyframes emoteFeedIn {
+  from { opacity: 0; transform: translateX(-28px) scale(0.9); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+@media (max-width: 719px) {
+  .emote-feed { top: calc(max(6px, env(safe-area-inset-top)) + 112px); max-width: 78vw; }
+  .emote-feed-item { font-size: 12px; padding: 4px 10px 4px 8px; }
+}
