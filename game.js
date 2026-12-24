@@ -5950,6 +5950,7 @@ if (DEBUG) {
     },
     getBoard: () => board3d,
     getDiceLayout: () => (board3d && board3d.getDiceLayout ? board3d.getDiceLayout() : null),
+    getPawnFacing: (id) => (board3d && board3d.getPawnFacing ? board3d.getPawnFacing(id || myId) : null),
     getArtStatus: () => (board3d && board3d.getArtStatus ? board3d.getArtStatus() : null),
     waitArt: () => (board3d && board3d.artReady ? board3d.artReady : Promise.resolve(null)),
     animBusy: () => L.animBusy || L.pendingAnims.length > 0,

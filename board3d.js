@@ -167,6 +167,25 @@ function tileOutwardYaw(idx) {
   return Math.PI / 2;
 }
 
+// Kenney Cube Pets 與後備幾何棋子正面都朝 local +Z；yaw = atan2(dx, dz) 讓臉朝向位移方向
+function yawFromDelta(dx, dz) {
+  if (Math.abs(dx) < 1e-8 && Math.abs(dz) < 1e-8) return 0;
+  return Math.atan2(dx, dz);
+}
+
+function tileForwardYaw(tileIdx) {
+  const from = tileGridPos(tileIdx);
+  const to = tileGridPos((tileIdx + 1) % TILE_COUNT);
+  return yawFromDelta(to.x - from.x, to.z - from.z);
+}
+
+function lerpAngle(from, to, t) {
+  let delta = to - from;
+  while (delta > Math.PI) delta -= Math.PI * 2;
+  while (delta < -Math.PI) delta += Math.PI * 2;
+  return from + delta * t;
+}
+
 function tileOutwardNormal(idx) {
   const i = ((idx % TILE_COUNT) + TILE_COUNT) % TILE_COUNT;
   if (i === 0 || i > SIDE_LEN * 3) return new THREE.Vector3(0, 0, 1);
@@ -1334,7 +1353,9 @@ export class PartyBoard3D {
     g.add(feverAura);
 
     this.scene.add(g);
-    return { group: g, ring, shield, feverAura, feverSparks: sparks, tile: 0, idx, shape: resolved, colorNum, animating: false, bodyGroup, usingGlb: false };
+    const faceYaw = tileForwardYaw(0);
+    g.rotation.y = faceYaw;
+    return { group: g, ring, shield, feverAura, feverSparks: sparks, tile: 0, idx, shape: resolved, colorNum, animating: false, bodyGroup, usingGlb: false, faceYaw };
   }
 
   _attachPawnModel(group, fallbackBody, shapeId) {
@@ -1423,6 +1444,7 @@ export class PartyBoard3D {
       if (rec.feverAura) rec.feverAura.visible = (p.streak || 0) >= 3;
       if (!rec.animating) {
         rec.tile = p.pos || 0;
+        if (rec.faceYaw == null) rec.faceYaw = tileForwardYaw(rec.tile);
       }
     });
 
@@ -1454,8 +1476,37 @@ export class PartyBoard3D {
           BOARD_Y + 0.19,
           base.z + Math.sin(ang) * rad
         );
+        const restYaw = tileForwardYaw(tileIdx);
+        if (rec.faceYaw == null) rec.faceYaw = restYaw;
+        rec.group.rotation.y = rec.faceYaw;
       });
     }
+  }
+
+  _facePawnToward(rec, dx, dz, dt, snap) {
+    const target = yawFromDelta(dx, dz);
+    if (rec.faceYaw == null) rec.faceYaw = rec.group.rotation.y || 0;
+    if (snap) rec.faceYaw = target;
+    else rec.faceYaw = lerpAngle(rec.faceYaw, target, 1 - Math.exp(-14 * dt));
+    rec.group.rotation.y = rec.faceYaw;
+  }
+
+  getPawnFacing(playerId) {
+    const rec = this.pawns.get(playerId);
+    if (!rec) return null;
+    rec.group.updateMatrixWorld(true);
+    const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(rec.group.getWorldQuaternion(new THREE.Quaternion()));
+    const restYaw = tileForwardYaw(rec.tile);
+    const restDir = { x: Math.sin(restYaw), z: Math.cos(restYaw) };
+    return {
+      tile: rec.tile,
+      faceYaw: rec.faceYaw,
+      rotationY: rec.group.rotation.y,
+      restYaw,
+      forward: { x: forward.x, y: forward.y, z: forward.z },
+      restDir,
+      aligned: forward.x * restDir.x + forward.z * restDir.z
+    };
   }
 
   highlightTile(tileIdx) {
@@ -1835,6 +1886,8 @@ export class PartyBoard3D {
 
         let elapsed = 0;
         const hopDur = 0.24;
+        const dx = endPos.x - startPos.x;
+        const dz = endPos.z - startPos.z;
         this.activeAnims.push((dt) => {
           elapsed += dt;
           const t = Math.min(1, elapsed / hopDur);
@@ -1843,8 +1896,10 @@ export class PartyBoard3D {
             BOARD_Y + 0.19 + Math.sin(t * Math.PI) * 1.25,
             THREE.MathUtils.lerp(startPos.z, endPos.z, t)
           );
+          this._facePawnToward(rec, dx, dz, dt, false);
           if (t >= 1) {
             rec.tile = cur;
+            this._facePawnToward(rec, dx, dz, dt, true);
             nextHop();
             return true;
           }
@@ -1877,10 +1932,12 @@ export class PartyBoard3D {
           THREE.MathUtils.lerp(startPos.z, dest.z, t)
         );
         rec.group.rotation.y = t * Math.PI * 4;
+        rec.faceYaw = rec.group.rotation.y;
         if (t >= 1) {
-          rec.group.rotation.y = 0;
           rec.animating = false;
           rec.tile = toTile;
+          rec.faceYaw = tileForwardYaw(toTile);
+          rec.group.rotation.y = rec.faceYaw;
           this._layoutStaticPawns();
           this.highlightTile(toTile);
           resolve();
@@ -2107,6 +2164,12 @@ export class PartyBoard3D {
         rec.ring.rotation.z = t * 1.6;
         const s = 1 + Math.sin(t * 5) * 0.06;
         rec.ring.scale.set(s, s, 1);
+      }
+      if (!rec.animating) {
+        const restYaw = tileForwardYaw(rec.tile);
+        if (rec.faceYaw == null) rec.faceYaw = restYaw;
+        rec.faceYaw = lerpAngle(rec.faceYaw, restYaw, 1 - Math.exp(-10 * dt));
+        rec.group.rotation.y = rec.faceYaw;
       }
       if (rec.feverAura && rec.feverAura.visible) {
         const fa = rec.feverAura;
