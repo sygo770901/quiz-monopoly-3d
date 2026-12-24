@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 
@@ -18,12 +18,13 @@
     <header class="hero">
       <div class="hero-badge">🎲 3D 派對桌遊 × 知識搶答</div>
       <h1>大富翁搶答競速 <span class="badge-3d">3D</span></h1>
-      <p>40 格大富翁 3D 派對棋盤！輪流擲骰觸發全場搶答、1v1 單挑下注、限時炸彈接力、信任大考驗（合作答題＋平分／獨吞）、3 合 1 派對小遊戲、地雷陷阱與連勝狂熱，再用 11 種道具互整翻盤！</p>
+      <p>40 格大富翁 3D 派對棋盤！輪流擲骰觸發全場搶答、1v1 單挑下注、限時炸彈接力、信任大考驗（合作答題＋平分／獨吞）、3 合 1 派對小遊戲、神秘盲盒競標、地雷陷阱與連勝狂熱，再用道具互整翻盤！</p>
       <div class="rule-chips">
         <span>🗺️ 40 格大棋盤</span>
         <span>⚔️ 1v1 單挑下注</span>
         <span>🤝 信任大考驗</span>
         <span>🎪 3 合 1 小遊戲</span>
+        <span>🎁 神秘盲盒競標</span>
         <span>💣 炸彈接力＋地雷</span>
         <span>🔥 連勝狂熱 ×1.5</span>
       </div>
@@ -330,6 +331,21 @@
     </div>
   </div>
 
+  <!-- 🎁 神秘盲盒競標 Modal (v14) -->
+  <div class="modal-backdrop hidden" id="modal-blindbox">
+    <div class="modal-card bb-card" id="bb-card">
+      <div class="duel-head">
+        <span class="duel-badge bb-badge" id="bb-badge">🎁 神秘盲盒競標</span>
+        <span class="quiz-timer-num" id="bb-timer-num">5</span>
+      </div>
+      <div class="timer-track"><div class="timer-fill bb-fill" id="bb-timer-fill"></div></div>
+      <div class="bb-hero" id="bb-hero">🎁</div>
+      <h3 class="duel-title bb-title" id="bb-title">神秘盲盒競標！</h3>
+      <p class="sub center bb-sub" id="bb-sub"></p>
+      <div id="bb-body" class="bb-body"></div>
+    </div>
+  </div>
+
   <!-- 觀戰起鬨貼紙列與飛過特效層 (v11) -->
   <div class="heckle-bar hidden" id="heckle-bar">
     <span class="heckle-label">起鬨</span>
@@ -367,10 +383,10 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
-<script src="bank.js?v=13"></script>
-<script src="tw-bank.js?v=13"></script>
-<script src="sfx.js?v=13"></script>
-<script type="module" src="board3d.js?v=13"></script>
-<script type="module" src="game.js?v=13"></script>
+<script src="bank.js?v=14"></script>
+<script src="tw-bank.js?v=14"></script>
+<script src="sfx.js?v=14"></script>
+<script type="module" src="board3d.js?v=14"></script>
+<script type="module" src="game.js?v=14"></script>
 </body>
 </html>

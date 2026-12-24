@@ -632,6 +632,17 @@ input:focus { border-color: var(--primary); }
   opacity: 0.65;
   cursor: default;
 }
+.item-btn.blindbox {
+  border-color: #f59e0b;
+  background: linear-gradient(135deg, #fffbeb, #fef3c7);
+  color: #92400e;
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.35);
+}
+.item-btn.blindbox.usable {
+  border-color: #d97706;
+  background: linear-gradient(135deg, #fde68a, #fbbf24);
+  color: #78350f;
+}
 .item-empty {
   font-size: 12px;
   font-weight: 700;
@@ -2605,4 +2616,134 @@ input:focus { border-color: var(--primary); }
   .trust-choice-btn { min-height: 78px; font-size: 18px; }
   .trust-partner-grid { grid-template-columns: 1fr 1fr; }
   .trust-reveal-grid { grid-template-columns: 1fr; }
+}
+
+/* ===== v14 神秘盲盒競標 ===== */
+.bb-card {
+  max-width: 460px;
+  width: min(94vw, 460px);
+  max-height: 90dvh;
+  overflow-y: auto;
+  border: 3px solid #f59e0b;
+  background: linear-gradient(180deg, #fffbeb, #ffffff 32%);
+  text-align: center;
+}
+.bb-badge {
+  background: linear-gradient(135deg, #d97706, #f59e0b);
+  color: #fff;
+}
+.bb-fill { background: linear-gradient(90deg, #f59e0b, #ef4444); }
+.bb-hero {
+  font-size: 64px;
+  line-height: 1;
+  margin: 8px 0 4px;
+  filter: drop-shadow(0 8px 12px rgba(217, 119, 6, 0.28));
+}
+.bb-hero.shake { animation: bbShake 0.45s ease-in-out infinite; }
+.bb-hero.pop { animation: bbPop 0.55s ease-out; }
+@keyframes bbShake {
+  0%, 100% { transform: rotate(-8deg) scale(1); }
+  50% { transform: rotate(8deg) scale(1.08); }
+}
+@keyframes bbPop {
+  0% { transform: scale(0.4); opacity: 0.2; }
+  70% { transform: scale(1.18); }
+  100% { transform: scale(1); opacity: 1; }
+}
+.bb-title { margin: 4px 0 2px; }
+.bb-sub { margin-bottom: 8px; }
+.bb-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bb-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.bb-stat {
+  background: #fff7ed;
+  border: 2px solid #fdba74;
+  border-radius: 14px;
+  padding: 10px 8px;
+}
+.bb-stat .bb-k {
+  display: block;
+  font-size: 12px;
+  font-weight: 800;
+  color: #9a3412;
+}
+.bb-stat .bb-v {
+  display: block;
+  margin-top: 2px;
+  font-size: 20px;
+  font-weight: 900;
+  color: #7c2d12;
+}
+.bb-bid-btn {
+  width: 100%;
+  min-height: 56px;
+  border: none;
+  border-radius: 16px;
+  font-family: inherit;
+  font-size: 20px;
+  font-weight: 900;
+  color: #fff;
+  cursor: pointer;
+  background: linear-gradient(135deg, #d97706, #f59e0b);
+  box-shadow: 0 8px 18px rgba(217, 119, 6, 0.32);
+}
+.bb-bid-btn:disabled {
+  opacity: 0.62;
+  cursor: default;
+  background: #94a3b8;
+  box-shadow: none;
+}
+.bb-hint {
+  font-size: 13px;
+  font-weight: 800;
+  color: #b45309;
+}
+.bb-result {
+  border-radius: 16px;
+  padding: 14px 10px;
+  font-weight: 900;
+  line-height: 1.45;
+}
+.bb-result.legend {
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  border: 2px solid #f59e0b;
+  color: #92400e;
+}
+.bb-result.item {
+  background: #f5f3ff;
+  border: 2px solid #c4b5fd;
+  color: #5b21b6;
+}
+.bb-result.jackpot {
+  background: linear-gradient(135deg, #ecfeff, #cffafe);
+  border: 2px solid #22d3ee;
+  color: #0e7490;
+}
+.bb-result.trap {
+  background: #fff1f2;
+  border: 2px solid #fda4af;
+  color: #be123c;
+}
+.bb-result.pass {
+  background: #f8fafc;
+  border: 2px dashed #94a3b8;
+  color: #475569;
+}
+.hp-gold {
+  font-size: 11px;
+  font-weight: 900;
+  color: #b45309;
+}
+@media (max-width: 640px) {
+  .bb-card { padding: 14px 12px; }
+  .bb-hero { font-size: 52px; }
+  .bb-bid-btn { min-height: 52px; font-size: 18px; }
+  .bb-stat .bb-v { font-size: 18px; }
 }
