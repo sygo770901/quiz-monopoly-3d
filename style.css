@@ -2142,7 +2142,347 @@ input:focus { border-color: var(--primary); }
   .heckle-fly { font-size: 32px; }
 }
 
-/* ===== v12 信任大考驗：合作答題＋平分／獨吞 ===== */
+
+/* ===== v12 🎪 小遊戲格 3 合 1 Modal ===== */
+.mg-card {
+  max-width: 520px;
+  width: min(94vw, 520px);
+  max-height: 92dvh;
+  overflow-y: auto;
+}
+.mg-badge {
+  background: linear-gradient(135deg, #ec4899, #f97316);
+  color: #fff;
+}
+.mg-fill {
+  background: linear-gradient(90deg, #ec4899, #f59e0b);
+}
+.mg-title {
+  margin: 6px 0 2px;
+}
+.mg-sub {
+  margin-bottom: 10px;
+}
+.mg-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mg-ready-banner {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fef08a, #fde047);
+  border: 2px solid #eab308;
+  color: #713f12;
+  font-size: 14px;
+  font-weight: 900;
+  text-align: center;
+  box-shadow: 0 6px 18px rgba(234, 179, 8, 0.28);
+  animation: mgPulse 0.7s ease-in-out infinite alternate;
+}
+.mg-ready-banner.hidden { display: none; }
+@keyframes mgPulse {
+  from { transform: scale(0.99); }
+  to { transform: scale(1.02); }
+}
+
+/* Dice 2 */
+.mg-action-big {
+  width: 100%;
+  padding: 16px 14px;
+  font-size: 18px;
+  font-weight: 900;
+  border-radius: 16px;
+}
+.mg-my-roll {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 12px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #fdf2f8, #fff7ed);
+  border: 2px solid #f9a8d4;
+  font-size: 20px;
+  font-weight: 900;
+  color: #9d174d;
+}
+.mg-die-face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #fff;
+  border: 2px solid #ec4899;
+  box-shadow: 0 4px 10px rgba(236, 72, 153, 0.18);
+  font-size: 22px;
+  color: #0f172a;
+}
+.mg-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+.mg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 800;
+  background: #f1f5f9;
+  color: #475569;
+  border: 1.5px solid #cbd5e1;
+}
+.mg-chip.done {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #86efac;
+}
+.mg-result-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.mg-res-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  font-size: 14px;
+  font-weight: 800;
+  color: #0f172a;
+}
+.mg-res-row.winner {
+  background: linear-gradient(135deg, #fef9c3, #fef3c7);
+  border-color: #f59e0b;
+}
+.mg-res-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.mg-res-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mg-res-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.mg-delta {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #16a34a;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 900;
+}
+.mg-delta.zero {
+  background: #cbd5e1;
+  color: #475569;
+}
+.mg-winner-banner {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #f59e0b, #ec4899);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 900;
+  text-align: center;
+}
+
+/* Memory Flip 20-card grid: 5x4 desktop, 4x5 mobile */
+.mg-mem-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 12px;
+  background: #f1f5f9;
+  font-size: 13px;
+  font-weight: 800;
+  color: #1e293b;
+}
+.mg-mem-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+  width: 100%;
+}
+.mg-card-tile {
+  aspect-ratio: 1 / 1;
+  min-height: 52px;
+  border-radius: 12px;
+  border: 2px solid #cbd5e1;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  color: #fff;
+  font-size: 24px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.14s, background 0.15s, border-color 0.15s, opacity 0.15s;
+  padding: 0;
+}
+.mg-card-tile:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.03);
+  border-color: #f59e0b;
+}
+.mg-card-tile:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.mg-card-tile.face-up {
+  background: #fff;
+  border-color: #3b82f6;
+  color: #0f172a;
+  box-shadow: 0 3px 10px rgba(59, 130, 246, 0.18);
+}
+.mg-card-tile.matched {
+  background: #dcfce7;
+  border-color: #22c55e;
+  color: #0f172a;
+  opacity: 0.92;
+  cursor: default;
+}
+.mg-card-tile.mismatch {
+  background: #fee2e2;
+  border-color: #ef4444;
+  animation: mgShake 0.32s ease;
+}
+.mg-card-tile:disabled {
+  cursor: default;
+}
+@keyframes mgShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+.mg-buzz-btn {
+  width: 100%;
+  padding: 15px 14px;
+  border-radius: 16px;
+  border: none;
+  background: linear-gradient(135deg, #f59e0b, #ef4444);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(239, 68, 68, 0.32);
+  transition: transform 0.12s;
+}
+.mg-buzz-btn:active { transform: scale(0.96); }
+.mg-match-pop {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #15803d;
+  font-size: 13px;
+  font-weight: 900;
+  text-align: center;
+}
+
+/* RPS */
+.mg-rps-dealer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #eef2ff, #fdf2f8);
+  border: 2px solid #818cf8;
+  font-size: 15px;
+  font-weight: 900;
+  color: #312e81;
+}
+.mg-rps-btns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.mg-rps-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 14px 6px;
+  border-radius: 16px;
+  border: 2px solid #cbd5e1;
+  background: #fff;
+  color: #0f172a;
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.15s, background 0.15s;
+}
+.mg-rps-btn .rps-ic { font-size: 30px; line-height: 1.1; }
+.mg-rps-btn:hover:not(:disabled) { border-color: #ec4899; background: #fdf2f8; }
+.mg-rps-btn.picked {
+  border-color: #ec4899;
+  background: linear-gradient(135deg, #fdf2f8, #fce7f3);
+  color: #9d174d;
+  box-shadow: 0 4px 12px rgba(236, 72, 153, 0.22);
+}
+.mg-rps-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+}
+.mg-rps-tag.win { background: #16a34a; color: #fff; }
+.mg-rps-tag.tie { background: #cbd5e1; color: #334155; }
+.mg-rps-tag.lose { background: #fee2e2; color: #b91c1c; }
+
+@media (max-width: 600px) {
+  .mg-card {
+    padding: 12px 11px;
+    width: min(96vw, 420px);
+    max-height: 94dvh;
+  }
+  .mg-title { font-size: 16px; margin: 4px 0 2px; }
+  .mg-sub { font-size: 12px; margin-bottom: 6px; }
+  .mg-body { gap: 7px; }
+  .mg-mem-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .mg-card-tile {
+    aspect-ratio: auto;
+    height: 50px;
+    min-height: 46px;
+    font-size: 21px;
+    border-radius: 10px;
+  }
+  .mg-ready-banner {
+    padding: 7px 10px;
+    font-size: 13px;
+    margin-top: 6px;
+  }
+  .mg-buzz-btn { padding: 12px 10px; font-size: 16px; }
+  .mg-rps-btn { padding: 11px 4px; font-size: 13px; }
+  .mg-rps-btn .rps-ic { font-size: 26px; }
+  .mg-res-row { padding: 7px 10px; font-size: 13px; }
+}
+
+/* ===== v13 信任大考驗：合作答題＋平分／獨吞 ===== */
 .trust-card {
   max-width: 480px;
   max-height: 88dvh;
