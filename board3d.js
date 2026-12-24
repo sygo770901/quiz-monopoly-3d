@@ -1,5 +1,8 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
 
+const TILE_COUNT = 40;
+const SIDE_LEN = 10;
+const HALF_SIDE = 5;
 const TILE_STEP = 2.25;
 const BOARD_Y = 0.22;
 
@@ -41,32 +44,30 @@ function resolveColorNum(colorRef, fallbackIdx) {
 }
 
 function tileGridPos(idx) {
-  const i = ((idx % 24) + 24) % 24;
+  const i = ((idx % TILE_COUNT) + TILE_COUNT) % TILE_COUNT;
   let gx = 0, gz = 0;
-  if (i <= 6) { gx = -3; gz = 3 - i; }
-  else if (i <= 12) { gx = -3 + (i - 6); gz = -3; }
-  else if (i <= 18) { gx = 3; gz = -3 + (i - 12); }
-  else { gx = 3 - (i - 18); gz = 3; }
+  if (i <= SIDE_LEN) { gx = -HALF_SIDE; gz = HALF_SIDE - i; }
+  else if (i <= SIDE_LEN * 2) { gx = -HALF_SIDE + (i - SIDE_LEN); gz = -HALF_SIDE; }
+  else if (i <= SIDE_LEN * 3) { gx = HALF_SIDE; gz = -HALF_SIDE + (i - SIDE_LEN * 2); }
+  else { gx = HALF_SIDE - (i - SIDE_LEN * 3); gz = HALF_SIDE; }
   return { x: gx * TILE_STEP, z: gz * TILE_STEP };
 }
 
-// 實體大富翁四邊朝外：色帶與標題在內側（靠近棋盤中央），文字底端在外側邊緣
-// Three.js BoxGeometry +Y 面：canvas 頂端朝 local -Z，底端朝 local +Z
-// 下排(+Z)：0 -> 底端朝 +Z；左排(-X)：-PI/2 -> 底端朝 -X；上排(-Z)：PI -> 底端朝 -Z；右排(+X)：+PI/2 -> 底端朝 +X
-// 四個角落：#0 下、#6 左、#12 上、#18 右
+// 實體大富翁 40 格四邊朝外：色帶與標題在內側（靠近棋盤中央），文字底端在外側邊緣
+// 四個角落：#0 下(+Z)、#10 左(-X)、#20 上(-Z)、#30 右(+X)
 function tileOutwardYaw(idx) {
-  const i = ((idx % 24) + 24) % 24;
-  if (i === 0 || i >= 19) return 0;
-  if (i <= 6) return -Math.PI / 2;
-  if (i <= 12) return Math.PI;
+  const i = ((idx % TILE_COUNT) + TILE_COUNT) % TILE_COUNT;
+  if (i === 0 || i > SIDE_LEN * 3) return 0;
+  if (i <= SIDE_LEN) return -Math.PI / 2;
+  if (i <= SIDE_LEN * 2) return Math.PI;
   return Math.PI / 2;
 }
 
 function tileOutwardNormal(idx) {
-  const i = ((idx % 24) + 24) % 24;
-  if (i === 0 || i >= 19) return new THREE.Vector3(0, 0, 1);
-  if (i <= 6) return new THREE.Vector3(-1, 0, 0);
-  if (i <= 12) return new THREE.Vector3(0, 0, -1);
+  const i = ((idx % TILE_COUNT) + TILE_COUNT) % TILE_COUNT;
+  if (i === 0 || i > SIDE_LEN * 3) return new THREE.Vector3(0, 0, 1);
+  if (i <= SIDE_LEN) return new THREE.Vector3(-1, 0, 0);
+  if (i <= SIDE_LEN * 2) return new THREE.Vector3(0, 0, -1);
   return new THREE.Vector3(1, 0, 0);
 }
 
@@ -154,7 +155,7 @@ function makeTileTexture(tile, idx) {
 
   // Bottom crisp Traditional Chinese label (outer side, readable from outside)
   g.fillStyle = "#0f172a";
-  g.font = "900 68px 'Noto Sans TC', sans-serif";
+  g.font = (tile.short.length >= 4 ? "900 56px" : "900 68px") + " 'Noto Sans TC', sans-serif";
   g.fillText(tile.short, S / 2, 418);
 
   const tex = new THREE.CanvasTexture(c);
@@ -406,6 +407,7 @@ export class PartyBoard3D {
     this.tiles = tiles;
     this.onFollowChange = opts.onFollowChange || null;
     this.pawns = new Map();
+    this.mineMeshes = new Map();
     this.floaters = [];
     this.activeAnims = [];
     this.clock = new THREE.Clock();
@@ -455,22 +457,22 @@ export class PartyBoard3D {
 
   _initScene() {
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(42, 1, 0.5, 180);
+    this.camera = new THREE.PerspectiveCamera(42, 1, 0.5, 260);
 
     // Studio party lighting: Hemisphere + Warm Key + Cool Fill + Golden Rim
     const hemi = new THREE.HemisphereLight(0xe0f2fe, 0xfef3c7, 0.90);
     this.scene.add(hemi);
 
     const key = new THREE.DirectionalLight(0xfffbeb, 1.42);
-    key.position.set(14, 26, 13);
+    key.position.set(18, 34, 17);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
-    key.shadow.camera.left = -16;
-    key.shadow.camera.right = 16;
-    key.shadow.camera.top = 16;
-    key.shadow.camera.bottom = -16;
+    key.shadow.camera.left = -22;
+    key.shadow.camera.right = 22;
+    key.shadow.camera.top = 22;
+    key.shadow.camera.bottom = -22;
     key.shadow.camera.near = 4;
-    key.shadow.camera.far = 58;
+    key.shadow.camera.far = 78;
     key.shadow.bias = -0.0004;
     key.shadow.normalBias = 0.028;
     this.scene.add(key);
@@ -485,36 +487,36 @@ export class PartyBoard3D {
   }
 
   _buildTabletop() {
-    // Rich walnut outer tabletop frame
+    // Rich walnut outer tabletop frame (40-tile scale)
     const outerWood = new THREE.Mesh(
-      new THREE.BoxGeometry(18.6, 1.05, 18.6),
+      new THREE.BoxGeometry(27.6, 1.15, 27.6),
       new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.55, metalness: 0.08 })
     );
-    outerWood.position.y = -0.66;
+    outerWood.position.y = -0.68;
     outerWood.receiveShadow = true;
     this.scene.add(outerWood);
 
     // Lower dark espresso plinth
     const plinth = new THREE.Mesh(
-      new THREE.BoxGeometry(19.2, 0.48, 19.2),
+      new THREE.BoxGeometry(28.4, 0.52, 28.4),
       new THREE.MeshStandardMaterial({ color: 0x3b2314, roughness: 0.62, metalness: 0.06 })
     );
-    plinth.position.y = -1.25;
+    plinth.position.y = -1.32;
     plinth.receiveShadow = true;
     this.scene.add(plinth);
 
     // Brushed champagne-gold trim bevel
     const goldTrim = new THREE.Mesh(
-      new THREE.BoxGeometry(17.7, 0.24, 17.7),
+      new THREE.BoxGeometry(26.5, 0.24, 26.5),
       new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.30, metalness: 0.55 })
     );
     goldTrim.position.y = -0.06;
     goldTrim.receiveShadow = true;
     this.scene.add(goldTrim);
 
-    // Warm cream inlaid board surface (creates crisp grooves between tiles)
+    // Warm cream inlaid board surface
     const inlay = new THREE.Mesh(
-      new THREE.BoxGeometry(17.15, 0.22, 17.15),
+      new THREE.BoxGeometry(25.9, 0.22, 25.9),
       new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.62, metalness: 0.03 })
     );
     inlay.position.y = 0.02;
@@ -523,7 +525,7 @@ export class PartyBoard3D {
 
     // Inner lush emerald park meadow
     const grass = new THREE.Mesh(
-      new THREE.BoxGeometry(11.15, 0.18, 11.15),
+      new THREE.BoxGeometry(19.9, 0.18, 19.9),
       new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.82 })
     );
     grass.position.y = 0.12;
@@ -532,7 +534,7 @@ export class PartyBoard3D {
 
     // Inner decorative wooden border around the meadow
     const meadowRim = new THREE.Mesh(
-      new THREE.BoxGeometry(11.42, 0.14, 11.42),
+      new THREE.BoxGeometry(20.24, 0.14, 20.24),
       new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.45, metalness: 0.22 })
     );
     meadowRim.position.y = 0.09;
@@ -541,17 +543,17 @@ export class PartyBoard3D {
 
     // Radial stone paths across the meadow
     const pathMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, roughness: 0.72 });
-    const p1 = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.06, 1.05), pathMat);
+    const p1 = new THREE.Mesh(new THREE.BoxGeometry(19.4, 0.06, 1.35), pathMat);
     p1.position.y = 0.21;
     p1.receiveShadow = true;
-    const p2 = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.06, 10.8), pathMat);
+    const p2 = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.06, 19.4), pathMat);
     p2.position.y = 0.21;
     p2.receiveShadow = true;
     this.scene.add(p1, p2);
 
     // Paved circular central courtyard
     const plaza = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.25, 3.45, 0.20, 32),
+      new THREE.CylinderGeometry(4.4, 4.65, 0.20, 36),
       new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.65 })
     );
     plaza.position.y = 0.18;
@@ -560,7 +562,7 @@ export class PartyBoard3D {
 
     // Decorative gold ring on courtyard
     const plazaRing = new THREE.Mesh(
-      new THREE.RingGeometry(2.75, 2.95, 32),
+      new THREE.RingGeometry(3.85, 4.10, 36),
       new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35, metalness: 0.45, side: THREE.DoubleSide })
     );
     plazaRing.rotation.x = -Math.PI / 2;
@@ -632,6 +634,41 @@ export class PartyBoard3D {
         gem.castShadow = true;
         this.scene.add(gem);
         this.floaters.push({ mesh: gem, baseY: 0.96, phase: idx * 0.9, spin: 1.8 });
+      } else if (tile.type === "DUEL") {
+        const duelGem = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.28, 0),
+          new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xbe123c, emissiveIntensity: 0.35, roughness: 0.2, metalness: 0.35 })
+        );
+        duelGem.scale.set(0.85, 1.35, 0.85);
+        duelGem.position.set(pos.x + cornerOff.x, 1.0, pos.z + cornerOff.z);
+        duelGem.castShadow = true;
+        this.scene.add(duelGem);
+        this.floaters.push({ mesh: duelGem, baseY: 1.0, phase: idx * 0.6, spin: 2.2 });
+      } else if (tile.type === "BOMB") {
+        const bg = new THREE.Group();
+        const ball = new THREE.Mesh(
+          new THREE.SphereGeometry(0.22, 12, 10),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.45 })
+        );
+        const spark = new THREE.Mesh(
+          new THREE.SphereGeometry(0.08, 8, 8),
+          new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xef4444, emissiveIntensity: 0.9 })
+        );
+        spark.position.set(0.06, 0.28, 0);
+        bg.add(ball, spark);
+        bg.position.set(pos.x + cornerOff.x, 0.96, pos.z + cornerOff.z);
+        this.scene.add(bg);
+        this.floaters.push({ mesh: bg, baseY: 0.96, phase: idx * 1.1, spin: 1.6 });
+      } else if (tile.type === "BONUS") {
+        const coin = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.24, 0.24, 0.08, 16),
+          new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.2, roughness: 0.22, metalness: 0.68 })
+        );
+        coin.rotation.x = Math.PI / 2;
+        coin.position.set(pos.x + cornerOff.x, 0.96, pos.z + cornerOff.z);
+        coin.castShadow = true;
+        this.scene.add(coin);
+        this.floaters.push({ mesh: coin, baseY: 0.96, phase: idx * 0.8, spin: 2.4 });
       }
     });
 
@@ -704,10 +741,10 @@ export class PartyBoard3D {
     const winMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.35, roughness: 0.3 });
     const doorMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.75 });
     const houseSpecs = [
-      { x: -3.75, z: -3.75, wall: 0xffffff, roof: 0xf43f5e, rot: 0.78 },
-      { x: 3.75,  z: -3.75, wall: 0xfffbeb, roof: 0x3b82f6, rot: -0.78 },
-      { x: -3.75, z: 3.75,  wall: 0xffffff, roof: 0x8b5cf6, rot: 2.35 },
-      { x: 3.75,  z: 3.75,  wall: 0xfffbeb, roof: 0xf59e0b, rot: -2.35 }
+      { x: -6.6, z: -6.6, wall: 0xffffff, roof: 0xf43f5e, rot: 0.78 },
+      { x: 6.6,  z: -6.6, wall: 0xfffbeb, roof: 0x3b82f6, rot: -0.78 },
+      { x: -6.6, z: 6.6,  wall: 0xffffff, roof: 0x8b5cf6, rot: 2.35 },
+      { x: 6.6,  z: 6.6,  wall: 0xfffbeb, roof: 0xf59e0b, rot: -2.35 }
     ];
     for (const h of houseSpecs) {
       const hg = new THREE.Group();
@@ -729,6 +766,7 @@ export class PartyBoard3D {
       const w2 = w1.clone();
       w2.position.set(0.38, 0.78, 0.63);
       hg.add(body, roof, chimney, door, w1, w2);
+      hg.scale.setScalar(1.28);
       hg.position.set(h.x, 0.14, h.z);
       hg.rotation.y = h.rot;
       this.scene.add(hg);
@@ -736,8 +774,9 @@ export class PartyBoard3D {
 
     // Multi-tier low-poly pine & round trees
     const treePos = [
-      [-2.15, -4.15], [2.15, -4.15], [-4.15, -2.0], [4.15, -2.0],
-      [-4.15, 2.0], [4.15, 2.0], [-2.15, 4.15], [2.15, 4.15]
+      [-3.5, -7.6], [3.5, -7.6], [-7.6, -3.5], [7.6, -3.5],
+      [-7.6, 3.5], [7.6, 3.5], [-3.5, 7.6], [3.5, 7.6],
+      [-4.8, -4.8], [4.8, -4.8], [-4.8, 4.8], [4.8, 4.8]
     ];
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 });
     const leafColors = [0x16a34a, 0x22c55e, 0x15803d, 0x4ade80];
@@ -767,7 +806,7 @@ export class PartyBoard3D {
     // 4 cute courtyard streetlamps
     const lampPostMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.5 });
     const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.75, roughness: 0.2 });
-    [[-2.15, -2.15], [2.15, -2.15], [-2.15, 2.15], [2.15, 2.15]].forEach(([lx, lz]) => {
+    [[-3.2, -3.2], [3.2, -3.2], [-3.2, 3.2], [3.2, 3.2]].forEach(([lx, lz]) => {
       const lg = new THREE.Group();
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.25, 8), lampPostMat);
       pole.position.y = 0.72;
@@ -782,7 +821,7 @@ export class PartyBoard3D {
 
   _buildClouds() {
     const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
-    const spots = [[-13.5, 5.4, -11], [14, 6.2, -9], [-13, 4.6, 10], [13.5, 5.0, 11]];
+    const spots = [[-19.5, 6.5, -16], [20, 7.2, -14], [-19, 5.8, 15], [19.5, 6.2, 16]];
     spots.forEach(([cx, cy, cz], i) => {
       const cg = new THREE.Group();
       [[0, 0, 0, 1.25], [1.05, -0.1, 0.2, 0.95], [-0.95, -0.15, -0.1, 0.9]].forEach(([x, y, z, r]) => {
@@ -845,8 +884,35 @@ export class PartyBoard3D {
     shield.visible = false;
     g.add(shield);
 
+    // Golden Fever Aura (visible when streak >= 3)
+    const feverAura = new THREE.Group();
+    const auraRing1 = new THREE.Mesh(
+      new THREE.TorusGeometry(0.66, 0.055, 8, 28),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf97316, emissiveIntensity: 0.75, roughness: 0.2, metalness: 0.5 })
+    );
+    auraRing1.rotation.x = Math.PI / 2;
+    auraRing1.position.y = 0.16;
+    const auraRing2 = new THREE.Mesh(
+      new THREE.TorusGeometry(0.56, 0.038, 8, 24),
+      new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xeab308, emissiveIntensity: 0.85, roughness: 0.15 })
+    );
+    auraRing2.rotation.x = Math.PI / 2;
+    auraRing2.position.y = 0.62;
+    const sparks = [];
+    const sparkGeo = new THREE.OctahedronGeometry(0.09, 0);
+    const sparkMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf97316, emissiveIntensity: 0.9 });
+    for (let si = 0; si < 4; si++) {
+      const sp = new THREE.Mesh(sparkGeo, sparkMat);
+      sp.position.set(Math.cos(si * Math.PI / 2) * 0.62, 0.4 + si * 0.18, Math.sin(si * Math.PI / 2) * 0.62);
+      feverAura.add(sp);
+      sparks.push(sp);
+    }
+    feverAura.add(auraRing1, auraRing2);
+    feverAura.visible = false;
+    g.add(feverAura);
+
     this.scene.add(g);
-    return { group: g, ring, shield, tile: 0, idx, shape: shapeId || "crown", colorNum, animating: false };
+    return { group: g, ring, shield, feverAura, feverSparks: sparks, tile: 0, idx, shape: shapeId || "crown", colorNum, animating: false };
   }
 
   holdPawn(playerId, tile) {
@@ -911,6 +977,7 @@ export class PartyBoard3D {
       }
       rec.ring.visible = p.id === activePlayerId;
       rec.shield.visible = !!p.shield;
+      if (rec.feverAura) rec.feverAura.visible = (p.streak || 0) >= 3;
       if (!rec.animating) {
         rec.tile = p.pos || 0;
       }
@@ -957,6 +1024,103 @@ export class PartyBoard3D {
     this.tileHighlight.position.set(p.x, BOARD_Y + 0.21, p.z);
     this.tileHighlight.rotation.z = Math.PI / 4 + tileOutwardYaw(tileIdx);
     this.tileHighlight.visible = true;
+  }
+
+  _createMineMesh(tileIdx) {
+    const pos = tileGridPos(tileIdx);
+    const g = new THREE.Group();
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.65 });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.16, 16), metalMat);
+    body.position.y = 0.08;
+    body.castShadow = true;
+    g.add(body);
+    for (let k = 0; k < 4; k++) {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 6), metalMat);
+      const a = (k * Math.PI) / 2 + Math.PI / 4;
+      spike.position.set(Math.cos(a) * 0.34, 0.14, Math.sin(a) * 0.34);
+      spike.rotation.z = -Math.cos(a) * 0.7;
+      spike.rotation.x = Math.sin(a) * 0.7;
+      g.add(spike);
+    }
+    const ledMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 1.0, roughness: 0.15 });
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), ledMat);
+    led.position.y = 0.19;
+    g.add(led);
+    const warnRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.48, 0.58, 24),
+      new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+    );
+    warnRing.rotation.x = -Math.PI / 2;
+    warnRing.position.y = 0.02;
+    g.add(warnRing);
+    g.position.set(pos.x, BOARD_Y + 0.19, pos.z);
+    this.scene.add(g);
+    return { group: g, ledMat, warnRing };
+  }
+
+  syncMines(minesObj) {
+    const active = minesObj || {};
+    for (const [k, rec] of this.mineMeshes.entries()) {
+      if (!active[k]) {
+        this.scene.remove(rec.group);
+        this.mineMeshes.delete(k);
+      }
+    }
+    Object.keys(active).forEach((k) => {
+      const idx = Number(k);
+      if (!this.mineMeshes.has(idx)) {
+        this.mineMeshes.set(idx, this._createMineMesh(idx));
+      }
+    });
+  }
+
+  triggerMineBlast(tileIdx) {
+    const pos = tileGridPos(tileIdx);
+    const blast = new THREE.Mesh(
+      new THREE.SphereGeometry(0.45, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.92 })
+    );
+    blast.position.set(pos.x, BOARD_Y + 0.55, pos.z);
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.3, 0.55, 24),
+      new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(pos.x, BOARD_Y + 0.25, pos.z);
+    this.scene.add(blast, ring);
+    let elapsed = 0;
+    const dur = 0.72;
+    this.activeAnims.push((dt) => {
+      elapsed += dt;
+      const t = Math.min(1, elapsed / dur);
+      const s = 1 + t * 3.8;
+      blast.scale.setScalar(s);
+      blast.material.opacity = (1 - t) * 0.92;
+      ring.scale.setScalar(1 + t * 5.2);
+      ring.material.opacity = (1 - t) * 0.9;
+      if (t >= 1) {
+        this.scene.remove(blast, ring);
+        blast.geometry.dispose(); blast.material.dispose();
+        ring.geometry.dispose(); ring.material.dispose();
+        return true;
+      }
+      return false;
+    });
+  }
+
+  projectPawnScreen(playerId) {
+    const rec = this.pawns.get(playerId);
+    if (!rec) return null;
+    const v = rec.group.position.clone();
+    v.y += 1.95;
+    v.project(this.camera);
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
+    return {
+      x: (v.x * 0.5 + 0.5) * w,
+      y: (-v.y * 0.5 + 0.5) * h,
+      visible: v.z < 1
+    };
   }
 
   animateDice(val) {
@@ -1060,7 +1224,7 @@ export class PartyBoard3D {
           return;
         }
         const startPos = tileGridPos(cur);
-        cur = (cur + dir + 24) % 24;
+        cur = (cur + dir + TILE_COUNT) % TILE_COUNT;
         const endPos = tileGridPos(cur);
         stepIdx++;
         if (onHop) onHop(cur);
@@ -1130,16 +1294,16 @@ export class PartyBoard3D {
     if (aspect < 0.85) {
       return {
         yaw: 0.10,
-        pitch: 1.04,
-        radius: Math.min(54, Math.max(35, 22.8 / Math.max(0.42, aspect))),
-        target: new THREE.Vector3(0, -0.35, 0.35)
+        pitch: 1.05,
+        radius: Math.min(78, Math.max(52, 34.0 / Math.max(0.42, aspect))),
+        target: new THREE.Vector3(0, -0.45, 0.45)
       };
     }
     return {
       yaw: 0.30,
-      pitch: 0.86,
-      radius: 26.2,
-      target: new THREE.Vector3(0, -0.25, 0.35)
+      pitch: 0.88,
+      radius: 40.5,
+      target: new THREE.Vector3(0, -0.35, 0.45)
     };
   }
 
@@ -1151,14 +1315,14 @@ export class PartyBoard3D {
     if (this.diceFocus) {
       return {
         pitch: isPortrait ? 0.94 : 0.82,
-        radius: isPortrait ? 25.0 : 18.8,
-        target: new THREE.Vector3(pawnPos.x * 0.32, 1.35, pawnPos.z * 0.32)
+        radius: isPortrait ? 26.5 : 19.5,
+        target: new THREE.Vector3(pawnPos.x * 0.25, 1.35, pawnPos.z * 0.25)
       };
     }
     return {
       pitch: isPortrait ? 0.86 : 0.76,
       radius: isPortrait ? 21.5 : 15.8,
-      target: new THREE.Vector3(pawnPos.x * 0.86, 0.55, pawnPos.z * 0.86)
+      target: new THREE.Vector3(pawnPos.x * 0.90, 0.55, pawnPos.z * 0.90)
     };
   }
 
@@ -1256,7 +1420,7 @@ export class PartyBoard3D {
         const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
         if (this.lastPinchDist > 0) {
           pauseFollowOnManual();
-          this.radius = THREE.MathUtils.clamp(this.radius - (dist - this.lastPinchDist) * 0.045, 11, 60);
+          this.radius = THREE.MathUtils.clamp(this.radius - (dist - this.lastPinchDist) * 0.045, 11, 88);
           this._updateCamera();
         }
         this.lastPinchDist = dist;
@@ -1272,7 +1436,7 @@ export class PartyBoard3D {
     el.addEventListener("wheel", (e) => {
       e.preventDefault();
       pauseFollowOnManual();
-      this.radius = THREE.MathUtils.clamp(this.radius + e.deltaY * 0.016, 11, 60);
+      this.radius = THREE.MathUtils.clamp(this.radius + e.deltaY * 0.016, 11, 88);
       this._updateCamera();
     }, { passive: false });
 
@@ -1293,7 +1457,9 @@ export class PartyBoard3D {
   _loop() {
     if (this.disposed) return;
     requestAnimationFrame(() => this._loop());
-    const dt = Math.min(0.05, this.clock.getDelta());
+    const rawDt = this.clock.getDelta();
+    const dt = Math.min(0.05, rawDt);
+    const animDt = Math.min(0.25, rawDt);
     const t = this.clock.elapsedTime;
 
     for (const f of this.floaters) {
@@ -1301,13 +1467,33 @@ export class PartyBoard3D {
       f.mesh.rotation.y += dt * (f.spin || 0.8);
     }
 
-    // Active turn ring pulse
+    // Active turn ring pulse + Golden Fever Aura
     for (const rec of this.pawns.values()) {
       if (!rec.animating && rec.ring.visible) {
         rec.ring.rotation.z = t * 1.6;
         const s = 1 + Math.sin(t * 5) * 0.06;
         rec.ring.scale.set(s, s, 1);
       }
+      if (rec.feverAura && rec.feverAura.visible) {
+        rec.feverAura.rotation.y = t * 2.4;
+        const fs = 1 + Math.sin(t * 6) * 0.07;
+        rec.feverAura.scale.set(fs, 1, fs);
+        if (rec.feverSparks) {
+          rec.feverSparks.forEach((sp, si) => {
+            sp.position.y = 0.28 + ((t * 0.9 + si * 0.25) % 1) * 0.95;
+            sp.rotation.y = t * 4;
+          });
+        }
+      }
+    }
+
+    // Blinking landmine beacons
+    for (const mRec of this.mineMeshes.values()) {
+      const pulse = 0.5 + 0.5 * Math.sin(t * 7.5);
+      mRec.ledMat.emissiveIntensity = 0.35 + pulse * 1.15;
+      const ms = 0.94 + pulse * 0.14;
+      mRec.warnRing.scale.set(ms, ms, 1);
+      mRec.warnRing.material.opacity = 0.38 + pulse * 0.48;
     }
 
     if (this.landPulse) {
@@ -1324,7 +1510,7 @@ export class PartyBoard3D {
     if (this.activeAnims.length) {
       const running = this.activeAnims;
       this.activeAnims = this.activeAnims.filter((fn) => !running.includes(fn));
-      for (const fn of running) if (!fn(dt)) this.activeAnims.push(fn);
+      for (const fn of running) if (!fn(animDt)) this.activeAnims.push(fn);
     }
 
     // Smooth camera follow on active pawn

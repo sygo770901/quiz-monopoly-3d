@@ -33,6 +33,29 @@
     o.stop(t + dur + 0.02);
   }
 
+  function noiseBurst(dur, delay, vol) {
+    var c = ensureCtx();
+    if (!c) return;
+    var t = c.currentTime + (delay || 0);
+    var len = Math.max(1, Math.floor(c.sampleRate * dur));
+    var buf = c.createBuffer(1, len, c.sampleRate);
+    var data = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    var src = c.createBufferSource();
+    src.buffer = buf;
+    var flt = c.createBiquadFilter();
+    flt.type = "lowpass";
+    flt.frequency.setValueAtTime(900, t);
+    flt.frequency.exponentialRampToValueAtTime(120, t + dur);
+    var g = c.createGain();
+    g.gain.setValueAtTime(vol || 0.22, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(flt);
+    flt.connect(g);
+    g.connect(c.destination);
+    src.start(t);
+  }
+
   window.QM_SFX = {
     isMuted: function () { return muted; },
     toggleMute: function () {
@@ -89,6 +112,57 @@
     },
     tick: function () {
       tone(1100, 0.04, "square", 0, 0.06);
+    },
+    bombTick: function (urgent) {
+      tone(urgent ? 1240 : 880, 0.055, "square", 0, urgent ? 0.09 : 0.06);
+      tone(urgent ? 920 : 640, 0.045, "triangle", 0.07, 0.05);
+    },
+    pass: function () {
+      tone(523, 0.07, "sine", 0, 0.13, 784);
+      tone(784, 0.12, "triangle", 0.06, 0.14, 1046);
+    },
+    minePlant: function () {
+      tone(320, 0.08, "triangle", 0, 0.13, 210);
+      tone(880, 0.06, "sine", 0.09, 0.09);
+    },
+    explosion: function () {
+      noiseBurst(0.45, 0, 0.24);
+      tone(150, 0.36, "sawtooth", 0, 0.18, 42);
+      tone(95, 0.42, "triangle", 0.05, 0.16, 36);
+    },
+    duel: function () {
+      tone(440, 0.11, "sawtooth", 0, 0.11);
+      tone(554, 0.11, "sawtooth", 0.11, 0.11);
+      tone(659, 0.11, "sawtooth", 0.22, 0.12);
+      tone(880, 0.26, "triangle", 0.33, 0.15);
+    },
+    fever: function () {
+      tone(587, 0.09, "triangle", 0, 0.14);
+      tone(740, 0.09, "triangle", 0.08, 0.14);
+      tone(880, 0.09, "triangle", 0.16, 0.15);
+      tone(1174, 0.24, "sine", 0.24, 0.17);
+    },
+    emote: function (id) {
+      if (id === "ez") {
+        tone(523, 0.08, "triangle", 0, 0.11, 659);
+        tone(784, 0.12, "sine", 0.08, 0.12);
+      } else if (id === "lol") {
+        tone(620, 0.06, "sine", 0, 0.11, 820);
+        tone(700, 0.06, "sine", 0.08, 0.11, 900);
+        tone(780, 0.08, "sine", 0.16, 0.11, 980);
+      } else if (id === "omg") {
+        tone(720, 0.18, "sawtooth", 0, 0.09, 280);
+      } else if (id === "bring") {
+        tone(392, 0.09, "square", 0, 0.09);
+        tone(587, 0.15, "square", 0.09, 0.10);
+      } else if (id === "clap") {
+        noiseBurst(0.05, 0, 0.11);
+        noiseBurst(0.05, 0.09, 0.11);
+        noiseBurst(0.06, 0.18, 0.13);
+      } else {
+        tone(520, 0.14, "sine", 0, 0.11, 360);
+        tone(360, 0.2, "sine", 0.13, 0.11, 240);
+      }
     },
     win: function () {
       var notes = [523, 659, 784, 1046, 784, 1046];

@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 
@@ -18,12 +18,12 @@
     <header class="hero">
       <div class="hero-badge">🎲 3D 派對桌遊 × 知識搶答</div>
       <h1>大富翁搶答競速 <span class="badge-3d">3D</span></h1>
-      <p>輪流擲骰繞圈衝分，踩格子觸發全場搶答、分類題、命運事件，再用 9 種道具互整翻盤！最多 8 人同樂，也能加電腦對手單人試玩。</p>
+      <p>40 格大富翁 3D 派對棋盤！輪流擲骰觸發全場搶答、1v1 單挑下注、限時炸彈接力、地雷陷阱與連勝狂熱，再用 10 種道具互整翻盤！</p>
       <div class="rule-chips">
-        <span>🏁 繞圈 +200 分</span>
-        <span>⚡ 全場搶答</span>
-        <span>🎒 9 種道具</span>
-        <span>📚 台灣派對＋3,000 題</span>
+        <span>🗺️ 40 格大棋盤</span>
+        <span>⚔️ 1v1 單挑下注</span>
+        <span>💣 炸彈接力＋地雷</span>
+        <span>🔥 連勝狂熱 ×1.5</span>
       </div>
     </header>
 
@@ -140,6 +140,7 @@
 <section id="scr-game" class="screen screen-game hidden">
   <div id="board-container" class="board-container">
     <canvas id="board-canvas"></canvas>
+    <div id="emote-layer" class="emote-layer" aria-hidden="true"></div>
   </div>
 
   <!-- 頂部 HUD -->
@@ -159,6 +160,12 @@
 
   <!-- 中上事件條 -->
   <div class="event-banner hidden" id="event-banner"></div>
+
+  <!-- 表情嗆聲快捷列 -->
+  <div class="emote-dock" id="emote-dock">
+    <div class="emote-popover hidden" id="emote-popover"></div>
+    <button type="button" class="emote-fab" id="btn-emote-toggle" title="表情嗆聲">💬</button>
+  </div>
 
   <!-- 底部操作列 -->
   <footer class="hud-bottom">
@@ -220,6 +227,36 @@
       </div>
     </div>
   </div>
+  <!-- 1v1 單挑 PK 設定與場外下注 Modal -->
+  <div class="modal-backdrop hidden" id="modal-duel">
+    <div class="modal-card duel-card">
+      <div class="duel-head">
+        <span class="duel-badge" id="duel-badge">⚔️ 1v1 單挑 PK</span>
+        <span class="quiz-timer-num" id="duel-timer-num">12</span>
+      </div>
+      <div class="timer-track"><div class="timer-fill" id="duel-timer-fill"></div></div>
+      <h3 class="duel-title" id="duel-title">選擇單挑對手與押注</h3>
+      <p class="sub center" id="duel-sub"></p>
+      <div id="duel-body" class="duel-body"></div>
+      <div class="duel-actions" id="duel-actions"></div>
+    </div>
+  </div>
+
+  <!-- 限時炸彈接力 Modal -->
+  <div class="modal-backdrop hidden" id="modal-bomb">
+    <div class="modal-card bomb-card" id="bomb-card">
+      <div class="bomb-head">
+        <span class="bomb-badge" id="bomb-badge">💣 限時炸彈接力</span>
+        <span class="bomb-pass" id="bomb-pass">第 1 棒</span>
+        <span class="quiz-timer-num bomb-timer-num" id="bomb-timer-num">6</span>
+      </div>
+      <div class="timer-track bomb-track"><div class="timer-fill bomb-fill" id="bomb-timer-fill"></div></div>
+      <div class="bomb-holder" id="bomb-holder">💣 炸彈在 玩家 手上！</div>
+      <p class="quiz-question" id="bomb-question"></p>
+      <div class="options-grid" id="bomb-options"></div>
+      <div class="quiz-reveal hidden" id="bomb-reveal"></div>
+    </div>
+  </div>
 </section>
 
 <!-- ===== 結算畫面 ===== -->
@@ -248,10 +285,10 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
-<script src="bank.js?v=8"></script>
-<script src="tw-bank.js?v=8"></script>
-<script src="sfx.js?v=8"></script>
-<script type="module" src="board3d.js?v=8"></script>
-<script type="module" src="game.js?v=8"></script>
+<script src="bank.js?v=9"></script>
+<script src="tw-bank.js?v=9"></script>
+<script src="sfx.js?v=9"></script>
+<script type="module" src="board3d.js?v=9"></script>
+<script type="module" src="game.js?v=9"></script>
 </body>
 </html>

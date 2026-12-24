@@ -1323,3 +1323,269 @@ input:focus { border-color: var(--primary); }
   padding: 2px 4px;
   line-height: 1;
 }
+
+
+/* ===== v9: Emotes, Fever, Duel PK & Bomb Relay ===== */
+.emote-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 12;
+}
+.emote-bubble {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  background: rgba(255, 255, 255, 0.96);
+  color: #0f172a;
+  border: 2.5px solid #f59e0b;
+  border-radius: 18px;
+  padding: 5px 11px;
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.28);
+  animation: emotePop 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.emote-bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  transform: translateX(-50%);
+  border: 6px solid transparent;
+  border-top-color: #f59e0b;
+}
+.emote-bubble .eb-who {
+  font-size: 11px;
+  color: #64748b;
+  font-weight: 700;
+}
+@keyframes emotePop {
+  0%   { opacity: 0; margin-top: 12px; scale: 0.72; }
+  12%  { opacity: 1; margin-top: 0; scale: 1.06; }
+  22%  { scale: 1; }
+  80%  { opacity: 1; margin-top: -10px; }
+  100% { opacity: 0; margin-top: -26px; }
+}
+
+.emote-dock {
+  position: absolute;
+  right: 12px;
+  bottom: calc(114px + env(safe-area-inset-bottom, 0px));
+  z-index: 26;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+.emote-fab {
+  pointer-events: auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  color: #fff;
+  font-size: 20px;
+  box-shadow: 0 6px 18px rgba(234, 88, 12, 0.42);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+.emote-fab:active { transform: scale(0.92); }
+.emote-fab.cooling { opacity: 0.65; }
+.emote-popover {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, auto));
+  gap: 6px;
+  background: rgba(15, 23, 42, 0.92);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  border-radius: 16px;
+  padding: 8px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+  max-width: min(350px, calc(100vw - 24px));
+}
+.emote-btn {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  border-radius: 11px;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s, transform 0.1s;
+}
+.emote-btn:hover { background: rgba(251, 191, 36, 0.28); }
+.emote-btn:active { transform: scale(0.95); }
+.emote-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Fever player pill */
+.hp-pill.fever {
+  border: 2px solid #f59e0b !important;
+  background: linear-gradient(135deg, rgba(254, 243, 199, 0.98), rgba(253, 230, 138, 0.95)) !important;
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.55);
+}
+.hp-fever {
+  font-size: 10px;
+  font-weight: 900;
+  color: #fff;
+  background: linear-gradient(135deg, #f97316, #dc2626);
+  padding: 1px 5px;
+  border-radius: 999px;
+  margin-left: 2px;
+  white-space: nowrap;
+}
+
+/* Duel Modal */
+.duel-card {
+  max-width: 440px;
+  border: 2.5px solid #e11d48;
+}
+.duel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.duel-badge {
+  background: linear-gradient(135deg, #e11d48, #f97316);
+  color: #fff;
+  font-weight: 900;
+  font-size: 13px;
+  padding: 4px 12px;
+  border-radius: 999px;
+}
+.duel-title {
+  margin: 10px 0 4px;
+  font-size: 18px;
+  font-weight: 900;
+  text-align: center;
+  color: #0f172a;
+}
+.duel-body {
+  margin: 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.duel-sec-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: #475569;
+  margin-bottom: 4px;
+}
+.duel-opp-grid, .duel-stake-grid, .duel-bet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px;
+}
+.duel-choice {
+  border: 2px solid #e2e8f0;
+  background: #f8fafc;
+  color: #0f172a;
+  border-radius: 12px;
+  padding: 10px 8px;
+  font-weight: 800;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.14s;
+  text-align: center;
+}
+.duel-choice.active {
+  border-color: #e11d48;
+  background: #fff1f2;
+  color: #be123c;
+  box-shadow: 0 4px 12px rgba(225, 29, 72, 0.2);
+}
+.duel-vs-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: #fff1f2;
+  border: 1.5px solid #fecdd3;
+  border-radius: 14px;
+  padding: 10px;
+  font-weight: 900;
+  color: #881337;
+  font-size: 15px;
+}
+.duel-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+/* Bomb Relay Modal */
+.bomb-card {
+  max-width: 460px;
+  border: 3px solid #dc2626;
+  background: linear-gradient(180deg, #fff5f5, #ffffff 30%);
+}
+.bomb-card.urgent {
+  animation: bombShake 0.35s infinite;
+  box-shadow: 0 0 28px rgba(220, 38, 38, 0.55);
+}
+@keyframes bombShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
+}
+.bomb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.bomb-badge {
+  background: linear-gradient(135deg, #dc2626, #991b1b);
+  color: #fff;
+  font-weight: 900;
+  font-size: 13px;
+  padding: 4px 11px;
+  border-radius: 999px;
+}
+.bomb-pass {
+  font-size: 12px;
+  font-weight: 800;
+  color: #b91c1c;
+  background: #fee2e2;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+.bomb-timer-num {
+  color: #dc2626 !important;
+  font-size: 20px !important;
+}
+.bomb-fill {
+  background: linear-gradient(90deg, #ef4444, #f97316) !important;
+}
+.bomb-holder {
+  margin: 8px 0 6px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: #fef2f2;
+  border: 1.5px solid #fecaca;
+  color: #991b1b;
+  font-weight: 900;
+  font-size: 14px;
+  text-align: center;
+}
+.bomb-holder.mine {
+  background: linear-gradient(135deg, #dc2626, #ea580c);
+  color: #fff;
+  border-color: #991b1b;
+}
