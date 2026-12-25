@@ -531,6 +531,155 @@ function buildPawnShapeGeometry(shapeId, mainMat, accentMat, whiteMat, darkMat) 
   return g;
 }
 
+const SLOT_SYMBOLS = ["diamond", "coin", "gift", "bomb", "star"];
+const SLOT_ICON_COUNT = 10; // 兩圈圖示，方便對準正面
+
+function drawSlotIcon(g, id, cx, cy, size) {
+  g.save();
+  g.translate(cx, cy);
+  if (id === "diamond") {
+    g.fillStyle = "#38bdf8";
+    g.strokeStyle = "#0369a1";
+    g.lineWidth = 6;
+    g.beginPath();
+    g.moveTo(0, -size * 0.46);
+    g.lineTo(size * 0.40, 0);
+    g.lineTo(0, size * 0.46);
+    g.lineTo(-size * 0.40, 0);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.fillStyle = "rgba(255,255,255,0.55)";
+    g.beginPath();
+    g.moveTo(0, -size * 0.28);
+    g.lineTo(size * 0.16, -size * 0.04);
+    g.lineTo(0, size * 0.06);
+    g.lineTo(-size * 0.16, -size * 0.04);
+    g.closePath();
+    g.fill();
+  } else if (id === "coin") {
+    g.fillStyle = "#f59e0b";
+    g.beginPath();
+    g.arc(0, 0, size * 0.42, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = "#b45309";
+    g.lineWidth = 7;
+    g.stroke();
+    g.fillStyle = "#fde68a";
+    g.beginPath();
+    g.arc(0, 0, size * 0.28, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#b45309";
+    g.font = "900 " + Math.round(size * 0.38) + "px 'Baloo 2', sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText("$", 0, 2);
+  } else if (id === "gift") {
+    g.fillStyle = "#ef4444";
+    roundRect(g, -size * 0.36, -size * 0.18, size * 0.72, size * 0.52, 10);
+    g.fill();
+    g.fillStyle = "#facc15";
+    g.fillRect(-size * 0.07, -size * 0.18, size * 0.14, size * 0.52);
+    g.fillRect(-size * 0.36, 0.02 * size, size * 0.72, size * 0.12);
+    g.fillStyle = "#dc2626";
+    roundRect(g, -size * 0.40, -size * 0.30, size * 0.80, size * 0.16, 8);
+    g.fill();
+    g.fillStyle = "#facc15";
+    g.beginPath();
+    g.ellipse(-size * 0.12, -size * 0.34, size * 0.12, size * 0.08, -0.5, 0, Math.PI * 2);
+    g.ellipse(size * 0.12, -size * 0.34, size * 0.12, size * 0.08, 0.5, 0, Math.PI * 2);
+    g.fill();
+  } else if (id === "bomb") {
+    g.fillStyle = "#1e293b";
+    g.beginPath();
+    g.arc(0, size * 0.08, size * 0.34, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#64748b";
+    g.fillRect(-size * 0.08, -size * 0.28, size * 0.16, size * 0.16);
+    g.strokeStyle = "#f97316";
+    g.lineWidth = 6;
+    g.beginPath();
+    g.moveTo(0, -size * 0.28);
+    g.quadraticCurveTo(size * 0.18, -size * 0.46, size * 0.08, -size * 0.52);
+    g.stroke();
+    g.fillStyle = "#facc15";
+    g.beginPath();
+    g.arc(size * 0.10, -size * 0.54, size * 0.07, 0, Math.PI * 2);
+    g.fill();
+  } else {
+    g.fillStyle = "#facc15";
+    g.strokeStyle = "#d97706";
+    g.lineWidth = 5;
+    g.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + i * (Math.PI * 2 / 5);
+      const b = a + Math.PI / 5;
+      const x1 = Math.cos(a) * size * 0.46;
+      const y1 = Math.sin(a) * size * 0.46;
+      const x2 = Math.cos(b) * size * 0.20;
+      const y2 = Math.sin(b) * size * 0.20;
+      if (i === 0) g.moveTo(x1, y1);
+      else g.lineTo(x1, y1);
+      g.lineTo(x2, y2);
+    }
+    g.closePath();
+    g.fill();
+    g.stroke();
+  }
+  g.restore();
+}
+
+function makeSlotReelTexture() {
+  const w = 1024;
+  const h = 256;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d");
+  const cell = w / SLOT_ICON_COUNT;
+  for (let i = 0; i < SLOT_ICON_COUNT; i++) {
+    const x = i * cell;
+    g.fillStyle = i % 2 === 0 ? "#fff7ed" : "#ffedd5";
+    g.fillRect(x, 0, cell + 1, h);
+    g.strokeStyle = "rgba(180, 83, 9, 0.18)";
+    g.lineWidth = 4;
+    g.strokeRect(x + 6, 10, cell - 12, h - 20);
+    drawSlotIcon(g, SLOT_SYMBOLS[i % SLOT_SYMBOLS.length], x + cell / 2, h / 2, 150);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeSlotMarqueeTexture() {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 128;
+  const g = c.getContext("2d");
+  const grad = g.createLinearGradient(0, 0, 0, 128);
+  grad.addColorStop(0, "#fef3c7");
+  grad.addColorStop(1, "#fde68a");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 512, 128);
+  g.fillStyle = "#b91c1c";
+  g.font = "900 54px 'Noto Sans TC', 'Baloo 2', sans-serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText("歡樂拉霸", 256, 68);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function slotSymbolIndex(id) {
+  const i = SLOT_SYMBOLS.indexOf(id);
+  return i >= 0 ? i : 0;
+}
+
 export class PartyBoard3D {
   constructor(canvas, tiles, opts = {}) {
     this.canvas = canvas;
@@ -561,6 +710,7 @@ export class PartyBoard3D {
     this._initScene();
     this._buildTabletop();
     this._buildTiles();
+    this._buildSlotMachine();
     this._buildCenterLandmarks();
     this._buildClouds();
     this._buildSnow();
@@ -851,6 +1001,399 @@ export class PartyBoard3D {
     [p1, p2, bar, crown].forEach((m) => { m.castShadow = true; g.add(m); });
     g.position.set(x, 0, z);
     this.scene.add(g);
+  }
+
+  _buildSlotMachine() {
+    const start = tileGridPos(0);
+    const group = new THREE.Group();
+    // 平時隱藏；經過起點時再從棋子頭頂彈出
+    group.position.set(start.x, 1.85, start.z);
+    group.rotation.y = 0.78;
+    group.scale.setScalar(0.001);
+    group.visible = false;
+
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.38, metalness: 0.12 });
+    const creamMat = new THREE.MeshStandardMaterial({ color: 0xfff7ed, roughness: 0.46, metalness: 0.04 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.28, metalness: 0.55 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.42, metalness: 0.08 });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0xe0f2fe, roughness: 0.08, metalness: 0.15, transparent: true, opacity: 0.22
+    });
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.22, metalness: 0.82 });
+
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.22, 1.08), goldMat);
+    base.position.y = 0.34;
+    base.castShadow = true;
+    base.receiveShadow = true;
+    group.add(base);
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.48, 1.42, 0.96), redMat);
+    body.position.y = 1.14;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    group.add(body);
+
+    const creamPanel = new THREE.Mesh(new THREE.BoxGeometry(1.28, 1.12, 0.08), creamMat);
+    creamPanel.position.set(0, 1.16, 0.50);
+    group.add(creamPanel);
+
+    const windowFrame = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.62, 0.08), goldMat);
+    windowFrame.position.set(0, 1.22, 0.55);
+    group.add(windowFrame);
+
+    const windowInner = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.50, 0.06), darkMat);
+    windowInner.position.set(0, 1.22, 0.40);
+    group.add(windowInner);
+
+    const reelTex = makeSlotReelTexture();
+    const reels = [];
+    for (let i = 0; i < 3; i++) {
+      const reelGroup = new THREE.Group();
+      reelGroup.position.set(-0.32 + i * 0.32, 1.22, 0.54);
+      const cyl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.23, 0.23, 0.28, 28, 1, true),
+        new THREE.MeshBasicMaterial({ map: reelTex, side: THREE.DoubleSide })
+      );
+      cyl.rotation.z = Math.PI / 2;
+      cyl.castShadow = true;
+      reelGroup.add(cyl);
+      const capL = new THREE.Mesh(new THREE.CircleGeometry(0.23, 20), creamMat);
+      capL.position.x = -0.145;
+      capL.rotation.y = -Math.PI / 2;
+      const capR = capL.clone();
+      capR.position.x = 0.145;
+      capR.rotation.y = Math.PI / 2;
+      reelGroup.add(capL);
+      reelGroup.add(capR);
+      group.add(reelGroup);
+      reels.push({
+        group: reelGroup,
+        angle: i * 0.7,
+        idle: 0.35 + i * 0.08,
+        spinning: false,
+        stopAt: 0,
+        targetAngle: 0,
+        startAngle: 0,
+        spinFrom: 0
+      });
+    }
+
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.54, 0.04), glassMat);
+    glass.position.set(0, 1.22, 0.64);
+    group.add(glass);
+
+    const marquee = new THREE.Mesh(
+      new THREE.BoxGeometry(1.34, 0.28, 0.18),
+      new THREE.MeshStandardMaterial({ map: makeSlotMarqueeTexture(), roughness: 0.4 })
+    );
+    marquee.position.set(0, 1.98, 0.18);
+    marquee.castShadow = true;
+    group.add(marquee);
+
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.07, 10, 24, Math.PI), goldMat);
+    arch.position.set(0, 1.92, 0.10);
+    arch.rotation.x = Math.PI / 2;
+    arch.rotation.z = Math.PI;
+    group.add(arch);
+
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), goldMat);
+    star.position.set(0, 2.58, 0.10);
+    star.castShadow = true;
+    group.add(star);
+
+    const bulbs = [];
+    const bulbColors = [0xfef08a, 0xfca5a5, 0x86efac, 0x7dd3fc, 0xf9a8d4];
+    for (let i = 0; i < 9; i++) {
+      const t = i / 8;
+      const ang = Math.PI * (1 - t);
+      const bulb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.055, 10, 10),
+        new THREE.MeshStandardMaterial({
+          color: bulbColors[i % bulbColors.length],
+          emissive: bulbColors[i % bulbColors.length],
+          emissiveIntensity: 0.7,
+          roughness: 0.25
+        })
+      );
+      bulb.position.set(Math.cos(ang) * 0.62, 1.92 + Math.sin(ang) * 0.62, 0.18);
+      group.add(bulb);
+      bulbs.push(bulb);
+    }
+
+    const leverPivot = new THREE.Group();
+    leverPivot.position.set(0.86, 1.18, 0.08);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.72, 10), metalMat);
+    rod.position.y = 0.36;
+    rod.castShadow = true;
+    leverPivot.add(rod);
+    const knob = new THREE.Mesh(
+      new THREE.SphereGeometry(0.12, 16, 16),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.22, metalness: 0.18 })
+    );
+    knob.position.y = 0.76;
+    knob.castShadow = true;
+    leverPivot.add(knob);
+    group.add(leverPivot);
+
+    this.scene.add(group);
+    this.slotMachine = {
+      group,
+      reels,
+      bulbs,
+      star,
+      leverPivot,
+      leverT: 0,
+      leverMode: "idle",
+      spinStartedAt: 0,
+      spinning: false,
+      mode: "hidden",
+      displayScale: 0.68,
+      headY: 1.85,
+      hoverY: 3.25,
+      popT: 0,
+      hideT: 0,
+      baseYaw: 0.78
+    };
+    this._applySlotReelAngles();
+  }
+
+  getPawnHeadY(playerId) {
+    const rec = playerId ? this.pawns.get(playerId) : null;
+    if (rec) return rec.group.position.y + 1.42;
+    return BOARD_Y + 0.19 + 1.42;
+  }
+
+  focusStartSlot() {
+    this.slotCamPrev = {
+      followActive: this.followActive,
+      manualPause: this.manualPause
+    };
+    this.followActive = false;
+    this.manualPause = true;
+    const start = tileGridPos(0);
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
+    const portrait = (w / Math.max(1, h)) < 0.85;
+    this.target.set(start.x, portrait ? 1.85 : 1.70, start.z);
+    this.yaw = portrait ? 0.62 : 0.48;
+    this.pitch = portrait ? 0.78 : 0.70;
+    this.radius = portrait ? 10.4 : 8.6;
+    this._updateCamera();
+  }
+
+  restoreSlotCamera() {
+    const prev = this.slotCamPrev;
+    this.slotCamPrev = null;
+    if (!prev) return;
+    this.followActive = prev.followActive;
+    this.manualPause = prev.manualPause;
+    if (!this.followActive) this._applyOverviewInstant();
+    this._emitFollowChange();
+  }
+
+  showSlotShowcase(playerId) {
+    const sm = this.slotMachine;
+    if (!sm) return;
+    const start = tileGridPos(0);
+    const headY = this.getPawnHeadY(playerId);
+    sm.mode = "pop";
+    sm.popT = 0;
+    sm.headY = headY;
+    sm.hoverY = headY + 1.4;
+    sm.baseYaw = 0.78;
+    sm.group.visible = true;
+    sm.group.position.set(start.x, headY, start.z);
+    sm.group.rotation.y = sm.baseYaw;
+    sm.group.scale.setScalar(0.05);
+    this.focusStartSlot();
+  }
+
+  holdSlotHover(playerId) {
+    const sm = this.slotMachine;
+    if (!sm) return;
+    if (sm.mode === "pop" || sm.mode === "hover") return;
+    const start = tileGridPos(0);
+    const headY = this.getPawnHeadY(playerId);
+    sm.mode = "hover";
+    sm.headY = headY;
+    sm.hoverY = headY + 1.4;
+    sm.group.visible = true;
+    sm.group.position.set(start.x, sm.hoverY, start.z);
+    sm.group.rotation.y = sm.baseYaw;
+    sm.group.scale.setScalar(sm.displayScale);
+    this.focusStartSlot();
+  }
+
+  hideSlotShowcase() {
+    const sm = this.slotMachine;
+    if (!sm || sm.mode === "hidden" || sm.mode === "hide") return;
+    sm.mode = "hide";
+    sm.hideT = 0;
+    sm.hideFromY = sm.group.position.y;
+    sm.hideFromScale = sm.group.scale.x;
+    sm.hideFromYaw = sm.group.rotation.y;
+  }
+
+  isSlotShowcaseVisible() {
+    const sm = this.slotMachine;
+    return !!(sm && sm.group.visible && sm.mode !== "hidden");
+  }
+
+  _slotAngleForSymbol(symbolId) {
+    const idx = slotSymbolIndex(symbolId);
+    // 圓柱正面朝 +Z；每格圖示佔 1/10 圈，取第一圈該圖示
+    return -((idx + 0.5) / SLOT_ICON_COUNT) * Math.PI * 2;
+  }
+
+  _applySlotReelAngles() {
+    const sm = this.slotMachine;
+    if (!sm) return;
+    sm.reels.forEach((reel) => {
+      reel.group.rotation.x = reel.angle;
+    });
+  }
+
+  triggerSlotMachine(reels) {
+    const sm = this.slotMachine;
+    if (!sm) return;
+    const targets = Array.isArray(reels) && reels.length === 3 ? reels : ["star", "coin", "gift"];
+    const now = performance.now();
+    sm.spinning = true;
+    sm.spinStartedAt = now;
+    sm.leverMode = "pull";
+    sm.leverT = 0;
+    sm.reels.forEach((reel, i) => {
+      reel.spinning = true;
+      reel.spinFrom = now;
+      reel.startAngle = reel.angle;
+      reel.stopAt = now + 900 + i * 600;
+      const base = this._slotAngleForSymbol(targets[i]);
+      const extraTurns = 4 + i;
+      reel.targetAngle = reel.startAngle - extraTurns * Math.PI * 2;
+      const twoPi = Math.PI * 2;
+      let aligned = reel.targetAngle;
+      const diff = ((base - aligned) % twoPi + twoPi) % twoPi;
+      reel.targetAngle = aligned - (twoPi - diff);
+    });
+  }
+
+  lookAtStartSlot() {
+    this.focusStartSlot();
+  }
+
+  getSlotMachineLayout() {
+    const sm = this.slotMachine;
+    if (!sm) return null;
+    return {
+      x: sm.group.position.x,
+      y: sm.group.position.y,
+      z: sm.group.position.z,
+      scale: sm.group.scale.x,
+      visible: !!sm.group.visible,
+      mode: sm.mode,
+      plaza: false,
+      spinning: !!sm.spinning,
+      reels: sm.reels.map((r) => r.angle)
+    };
+  }
+
+  _easeOutBack(t) {
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+  }
+
+  _updateSlotMachine(dt, t) {
+    const sm = this.slotMachine;
+    if (!sm) return;
+    const now = performance.now();
+    const start = tileGridPos(0);
+
+    if (sm.mode === "pop") {
+      sm.popT += dt;
+      const u = Math.min(1, sm.popT / 0.55);
+      const e = this._easeOutBack(u);
+      sm.group.visible = true;
+      sm.group.position.set(start.x, sm.headY + (sm.hoverY - sm.headY) * e, start.z);
+      sm.group.rotation.y = sm.baseYaw + u * Math.PI * 2;
+      const sc = 0.05 + (sm.displayScale - 0.05) * e;
+      sm.group.scale.setScalar(Math.max(0.05, sc));
+      if (sm.popT >= 0.90) {
+        sm.mode = "hover";
+        sm.group.rotation.y = sm.baseYaw;
+        sm.group.scale.setScalar(sm.displayScale);
+        sm.group.position.set(start.x, sm.hoverY, start.z);
+      }
+    } else if (sm.mode === "hover") {
+      sm.group.visible = true;
+      sm.group.position.set(start.x, sm.hoverY + Math.sin(t * 2.4) * 0.08, start.z);
+      sm.group.rotation.y = sm.baseYaw;
+      sm.group.scale.setScalar(sm.displayScale);
+    } else if (sm.mode === "hide") {
+      sm.hideT += dt;
+      const u = Math.min(1, sm.hideT / 0.55);
+      const k = 1 - u;
+      sm.group.position.set(start.x, sm.headY + (sm.hideFromY - sm.headY) * k, start.z);
+      sm.group.rotation.y = sm.hideFromYaw + u * Math.PI * 2;
+      sm.group.scale.setScalar(Math.max(0.001, sm.hideFromScale * k));
+      if (u >= 1) {
+        sm.mode = "hidden";
+        sm.group.visible = false;
+        sm.group.scale.setScalar(0.001);
+        this.restoreSlotCamera();
+      }
+    } else if (sm.mode === "hidden") {
+      sm.group.visible = false;
+    }
+
+    sm.bulbs.forEach((bulb, i) => {
+      const wave = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 5.4 + i * 0.85));
+      bulb.material.emissiveIntensity = 0.28 + wave * 1.25;
+      bulb.scale.setScalar(0.86 + wave * 0.22);
+    });
+    if (sm.star) sm.star.rotation.y = t * 1.4;
+
+    if (sm.leverMode === "pull") {
+      sm.leverT += dt * 3.4;
+      const k = Math.min(1, sm.leverT);
+      sm.leverPivot.rotation.x = k * 0.95;
+      if (k >= 1) {
+        sm.leverMode = "return";
+        sm.leverT = 0;
+      }
+    } else if (sm.leverMode === "return") {
+      sm.leverT += dt * 2.6;
+      const k = Math.min(1, sm.leverT);
+      const spring = 1 - k;
+      sm.leverPivot.rotation.x = spring * 0.95 + Math.sin(k * Math.PI * 3) * 0.08 * (1 - k);
+      if (k >= 1) {
+        sm.leverPivot.rotation.x = 0;
+        sm.leverMode = "idle";
+      }
+    }
+
+    let stillSpinning = false;
+    sm.reels.forEach((reel) => {
+      if (reel.spinning) {
+        stillSpinning = true;
+        if (now < reel.stopAt) {
+          const elapsed = (now - reel.spinFrom) / 1000;
+          reel.angle = reel.startAngle - elapsed * (16 + reel.idle * 4);
+        } else {
+          const settle = Math.min(1, (now - reel.stopAt) / 180);
+          const bounce = Math.sin(settle * Math.PI) * 0.12 * (1 - settle);
+          reel.angle = reel.targetAngle + bounce;
+          if (settle >= 1) {
+            reel.angle = reel.targetAngle;
+            reel.spinning = false;
+          }
+        }
+      } else if (!sm.spinning) {
+        reel.angle -= dt * reel.idle * 0.18;
+      }
+      reel.group.rotation.x = reel.angle;
+    });
+    if (sm.spinning && !stillSpinning) sm.spinning = false;
   }
 
   _buildCenterLandmarks() {
@@ -2338,6 +2881,7 @@ export class PartyBoard3D {
       this.trainRide.angle -= dt * this.trainRide.speed;
       this._placeTrain();
     }
+    this._updateSlotMachine(dt, t);
 
     // Active turn ring pulse + Golden Fever Aura
     for (const rec of this.pawns.values()) {
