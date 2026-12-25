@@ -1101,8 +1101,10 @@ input:focus { border-color: var(--primary); }
   left: 50%;
   top: 36%;
   transform: translate(-50%, -50%);
-  max-width: min(92vw, 520px);
-  padding: 12px 20px;
+  width: min(88vw, 480px);
+  max-width: min(88vw, 480px);
+  box-sizing: border-box;
+  padding: 14px 22px;
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.96);
   border: 3px solid #f97316;
@@ -1110,15 +1112,26 @@ input:focus { border-color: var(--primary); }
   text-align: center;
   z-index: 20;
   pointer-events: none;
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+  word-break: keep-all;
 }
 .land-callout.pop { animation: calloutPop 0.28s ease-out; }
 @keyframes calloutPop {
   from { transform: translate(-50%, -50%) scale(0.7); opacity: 0; }
   to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
 }
-.land-callout .lc-dice { font-size: 14px; font-weight: 800; color: #ea580c; margin-bottom: 4px; }
-.land-callout .lc-main { font-size: clamp(16px, 4.4vw, 21px); font-weight: 900; color: #0f172a; line-height: 1.4; }
-.land-callout .lc-sub { margin-top: 4px; font-size: 15px; font-weight: 800; color: #b45309; }
+.land-callout .lc-dice { font-size: 14px; font-weight: 800; color: #ea580c; margin-bottom: 4px; line-height: 1.5; }
+.land-callout .lc-main { font-size: clamp(16px, 4.2vw, 21px); font-weight: 900; color: #0f172a; line-height: 1.5; }
+.land-callout .lc-sub { margin-top: 4px; font-size: 15px; font-weight: 800; color: #b45309; line-height: 1.5; }
+@media (max-width: 640px) {
+  .land-callout {
+    width: min(86vw, 420px);
+    max-width: min(90vw, 460px);
+    padding: 16px 20px;
+  }
+  .land-callout .lc-main { font-size: clamp(16px, 4.3vw, 19px); line-height: 1.5; }
+}
 
 /* ===== v4 鏡頭跟隨鈕 & 棋子造型/顏色選擇器 ===== */
 .hud-follow-btn {
