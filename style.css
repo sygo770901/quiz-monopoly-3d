@@ -2251,7 +2251,7 @@ input:focus { border-color: var(--primary); }
 }
 
 
-/* ===== v12 🎪 小遊戲格 3 合 1 Modal ===== */
+/* ===== v12 🎪 小遊戲格 7 合 1 Modal ===== */
 .mg-card {
   max-width: 520px;
   width: min(94vw, 520px);
