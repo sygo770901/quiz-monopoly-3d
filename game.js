@@ -2726,15 +2726,15 @@ function quizModeOf() {
 function quizModeHintText() {
   const mode = quizModeOf();
   const diff = (S && S.settings && S.settings.difficulty) || "easy";
-  if (mode === "tw_fun") return "只抽台灣趣味 1,500 題";
+  if (mode === "tw_fun") return "台灣趣味(1500題)：迷因・美食・懷舊";
   if (mode === "classic") {
-    if (diff === "mix") return "台灣日常＋精選百科";
-    if (diff === "hard") return "原本百科挑戰 3,000 題";
-    return "原本台灣日常 3,000 題";
+    if (diff === "mix") return "台灣日常(3000題)＋精選百科";
+    if (diff === "hard") return "百科挑戰(3000題)";
+    return "台灣日常(3000題)";
   }
-  if (diff === "mix") return "台灣趣味＋日常與百科（新題優先）";
-  if (diff === "hard") return "台灣趣味＋百科挑戰（新題優先）";
-  return "台灣趣味＋台灣日常（新題優先）";
+  if (diff === "mix") return "台灣日常(3000題)＋台灣趣味(1500題)＋精選百科";
+  if (diff === "hard") return "百科挑戰(3000題)＋台灣趣味(1500題) 共4500題";
+  return "台灣日常(3000題)＋台灣趣味(1500題) 共4500題";
 }
 
 function isFunQuestionIdx(i) { return i >= TW_FUN_START && i < TW_START; }
