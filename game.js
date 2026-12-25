@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape } from "./board3d.js?v=22";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape } from "./board3d.js?v=23";
 
 /* =========================================================
    大富翁搶答競速 3D — 完整多人連線與遊戲主引擎
@@ -44,6 +44,13 @@ const MINORITY_VOTE_MS = 5000;
 const MINORITY_REVEAL_MS = 3000;
 const MINORITY_WIN_PTS = 150;
 const MINORITY_DUEL_PTS = 80;
+const SLOT_READY_MS = 8000;
+const SLOT_BOT_MS = 1000;
+const SLOT_SPIN_MS = 2500;
+const SLOT_RESULT_MS = 1800;
+const SLOT_SYMBOLS = ["diamond", "coin", "gift", "bomb", "star"];
+const SLOT_NON_BOMB = ["diamond", "coin", "gift", "star"];
+const SLOT_ICON = { diamond: "💎", coin: "🪙", gift: "🎁", bomb: "💣", star: "⭐" };
 const CAT_ICONS = ["🏠", "🎮", "🎌", "🔬", "🏛️", "🌍", "⚽", "🎵", "🎬"];
 
 const HECKLES = [
@@ -115,7 +122,7 @@ const TW_FUN_PACKS = window.TW_FUN_PACKS || {
 // 40 格經典大富翁規模派對棋盤（每邊 10 格，角落：0/10/20/30）
 const TILES = [
   // Side 0: #0..#9
-  { type: "START",     short: "起點",     icon: "🏁", color: "#f59e0b", badge: "+200" },
+  { type: "START",     short: "起點",     icon: "🏁", color: "#f59e0b", badge: "🎰拉霸" },
   { type: "BUZZ",      short: "搶答",     icon: "⚡", color: "#ef4444", badge: "全場" },
   { type: "ITEM",      short: "道具",     icon: "🎁", color: "#8b5cf6", badge: "抽卡" },
   { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#7c3aed", badge: "9大類" },
@@ -665,6 +672,7 @@ function migrateHost() {
           S.mg = null;
           S.blindBox = null;
           S.minority = null;
+          S.slot = null;
         }
         pushState();
         scheduleBotTurnIfNeeded();
@@ -688,6 +696,7 @@ function currentTimedObj() {
   if (S.trust && String(S.phase).indexOf("trust_") === 0) return S.trust;
   if (S.blindBox && String(S.phase).indexOf("blindbox_") === 0) return S.blindBox;
   if (S.minority && String(S.phase).indexOf("minority_") === 0) return S.minority;
+  if (S.phase === "slot" && S.slot) return S.slot;
   return null;
 }
 
@@ -750,6 +759,7 @@ function pushState() {
   if (S.mg && S.phase === "minigame") S.mg.remain = hostRemain();
   if (S.blindBox && String(S.phase).indexOf("blindbox_") === 0) S.blindBox.remain = hostRemain();
   if (S.minority && String(S.phase).indexOf("minority_") === 0) S.minority.remain = hostRemain();
+  if (S.slot && S.phase === "slot") S.slot.remain = hostRemain();
   const snap = JSON.parse(JSON.stringify(S));
   R.ch.send({ type: "broadcast", event: "state", payload: snap });
   R.gotState = true;
@@ -972,6 +982,8 @@ function onIntent(m) {
     hostBlindBoxBid(m.from);
   } else if (m.type === "minority_vote") {
     hostMinorityVote(m.from, m.pick);
+  } else if (m.type === "slot_pull") {
+    hostPullSlot(m.from, false);
   }
 }
 
@@ -1004,6 +1016,7 @@ function hostStartGame() {
   S.mg = null;
   S.blindBox = null;
   S.minority = null;
+  S.slot = null;
   minoritySecrets = {};
   minorityDeck = [];
   S.minorityUsed = [];
@@ -1053,27 +1066,23 @@ function hostRoll(playerId, forcedDice) {
 
   S.phase = "moving";
   p.pos = to;
+  const triggerSlot = passedStart || landedStart;
   let bonusText = "";
-  if (passedStart) {
-    p.score += 200;
+  if (triggerSlot) {
     p.laps++;
-    bonusText = " 經過起點 +200 分！";
-  } else if (landedStart) {
-    p.score += 300;
-    p.laps++;
-    bonusText = " 踩中起點大獎 +300 分！";
+    bonusText = landedStart ? " 踩中起點，準備拉霸！" : " 經過起點，準備拉霸！";
   }
 
   S.animSeq++;
-  S.anim = { seq: S.animSeq, type: "roll", playerId: p.id, dice, from, steps: dice, to, lap: passedStart || landedStart };
+  S.anim = { seq: S.animSeq, type: "roll", playerId: p.id, dice, from, steps: dice, to, lap: triggerSlot };
   setBanner("🎲 " + p.name + " 擲出 " + dice + " 點！" + bonusText);
   pushState();
 
   // 等骰子動畫 + 棋子跳格 + 落點提示（約 1.6 秒）播完，所有人才看得到題目並開始搶答
   const waitMs = 3500 + dice * 300;
   setHostTimer(waitMs, () => {
-    if (checkImmediateScoreEnd()) return;
-    hostResolveLanding(p.id, to, 0);
+    if (triggerSlot) hostStartSlot(p.id, to, 0);
+    else hostResolveLanding(p.id, to, 0);
   });
 }
 
@@ -1215,17 +1224,16 @@ function hostUseItem(playerId, idx, targetId, val) {
     p.pos = to;
     let extra = "";
     if (to === 0) {
-      p.score += 300;
       p.laps++;
-      extra = " 獲得起點大獎 +300 分！";
+      extra = " 傳送到起點，準備拉霸！";
     }
     S.animSeq++;
     S.anim = { seq: S.animSeq, type: "teleport", playerId: p.id, from, to, lap: to === 0 };
     setBanner("🌀 " + p.name + " 隨機傳送到 #" + to + "「" + TILES[to].short + "」！" + extra);
     pushState();
     setHostTimer(2700, () => {
-      if (checkImmediateScoreEnd()) return;
-      hostResolveLanding(p.id, to, 0);
+      if (to === 0) hostStartSlot(p.id, to, 0);
+      else hostResolveLanding(p.id, to, 0);
     });
   }
 }
@@ -1466,7 +1474,7 @@ function hostTriggerTile(playerId, tileIdx, chainDepth) {
   if (!p || !tile) { hostEndTurn(); return; }
 
   if (tile.type === "START") {
-    setBanner("🏁 " + p.name + " 停在起點，歡呼加分完畢！");
+    setBanner("🏁 " + p.name + " 停在起點，拉霸結束，準備下一回合！");
     pushState();
     setHostTimer(1200, hostEndTurn);
     return;
@@ -1599,6 +1607,191 @@ function hostResolveLanding(playerId, tileIdx, chainDepth, skipMine) {
     return;
   }
   hostTriggerTile(playerId, tileIdx, chainDepth);
+}
+
+/* ---------- v23: 經過起點・歡樂拉霸機 ---------- */
+let forcedSlotKind = null; // 僅 debug=1 測試用
+
+function pickSlotSymbol(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+function shuffleSlot(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = a[i];
+    a[i] = a[j];
+    a[j] = tmp;
+  }
+  return a;
+}
+
+function makeSlotReels(kind) {
+  if (kind === "diamond3") return ["diamond", "diamond", "diamond"];
+  if (kind === "coin3") return ["coin", "coin", "coin"];
+  if (kind === "gift3") return ["gift", "gift", "gift"];
+  if (kind === "bomb3") return ["bomb", "bomb", "bomb"];
+  if (kind === "pair") {
+    const match = pickSlotSymbol(SLOT_NON_BOMB);
+    let other = pickSlotSymbol(SLOT_SYMBOLS);
+    while (other === match) other = pickSlotSymbol(SLOT_SYMBOLS);
+    const reels = [match, match, other];
+    return shuffleSlot(reels);
+  }
+  const pool = shuffleSlot(SLOT_SYMBOLS).slice(0, 3);
+  return pool;
+}
+
+function rollSlotOutcome() {
+  if (forcedSlotKind) {
+    const kind = forcedSlotKind;
+    forcedSlotKind = null;
+    return { kind, reels: makeSlotReels(kind) };
+  }
+  const r = Math.random();
+  let kind = "miss";
+  if (r < 0.06) kind = "diamond3";
+  else if (r < 0.16) kind = "coin3";
+  else if (r < 0.26) kind = "gift3";
+  else if (r < 0.62) kind = "pair";
+  else if (r < 0.80) kind = "bomb3";
+  return { kind, reels: makeSlotReels(kind) };
+}
+
+function describeSlotOutcome(kind, p, itemId) {
+  if (kind === "diamond3") {
+    if (!p || p.score <= 0) return { title: "💎💎💎 分數加倍大獎！", detail: "目前 0 分，保底 +200 分！", jackpot: true };
+    return { title: "💎💎💎 分數 ×2 加倍大獎！", detail: "目前分數加倍，最多 +600 分！", jackpot: true };
+  }
+  if (kind === "coin3") return { title: "🪙🪙🪙 金幣大獎！", detail: "+300 分", jackpot: true };
+  if (kind === "gift3") {
+    const item = itemId && ITEMS[itemId] ? ITEMS[itemId] : null;
+    return {
+      title: "🎁🎁🎁 聖誕驚喜箱！",
+      detail: item ? ("隨機獲得【" + item.icon + " " + item.name + "】＋ 100 分") : "道具袋滿了，仍獲得 +100 分！",
+      jackpot: true
+    };
+  }
+  if (kind === "pair") return { title: "二連中獎！", detail: "+120 分", jackpot: false };
+  if (kind === "bomb3") return { title: "💣💣💣 炸彈三連・分數倒扣！", detail: "-150 分（最低 0 分）", jackpot: false, bomb: true };
+  return { title: "沒連線・安慰獎", detail: "+50 分", jackpot: false };
+}
+
+function applySlotOutcome(p, kind) {
+  const before = p.score;
+  let delta = 0;
+  let itemId = null;
+  if (kind === "diamond3") {
+    delta = before <= 0 ? 200 : Math.min(before, 600);
+    p.score = before + delta;
+  } else if (kind === "coin3") {
+    delta = 300;
+    p.score += 300;
+  } else if (kind === "gift3") {
+    delta = 100;
+    p.score += 100;
+    if (p.items.length < MAX_ITEMS) {
+      itemId = randItem();
+      p.items.push(itemId);
+    }
+  } else if (kind === "pair") {
+    delta = 120;
+    p.score += 120;
+  } else if (kind === "bomb3") {
+    delta = -Math.min(before, 150);
+    p.score = Math.max(0, before - 150);
+  } else {
+    delta = 50;
+    p.score += 50;
+  }
+  const info = describeSlotOutcome(kind, { score: before }, itemId);
+  return { kind, delta, itemId, before, after: p.score, title: info.title, detail: info.detail, jackpot: !!info.jackpot, bomb: !!info.bomb };
+}
+
+function hostStartSlot(playerId, pendingTilePos, chainDepth) {
+  if (!isHost() || !S || S.status !== "playing") return;
+  const p = rosterP(playerId);
+  if (!p) {
+    hostResolveLanding(playerId, pendingTilePos, chainDepth || 0);
+    return;
+  }
+  stopHostTimer();
+  clearBotTimers();
+  S.phase = "slot";
+  S.slot = {
+    seq: (S.v || 0) + 1,
+    playerId: p.id,
+    playerName: p.name,
+    playerAv: p.av,
+    status: "ready",
+    reels: ["star", "coin", "gift"],
+    outcome: null,
+    pendingTilePos: pendingTilePos,
+    chainDepth: chainDepth || 0,
+    dur: SLOT_READY_MS,
+    remain: SLOT_READY_MS
+  };
+  setBanner("🎰 " + p.name + " 經過起點，歡樂拉霸機啟動！");
+  setHostTimer(SLOT_READY_MS, () => hostPullSlot(p.id, true));
+  pushState();
+  if (p.isBot) {
+    addBotTimer(SLOT_BOT_MS, () => {
+      if (S && S.status === "playing" && S.phase === "slot" && S.slot && S.slot.status === "ready" && S.slot.playerId === p.id) {
+        hostPullSlot(p.id, false);
+      }
+    });
+  }
+}
+
+function hostPullSlot(playerId, auto) {
+  if (!isHost() || !S || S.status !== "playing" || S.phase !== "slot" || !S.slot || S.slot.status !== "ready") return;
+  if (playerId && S.slot.playerId !== playerId) return;
+  stopHostTimer();
+  clearBotTimers();
+  const rolled = rollSlotOutcome();
+  S.slot.status = "spinning";
+  S.slot.reels = rolled.reels;
+  S.slot.kind = rolled.kind;
+  S.slot.dur = SLOT_SPIN_MS;
+  S.slot.remain = SLOT_SPIN_MS;
+  S.slot.auto = !!auto;
+  setBanner("🎰 " + (S.slot.playerName || nameOf(S.slot.playerId)) + " 拉下拉桿，轉輪飛轉中！");
+  setHostTimer(SLOT_SPIN_MS, hostRevealSlot);
+  pushState();
+}
+
+function hostRevealSlot() {
+  if (!isHost() || !S || S.status !== "playing" || S.phase !== "slot" || !S.slot || S.slot.status !== "spinning") return;
+  const p = rosterP(S.slot.playerId);
+  if (!p) {
+    const pending = S.slot.pendingTilePos;
+    const chain = S.slot.chainDepth || 0;
+    const pid = S.slot.playerId;
+    S.slot = null;
+    hostResolveLanding(pid, pending, chain);
+    return;
+  }
+  const outcome = applySlotOutcome(p, S.slot.kind || "miss");
+  S.slot.status = "done";
+  S.slot.outcome = outcome;
+  S.slot.dur = SLOT_RESULT_MS;
+  S.slot.remain = SLOT_RESULT_MS;
+  const deltaTxt = (outcome.delta > 0 ? "+" : "") + outcome.delta + " 分";
+  setBanner("🎰 " + p.name + " 拉霸結果：" + outcome.title + "（" + deltaTxt + "）");
+  pushState();
+  setHostTimer(SLOT_RESULT_MS, hostFinishSlot);
+}
+
+function hostFinishSlot() {
+  if (!isHost() || !S || !S.slot) return;
+  const pending = S.slot.pendingTilePos;
+  const chain = S.slot.chainDepth || 0;
+  const pid = S.slot.playerId;
+  S.slot = null;
+  if (S.status !== "playing") return;
+  if (checkImmediateScoreEnd()) return;
+  hostResolveLanding(pid, pending, chain);
 }
 
 /* ---------- Feature A: 1v1 單挑 PK 與場外下注 ---------- */
@@ -2691,25 +2884,21 @@ function hostTriggerChance(p, chainDepth) {
       const landedStart = moveSteps > 0 && to === 0;
       const passedStart = moveSteps > 0 && rawTo >= N && to !== 0;
       p.pos = to;
+      const triggerSlot = landedStart || passedStart;
       let lapText = "";
-      if (landedStart) {
-        p.score += 300;
+      if (triggerSlot) {
         p.laps++;
-        lapText = " 踩中起點大獎 +300 分！";
-      } else if (passedStart) {
-        p.score += 200;
-        p.laps++;
-        lapText = " 經過起點 +200 分！";
+        lapText = landedStart ? " 踩中起點，準備拉霸！" : " 經過起點，準備拉霸！";
       }
       S.phase = "moving";
       S.animSeq++;
-      S.anim = { seq: S.animSeq, type: "move", playerId: p.id, from, steps: moveSteps, to, lap: landedStart || passedStart };
+      S.anim = { seq: S.animSeq, type: "move", playerId: p.id, from, steps: moveSteps, to, lap: triggerSlot };
       setBanner((moveSteps > 0 ? "🚀 " : "🍌 ") + p.name + (moveSteps > 0 ? " 前進 " + moveSteps : " 後退 " + Math.abs(moveSteps)) + " 格！" + lapText);
       pushState();
       // 移動動畫＋落點提示播完後，結算新格子的效果（題目、道具、起點…），不再直接結束回合
       setHostTimer(Math.abs(moveSteps) * 280 + 2300, () => {
-        if (checkImmediateScoreEnd()) return;
-        hostResolveLanding(p.id, to, chainDepth + 1);
+        if (triggerSlot) hostStartSlot(p.id, to, chainDepth + 1);
+        else hostResolveLanding(p.id, to, chainDepth + 1);
       });
     } else {
       hostEndTurn();
@@ -2733,25 +2922,24 @@ function quizModeHintText() {
   const diff = (S && S.settings && S.settings.difficulty) || "easy";
   const tw = TW_LEN;
   const fun = TW_FUN_LEN;
-  const bank = BANK_QUESTIONS.length;
   const easyBank = EASY_BANK_LEN;
   if (mode === "tw_fun") {
-    return "題庫：台灣趣味專場（" + fmtBankCount(fun) + " 題，含迷因・美食・懷舊）。";
+    return "題庫（台灣趣味專場）：只抽台灣趣味 1,500 題（迷因・美食・懷舊），不套用難度。";
   }
   if (mode === "classic") {
     if (diff === "mix") {
-      return "題庫：台灣日常（" + fmtBankCount(tw) + " 題）＋ 精選百科（" + fmtBankCount(easyBank) + " 題），共 " + fmtBankCount(tw + easyBank) + " 題。";
+      return "題庫（經典原題庫・綜合混搭）：台灣日常 3,000 題＋精選百科 " + fmtBankCount(easyBank) + " 題，共 " + fmtBankCount(tw + easyBank) + " 題。";
     }
-    if (diff === "hard") return "題庫：百科挑戰（" + fmtBankCount(bank) + " 題）。";
-    return "題庫：台灣日常（" + fmtBankCount(tw) + " 題）。";
+    if (diff === "hard") return "題庫（經典原題庫・硬核挑戰）：百科挑戰 3,000 題。";
+    return "題庫（經典原題庫・輕鬆派對）：台灣日常 3,000 題。";
   }
   if (diff === "mix") {
-    return "題庫：台灣日常（" + fmtBankCount(tw) + " 題）＋ 精選百科（" + fmtBankCount(easyBank) + " 題）＋ 台灣趣味（" + fmtBankCount(fun) + " 題），共 " + fmtBankCount(tw + easyBank + fun) + " 題。";
+    return "題庫（綜合＋趣味優先・綜合混搭）：台灣日常 3,000 題＋精選百科 " + fmtBankCount(easyBank) + " 題＋台灣趣味 1,500 題，共 " + fmtBankCount(tw + easyBank + fun) + " 題。";
   }
   if (diff === "hard") {
-    return "題庫：百科挑戰（" + fmtBankCount(bank) + " 題）＋ 台灣趣味（" + fmtBankCount(fun) + " 題），共 " + fmtBankCount(bank + fun) + " 題。";
+    return "題庫（綜合＋趣味優先・硬核挑戰）：百科挑戰 3,000 題＋台灣趣味 1,500 題，共 4,500 題。";
   }
-  return "題庫：台灣日常（" + fmtBankCount(tw) + " 題）＋ 台灣趣味（" + fmtBankCount(fun) + " 題），共 " + fmtBankCount(tw + fun) + " 題。";
+  return "題庫（綜合＋趣味優先・輕鬆派對）：台灣日常 3,000 題＋台灣趣味 1,500 題，共 4,500 題。";
 }
 
 function isFunQuestionIdx(i) { return i >= TW_FUN_START && i < TW_START; }
@@ -2810,23 +2998,25 @@ function pickQuestionIdx(catIdx) {
   }
 
   if (mode === "mix" && TW_FUN_LEN > 0) {
+    const diff = (S.settings && S.settings.difficulty) || "easy";
     const preferFun = Math.random() < 0.65;
+    const inClassic = (i) => inDiffPool(i, diff);
     const funCat = collectQuestionPool(isFunQuestionIdx, catIdx, true);
-    const twCat = collectQuestionPool(isTwQuestionIdx, catIdx, true);
+    const classicCat = collectQuestionPool(inClassic, catIdx, true);
     const funAny = collectQuestionPool(isFunQuestionIdx, null, true);
-    const twAny = collectQuestionPool(isTwQuestionIdx, null, true);
+    const classicAny = collectQuestionPool(inClassic, null, true);
     if (preferFun && funCat.length) return pickFromQuestionPools([funCat]);
-    if (twCat.length) return pickFromQuestionPools([twCat]);
+    if (classicCat.length) return pickFromQuestionPools([classicCat]);
     if (funCat.length) return pickFromQuestionPools([funCat]);
     if (preferFun && funAny.length) return pickFromQuestionPools([funAny]);
-    if (twAny.length) return pickFromQuestionPools([twAny]);
+    if (classicAny.length) return pickFromQuestionPools([classicAny]);
     if (funAny.length) return pickFromQuestionPools([funAny]);
-    resetUsedFor((i) => isFunQuestionIdx(i) || isTwQuestionIdx(i));
+    resetUsedFor((i) => isFunQuestionIdx(i) || inClassic(i));
     return pickFromQuestionPools([
       collectQuestionPool(isFunQuestionIdx, catIdx, false),
-      collectQuestionPool(isTwQuestionIdx, catIdx, false),
+      collectQuestionPool(inClassic, catIdx, false),
       collectQuestionPool(isFunQuestionIdx, null, false),
-      collectQuestionPool(isTwQuestionIdx, null, false)
+      collectQuestionPool(inClassic, null, false)
     ]);
   }
 
@@ -3214,6 +3404,7 @@ function hostAdvanceToNextTurn() {
   S.mg = null;
   S.blindBox = null;
   S.minority = null;
+  S.slot = null;
   minoritySecrets = {};
   const next = currentTurnPlayer();
   setBanner("🎲 輪到 " + next.name + " 擲骰子！");
@@ -3235,6 +3426,7 @@ function hostEnd(reason) {
   S.mg = null;
   S.blindBox = null;
   S.minority = null;
+  S.slot = null;
   minoritySecrets = {};
   S.endReason = reason || "本局結束";
   pushState();
@@ -3872,6 +4064,20 @@ function handleClientEffects() {
   } else {
     L.lastMgKey = "";
   }
+  if (S.slot && S.phase === "slot") {
+    const sk = S.slot.seq + ":" + S.slot.status;
+    if (sk !== L.lastSlotKey) {
+      L.lastSlotKey = sk;
+      if (S.slot.status === "ready" && window.QM_SFX.item) window.QM_SFX.item();
+      if (S.slot.status === "done") {
+        if (S.slot.outcome && S.slot.outcome.bomb && window.QM_SFX.slotBomb) window.QM_SFX.slotBomb();
+        else if (S.slot.outcome && S.slot.outcome.jackpot && window.QM_SFX.slotJackpot) window.QM_SFX.slotJackpot();
+        else if (window.QM_SFX.good) window.QM_SFX.good();
+      }
+    }
+  } else {
+    L.lastSlotKey = "";
+  }
   L.lastBannerSeq = S.bannerSeq || 0;
 }
 
@@ -3891,7 +4097,7 @@ function tileLabel(t) {
   return "🎴 機會命運";
 }
 function tileNext(t) {
-  if (t.type === "START") return "起點大獎！";
+  if (t.type === "START") return "歡樂拉霸機！";
   if (t.type === "BUZZ") return "準備搶答！";
   if (t.type === "SOLO") return "只有他能作答！";
   if (t.type === "CATEGORY") return "從 9 大分類隨機抽一類，全場搶答！";
@@ -3979,7 +4185,7 @@ function describeLanding(a) {
   const moved = a.type === "teleport" ? 0 : a.steps;
   const passed = a.type !== "teleport" && moved > 0 && a.from + moved >= TILES.length && a.to !== 0;
   const lines = [];
-  if (passed) lines.push('<div class="lc-sub">🏁 ' + who + " 經過起點 +200 分！</div>");
+  if (passed) lines.push('<div class="lc-sub">🎰 ' + who + " 經過起點・歡樂拉霸機！</div>");
   lines.unshift('<div class="lc-main">' + who + (a.type === "teleport" ? " 隨機傳送到「" : " 踩到「") + esc(tileLabel(tile)) + "」— " + esc(tileNext(tile)) + "</div>");
   if (a.type === "roll") lines.unshift('<div class="lc-dice">🎲 ' + who + " 擲出 " + a.dice + " 點，前進 " + a.steps + " 格</div>");
   return lines.join("");
@@ -4149,9 +4355,11 @@ function renderWaitingRoom() {
     b.disabled = !isHost();
   });
   const diff = (S.settings && S.settings.difficulty) || "easy";
+  const diffLocked = quizMode === "tw_fun";
+  $("opt-difficulty").classList.toggle("is-inactive", diffLocked);
   $("opt-difficulty").querySelectorAll(".seg-btn").forEach((b) => {
     b.classList.toggle("active", b.getAttribute("data-val") === diff);
-    b.disabled = !isHost() || quizMode !== "classic";
+    b.disabled = !isHost() || diffLocked;
   });
 
   const setSeg = (containerId, activeVal) => {
@@ -4288,6 +4496,7 @@ function renderGameHUD() {
     else if (S.phase === "blindbox_open") statusEl.textContent = "🎁 盲盒開箱揭曉中！";
     else if (S.phase === "minority_vote") statusEl.textContent = "⚖️ 少數派二選一秘密投票中！";
     else if (S.phase === "minority_reveal") statusEl.textContent = "⚖️ 少數派開票揭曉中！";
+    else if (S.phase === "slot") statusEl.textContent = "🎰 經過起點・歡樂拉霸機！";
   }
 
   // Modals & Spectator Heckle
@@ -4301,6 +4510,7 @@ function renderGameHUD() {
   renderMinigameModal();
   renderBlindBoxModal();
   renderMinorityModal();
+  renderSlotModal();
   renderHeckleBar();
 }
 
@@ -5737,6 +5947,144 @@ function renderMinorityModal() {
     '<div class="mn-outcome ' + outcomeCls + '">' + esc(mn.resultText || "") + "</div>";
 }
 
+function slotIconOf(id) {
+  const key = SLOT_ICON[id] ? id : "star";
+  const svg = {
+    diamond: '<svg viewBox="0 0 64 64" aria-hidden="true"><polygon points="32,6 56,32 32,58 8,32" fill="#38bdf8" stroke="#0369a1" stroke-width="4"/><polygon points="32,16 42,30 32,36 22,30" fill="#e0f2fe"/></svg>',
+    coin: '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="24" fill="#f59e0b" stroke="#b45309" stroke-width="4"/><circle cx="32" cy="32" r="15" fill="#fde68a"/><text x="32" y="39" text-anchor="middle" font-size="20" font-weight="900" fill="#b45309">$</text></svg>',
+    gift: '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="12" y="26" width="40" height="26" rx="4" fill="#ef4444"/><rect x="28" y="26" width="8" height="26" fill="#facc15"/><rect x="12" y="36" width="40" height="7" fill="#facc15"/><rect x="10" y="18" width="44" height="10" rx="3" fill="#dc2626"/><ellipse cx="24" cy="16" rx="8" ry="5" fill="#facc15"/><ellipse cx="40" cy="16" rx="8" ry="5" fill="#facc15"/></svg>',
+    bomb: '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="30" cy="38" r="18" fill="#1e293b"/><rect x="26" y="14" width="8" height="10" rx="2" fill="#64748b"/><path d="M30 14 C40 8, 44 16, 40 10" fill="none" stroke="#f97316" stroke-width="3"/><circle cx="42" cy="9" r="4" fill="#facc15"/></svg>',
+    star: '<svg viewBox="0 0 64 64" aria-hidden="true"><polygon points="32,6 39,24 58,24 43,36 49,54 32,43 15,54 21,36 6,24 25,24" fill="#facc15" stroke="#d97706" stroke-width="3"/></svg>'
+  };
+  return svg[key];
+}
+
+function fillSlotStrip(el, finalId, spinning) {
+  if (!el) return;
+  const icons = [];
+  if (finalId) icons.push(slotIconOf(finalId));
+  const loops = spinning ? 12 : 1;
+  for (let i = 0; i < loops; i++) {
+    SLOT_SYMBOLS.forEach((sid) => icons.push(slotIconOf(sid)));
+  }
+  el.innerHTML = icons.map((ic) => '<div class="slot-ico">' + ic + "</div>").join("");
+}
+
+function renderSlotModal() {
+  const modal = $("modal-slot");
+  if (!modal) return;
+  const slot = S && S.slot;
+  const isSlot = !!(slot && S.phase === "slot");
+  if (!isSlot || modalHeld()) {
+    modal.classList.add("hidden");
+    if (isSlot && modalHeld()) {
+      clearTimeout(L.holdTimer);
+      L.holdTimer = setTimeout(() => render(), Math.max(120, L.holdModalUntil - Date.now() + 30));
+    }
+    return;
+  }
+  modal.classList.remove("hidden");
+  const rem = Math.max(0, L.deadline - Date.now());
+  $("slot-timer-num").textContent = String(Math.ceil(rem / 1000));
+  $("slot-timer-fill").style.width = (L.dur > 0 ? Math.min(100, (rem / L.dur) * 100) : 0) + "%";
+  const av = slot.playerAv || "🎲";
+  const nm = slot.playerName || nameOf(slot.playerId) || "玩家";
+  $("slot-player").textContent = av + " " + nm;
+  const pullBtn = $("btn-slot-pull");
+  const waitEl = $("slot-wait");
+  const resultEl = $("slot-result");
+  const reels = Array.isArray(slot.reels) ? slot.reels : ["star", "coin", "gift"];
+  const status = slot.status || "ready";
+  const isMine = slot.playerId === myId;
+
+  if (status === "ready") {
+    $("slot-badge").textContent = "🎰 經過起點・歡樂拉霸機！";
+    pullBtn.classList.toggle("hidden", !isMine);
+    waitEl.classList.toggle("hidden", isMine);
+    waitEl.textContent = "正在等 " + nm + " 拉霸…";
+    resultEl.classList.add("hidden");
+    resultEl.innerHTML = "";
+    for (let i = 0; i < 3; i++) {
+      const strip = $("slot-strip-" + i);
+      fillSlotStrip(strip, reels[i] || "star", false);
+      if (strip) strip.style.transform = "translateY(0)";
+      const reel = document.querySelector('.slot-reel[data-reel="' + i + '"]');
+      if (reel) reel.classList.remove("spinning", "stopped");
+    }
+    L.slotSpinSeq = 0;
+    return;
+  }
+
+  pullBtn.classList.add("hidden");
+  waitEl.classList.add("hidden");
+
+  if (status === "spinning") {
+    $("slot-badge").textContent = "🎰 轉輪飛轉中！";
+    resultEl.classList.add("hidden");
+    if (L.slotSpinSeq !== slot.seq) {
+      L.slotSpinSeq = slot.seq;
+      L.slotSpinAt = Date.now() - Math.max(0, (slot.dur || SLOT_SPIN_MS) - rem);
+      if (board3d && board3d.triggerSlotMachine) board3d.triggerSlotMachine(reels);
+      if (window.QM_SFX && window.QM_SFX.slotPull) window.QM_SFX.slotPull();
+      for (let i = 0; i < 3; i++) {
+        const strip = $("slot-strip-" + i);
+        fillSlotStrip(strip, reels[i], true);
+        const reel = document.querySelector('.slot-reel[data-reel="' + i + '"]');
+        if (reel) {
+          reel.classList.add("spinning");
+          reel.classList.remove("stopped");
+        }
+      }
+      clearTimeout(L.slotTickTimer);
+      const tick = () => {
+        if (!S || !S.slot || S.slot.seq !== slot.seq || S.slot.status !== "spinning") return;
+        if (window.QM_SFX && window.QM_SFX.slotTick) window.QM_SFX.slotTick();
+        L.slotTickTimer = setTimeout(tick, 90);
+      };
+      tick();
+      [900, 1500, 2100].forEach((ms, idx) => {
+        setTimeout(() => {
+          if (!S || !S.slot || S.slot.seq !== slot.seq) return;
+          const reel = document.querySelector('.slot-reel[data-reel="' + idx + '"]');
+          const strip = $("slot-strip-" + idx);
+          if (reel) {
+            reel.classList.remove("spinning");
+            reel.classList.add("stopped");
+          }
+          if (strip) {
+            fillSlotStrip(strip, reels[idx], false);
+            strip.style.transform = "translateY(0)";
+          }
+          if (window.QM_SFX && window.QM_SFX.slotStop) window.QM_SFX.slotStop(idx);
+        }, Math.max(0, ms - (Date.now() - L.slotSpinAt)));
+      });
+    }
+    return;
+  }
+
+  $("slot-badge").textContent = "🎰 拉霸結果揭曉！";
+  for (let i = 0; i < 3; i++) {
+    const strip = $("slot-strip-" + i);
+    fillSlotStrip(strip, reels[i], false);
+    if (strip) strip.style.transform = "translateY(0)";
+    const reel = document.querySelector('.slot-reel[data-reel="' + i + '"]');
+    if (reel) {
+      reel.classList.remove("spinning");
+      reel.classList.add("stopped");
+    }
+  }
+  const oc = slot.outcome || {};
+  const delta = typeof oc.delta === "number" ? oc.delta : 0;
+  const deltaTxt = (delta > 0 ? "+" : "") + delta + " 分";
+  resultEl.classList.remove("hidden");
+  resultEl.className = "slot-result" + (oc.bomb ? " bomb" : (oc.jackpot ? " jackpot" : ""));
+  resultEl.innerHTML =
+    '<div class="slot-result-title">' + esc(oc.title || "拉霸完成") + "</div>" +
+    '<div class="slot-result-detail">' + esc(oc.detail || "") + "</div>" +
+    '<div class="slot-delta">' + esc(deltaTxt) + "</div>" +
+    (typeof oc.after === "number" ? '<div class="slot-after">目前 ' + oc.after.toLocaleString() + " 分</div>" : "");
+}
+
 function openItemModal(idx) {
   const me = rosterP(myId);
   if (!me || idx < 0 || idx >= me.items.length) return;
@@ -5906,6 +6254,13 @@ setInterval(() => {
       L.lastTickSec = sec;
       window.QM_SFX.voteTick(sec <= 2);
     }
+  } else if (S.phase === "slot" && S.slot) {
+    $("slot-timer-num").textContent = String(sec);
+    $("slot-timer-fill").style.width = pct + "%";
+    if (S.slot.status === "ready" && sec <= 3 && sec > 0 && sec !== L.lastTickSec) {
+      L.lastTickSec = sec;
+      window.QM_SFX.tick();
+    }
   }
 }, 100);
 
@@ -5975,7 +6330,7 @@ $("opt-quizmode").querySelectorAll(".seg-btn").forEach((b) => {
 $("opt-difficulty").querySelectorAll(".seg-btn").forEach((b) => {
   b.addEventListener("click", () => {
     if (!isHost() || !S) return;
-    if (quizModeOf() !== "classic") return;
+    if (quizModeOf() === "tw_fun") return;
     const v = b.getAttribute("data-val");
     if (!DIFF_META[v]) return;
     S.settings.difficulty = v;
@@ -6030,6 +6385,7 @@ $("btn-again").addEventListener("click", () => {
   S.mg = null;
   S.blindBox = null;
   S.minority = null;
+  S.slot = null;
   minoritySecrets = {};
   minorityDeck = [];
   S.minorityUsed = [];
@@ -6273,9 +6629,21 @@ if (DEBUG) {
       if (!DEBUG || !isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "rps") return false;
       hostMgRpsFinish(S.mg.seq);
       return true;
-    }
+    },
+    forceSlotKind: (kind) => { if (DEBUG && isHost()) forcedSlotKind = kind || null; },
+    pullSlot: () => {
+      if (!DEBUG || !isHost() || !S || S.phase !== "slot") return false;
+      hostPullSlot(S.slot && S.slot.playerId, false);
+      return true;
+    },
+    lookAtStartSlot: () => { if (board3d && board3d.lookAtStartSlot) board3d.lookAtStartSlot(); },
+    getSlotMachineLayout: () => (board3d && board3d.getSlotMachineLayout ? board3d.getSlotMachineLayout() : null)
   };
 }
+
+$("btn-slot-pull")?.addEventListener("click", () => {
+  sendIntent({ type: "slot_pull" });
+});
 
 $("btn-counter-block").addEventListener("click", () => {
   sendIntent({ type: "shield_counter", block: true });

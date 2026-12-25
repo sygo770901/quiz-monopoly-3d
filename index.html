@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="style.css?v=23">
 <script type="importmap">
 {
   "imports": {
@@ -136,7 +136,7 @@
         </div>
       </div>
       <div class="settings-summaries">
-        <p class="sub" id="quizmode-hint">題庫：台灣日常（3,000 題）＋ 台灣趣味（1,500 題），共 4,500 題。</p>
+        <p class="sub" id="quizmode-hint">題庫（綜合＋趣味優先・輕鬆派對）：台灣日常 3,000 題＋台灣趣味 1,500 題，共 4,500 題。</p>
         <p class="sub" id="settings-summary">預設：每人 5 輪，或有人先達到 2,000 分就結算。</p>
       </div>
     </div>
@@ -374,6 +374,27 @@
     </div>
   </div>
 
+  <!-- 🎰 經過起點・歡樂拉霸機 Modal (v23) -->
+  <div class="modal-backdrop hidden" id="modal-slot">
+    <div class="modal-card slot-card" id="slot-card">
+      <div class="duel-head">
+        <span class="duel-badge slot-badge" id="slot-badge">🎰 經過起點・歡樂拉霸機！</span>
+        <span class="quiz-timer-num" id="slot-timer-num">8</span>
+      </div>
+      <div class="timer-track"><div class="timer-fill slot-fill" id="slot-timer-fill"></div></div>
+      <div class="slot-player" id="slot-player">🦊 玩家</div>
+      <div class="slot-reels" id="slot-reels">
+        <div class="slot-reel" data-reel="0"><div class="slot-reel-strip" id="slot-strip-0"></div></div>
+        <div class="slot-reel" data-reel="1"><div class="slot-reel-strip" id="slot-strip-1"></div></div>
+        <div class="slot-reel" data-reel="2"><div class="slot-reel-strip" id="slot-strip-2"></div></div>
+      </div>
+      <div class="slot-legend">💎×3 加倍｜🪙×3 +300｜🎁×3 道具+100｜二連 +120｜💣×3 -150</div>
+      <button class="btn btn-primary btn-lg slot-pull-btn hidden" id="btn-slot-pull" type="button">🎰 拉桿！</button>
+      <div class="slot-wait hidden" id="slot-wait">正在等 玩家 拉霸…</div>
+      <div class="slot-result hidden" id="slot-result"></div>
+    </div>
+  </div>
+
   <!-- 觀戰起鬨貼紙列與飛過特效層 (v11) -->
   <div class="heckle-bar hidden" id="heckle-bar">
     <span class="heckle-label">起鬨</span>
@@ -411,12 +432,12 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
-<script src="bank.js?v=22"></script>
-<script src="tw-bank.js?v=22"></script>
-<script src="tw-fun-bank.js?v=22"></script>
-<script src="sfx.js?v=22"></script>
-<script src="minority-bank.js?v=22"></script>
-<script type="module" src="board3d.js?v=22"></script>
-<script type="module" src="game.js?v=22"></script>
+<script src="bank.js?v=23"></script>
+<script src="tw-bank.js?v=23"></script>
+<script src="tw-fun-bank.js?v=23"></script>
+<script src="sfx.js?v=23"></script>
+<script src="minority-bank.js?v=23"></script>
+<script type="module" src="board3d.js?v=23"></script>
+<script type="module" src="game.js?v=23"></script>
 </body>
 </html>

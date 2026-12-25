@@ -442,6 +442,35 @@
       tone(523, 0.1, "triangle", 0.1, 0.14);
       tone(659, 0.12, "triangle", 0.2, 0.15);
       tone(880, 0.22, "sine", 0.32, 0.16);
+    },
+    slotPull: function () {
+      noiseBurst(0.08, 0, 0.16);
+      tone(180, 0.09, "square", 0, 0.12, 90);
+      tone(420, 0.12, "triangle", 0.08, 0.11, 260);
+      tone(760, 0.16, "sine", 0.16, 0.1, 1180);
+    },
+    slotTick: function () {
+      tone(980, 0.035, "square", 0, 0.045);
+      tone(640, 0.03, "triangle", 0.02, 0.035);
+    },
+    slotStop: function (idx) {
+      var n = Math.max(0, Math.min(2, Number(idx) || 0));
+      tone(520 + n * 140, 0.08, "triangle", 0, 0.13);
+      tone(780 + n * 160, 0.12, "sine", 0.05, 0.12);
+    },
+    slotJackpot: function () {
+      tone(523, 0.1, "triangle", 0, 0.15);
+      tone(659, 0.1, "triangle", 0.09, 0.15);
+      tone(784, 0.12, "triangle", 0.18, 0.16);
+      tone(1046, 0.16, "sine", 0.28, 0.18);
+      tone(1318, 0.22, "sine", 0.4, 0.16);
+      tone(1568, 0.34, "triangle", 0.54, 0.16);
+    },
+    slotBomb: function () {
+      tone(420, 0.1, "sawtooth", 0, 0.12, 260);
+      tone(260, 0.14, "square", 0.1, 0.11, 140);
+      tone(140, 0.28, "sawtooth", 0.22, 0.12, 70);
+      noiseBurst(0.16, 0.18, 0.14);
     }
   };
 })();

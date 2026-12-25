@@ -420,6 +420,11 @@ input:focus { border-color: var(--primary); }
   color: #fff;
 }
 .seg-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+#opt-difficulty.is-inactive .seg-btn,
+#opt-difficulty.is-inactive .seg-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 
 /* ===== 3D Game Screen ===== */
 .screen-game {
@@ -3154,4 +3159,126 @@ input:focus { border-color: var(--primary); }
   .die-pips { padding: 10px; }
   .die-pips .pip { width: 9px; height: 9px; }
   .die-pips .pip.on.red { width: 13px; height: 13px; }
+}
+
+/* ===== v23 經過起點・歡樂拉霸機 ===== */
+.slot-card {
+  max-width: 520px;
+  width: min(94vw, 520px);
+  max-height: 90dvh;
+  overflow-y: auto;
+  border: 3px solid #f59e0b;
+  background: linear-gradient(180deg, #fff7ed, #ffffff 34%);
+  text-align: center;
+}
+.slot-badge {
+  background: linear-gradient(135deg, #dc2626, #f59e0b);
+  color: #fff;
+}
+.slot-fill { background: linear-gradient(90deg, #f59e0b, #ef4444, #facc15); }
+.slot-player {
+  margin: 8px 0 10px;
+  font-size: 18px;
+  font-weight: 900;
+  color: #9a3412;
+}
+.slot-reels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0 auto 10px;
+  max-width: 360px;
+}
+.slot-reel {
+  height: 108px;
+  border-radius: 16px;
+  border: 3px solid #f59e0b;
+  background: #fffbeb;
+  overflow: hidden;
+  box-shadow: inset 0 8px 16px rgba(146, 64, 14, 0.12);
+  position: relative;
+}
+.slot-reel-strip { will-change: transform; }
+.slot-ico {
+  height: 108px;
+  display: grid;
+  place-items: center;
+  font-size: 52px;
+  line-height: 1;
+}
+.slot-ico svg {
+  width: 58px;
+  height: 58px;
+  display: block;
+}
+.slot-reel.spinning .slot-reel-strip {
+  animation: slotSpin 0.28s linear infinite;
+}
+.slot-reel.stopped {
+  animation: slotBounce 0.28s ease-out;
+}
+.slot-legend {
+  margin: 0 0 12px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: #ffedd5;
+  color: #9a3412;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.45;
+}
+.slot-pull-btn {
+  width: 100%;
+  min-height: 54px;
+  font-size: 22px;
+  background: linear-gradient(180deg, #fb7185, #dc2626);
+  border-color: #b91c1c;
+}
+.slot-wait {
+  display: inline-block;
+  margin: 4px auto 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #fee2e2;
+  color: #9f1239;
+  font-weight: 800;
+}
+.slot-result {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: #ecfdf5;
+  color: #065f46;
+}
+.slot-result.jackpot { background: #fef3c7; color: #92400e; }
+.slot-result.bomb { background: #fee2e2; color: #991b1b; }
+.slot-result-title { font-size: 20px; font-weight: 900; }
+.slot-result-detail { margin-top: 4px; font-weight: 800; }
+.slot-delta {
+  margin-top: 6px;
+  font-family: "Baloo 2", sans-serif;
+  font-size: 32px;
+  font-weight: 800;
+}
+.slot-after { font-weight: 800; opacity: 0.85; }
+@keyframes slotSpin {
+  from { transform: translateY(0); }
+  to { transform: translateY(-540px); }
+}
+@keyframes slotBounce {
+  0% { transform: translateY(-10px); }
+  60% { transform: translateY(6px); }
+  100% { transform: translateY(0); }
+}
+@media (max-width: 640px) {
+  .slot-card { padding: 14px 12px; }
+  .slot-reel, .slot-ico { height: 92px; }
+  .slot-ico { font-size: 44px; }
+  .slot-ico svg { width: 50px; height: 50px; }
+  .slot-legend { font-size: 11px; }
+  .slot-pull-btn { min-height: 50px; font-size: 20px; }
+  @keyframes slotSpin {
+    from { transform: translateY(0); }
+    to { transform: translateY(-460px); }
+  }
 }
