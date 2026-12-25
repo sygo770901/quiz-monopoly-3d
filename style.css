@@ -3454,3 +3454,51 @@ input:focus { border-color: var(--primary); }
   .award-title { font-size: 12px; }
   .award-who { font-size: 13px; }
 }
+
+/* ===== v27: 最後衝刺 HUD 徽章與公告 ===== */
+.hud-sprint {
+  background: linear-gradient(135deg, #f97316, #dc2626);
+  border-color: #fed7aa;
+  color: #fff;
+  padding: 5px 10px;
+  flex-shrink: 0;
+  animation: sprintBadgePulse 1.2s ease-in-out infinite;
+}
+.hud-sprint.hidden { display: none; }
+@keyframes sprintBadgePulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.55); }
+  50% { box-shadow: 0 0 0 6px rgba(249, 115, 22, 0); }
+}
+.sprint-announce {
+  position: fixed;
+  left: 50%;
+  top: 38%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(92vw, 460px);
+  padding: 14px 20px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #f97316, #dc2626);
+  border: 3px solid #fde68a;
+  color: #fff;
+  box-shadow: 0 14px 40px rgba(220, 38, 38, 0.45);
+  pointer-events: none;
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+.sprint-announce.hidden { display: none; }
+.sprint-announce.run { animation: feverAnnounceIn 0.38s cubic-bezier(.2,.9,.3,1.2) 1 both; }
+.sprint-announce.fade-out { opacity: 0; transform: translateX(-50%) translateY(-14px) scale(0.95); }
+.sprint-announce .sa-icon { font-size: 30px; line-height: 1; flex-shrink: 0; }
+.sprint-announce .sa-text { display: flex; flex-direction: column; align-items: center; text-align: center; font-weight: 900; }
+.sprint-announce .sa-text b { font-size: 24px; line-height: 1.2; }
+.sprint-announce .sa-text span { font-size: 15px; }
+@media (max-width: 719px) {
+  .hud-sprint { padding: 4px 7px; font-size: 10.5px; }
+  .sprint-announce { padding: 12px 14px; gap: 6px; }
+  .sprint-announce .sa-icon { font-size: 22px; }
+  .sprint-announce .sa-text b { font-size: 20px; }
+  .sprint-announce .sa-text span { font-size: 13px; }
+}

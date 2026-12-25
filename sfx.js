@@ -466,6 +466,15 @@
       tone(1318, 0.22, "sine", 0.4, 0.16);
       tone(1568, 0.34, "triangle", 0.54, 0.16);
     },
+    sprint: function () {
+      tone(392, 0.09, "square", 0, 0.1);
+      tone(523, 0.09, "square", 0.09, 0.1);
+      tone(659, 0.09, "square", 0.18, 0.1);
+      tone(784, 0.12, "triangle", 0.27, 0.13);
+      tone(1046, 0.16, "triangle", 0.38, 0.14);
+      tone(1318, 0.34, "sine", 0.5, 0.15);
+      tone(1568, 0.3, "triangle", 0.62, 0.1);
+    },
     slotBomb: function () {
       tone(420, 0.1, "sawtooth", 0, 0.12, 260);
       tone(260, 0.14, "square", 0.1, 0.11, 140);
