@@ -1664,18 +1664,18 @@ function describeSlotOutcome(kind, p, itemId) {
     if (!p || p.score <= 0) return { title: "💎💎💎 分數加倍大獎！", detail: "目前 0 分，保底 +200 分！", jackpot: true };
     return { title: "💎💎💎 分數 ×2 加倍大獎！", detail: "目前分數加倍，最多 +600 分！", jackpot: true };
   }
-  if (kind === "coin3") return { title: "🪙🪙🪙 金幣大獎！", detail: "+300 分", jackpot: true };
+  if (kind === "coin3") return { title: "🪙🪙🪙 金幣大獎！", detail: "", jackpot: true };
   if (kind === "gift3") {
     const item = itemId && ITEMS[itemId] ? ITEMS[itemId] : null;
     return {
       title: "🎁🎁🎁 聖誕驚喜箱！",
-      detail: item ? ("隨機獲得【" + item.icon + " " + item.name + "】＋ 100 分") : "道具袋滿了，仍獲得 +100 分！",
+      detail: item ? ("隨機獲得【" + item.icon + " " + item.name + "】") : "道具袋滿了，改領分數",
       jackpot: true
     };
   }
-  if (kind === "pair") return { title: "二連中獎！", detail: "+120 分", jackpot: false };
-  if (kind === "bomb3") return { title: "💣💣💣 炸彈三連・分數倒扣！", detail: "-150 分（最低 0 分）", jackpot: false, bomb: true };
-  return { title: "沒連線・安慰獎", detail: "+50 分", jackpot: false };
+  if (kind === "pair") return { title: "二連中獎！", detail: "", jackpot: false };
+  if (kind === "bomb3") return { title: "💣💣💣 炸彈三連・分數倒扣！", detail: "最低扣到 0 分", jackpot: false, bomb: true };
+  return { title: "沒連線・安慰獎", detail: "", jackpot: false };
 }
 
 function applySlotOutcome(p, kind) {
@@ -6078,9 +6078,10 @@ function renderSlotModal() {
   const deltaTxt = (delta > 0 ? "+" : "") + delta + " 分";
   resultEl.classList.remove("hidden");
   resultEl.className = "slot-result" + (oc.bomb ? " bomb" : (oc.jackpot ? " jackpot" : ""));
+  const detail = oc.detail || "";
   resultEl.innerHTML =
     '<div class="slot-result-title">' + esc(oc.title || "拉霸完成") + "</div>" +
-    '<div class="slot-result-detail">' + esc(oc.detail || "") + "</div>" +
+    (detail ? '<div class="slot-result-detail">' + esc(detail) + "</div>" : "") +
     '<div class="slot-delta">' + esc(deltaTxt) + "</div>" +
     (typeof oc.after === "number" ? '<div class="slot-after">目前 ' + oc.after.toLocaleString() + " 分</div>" : "");
 }

@@ -3227,6 +3227,7 @@ input:focus { border-color: var(--primary); }
   font-weight: 800;
   line-height: 1.45;
 }
+.slot-legend span { white-space: nowrap; }
 .slot-pull-btn {
   width: 100%;
   min-height: 54px;

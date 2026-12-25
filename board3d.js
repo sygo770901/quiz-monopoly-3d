@@ -710,6 +710,7 @@ export class PartyBoard3D {
     this._initScene();
     this._buildTabletop();
     this._buildTiles();
+    this._buildStartPlaza();
     this._buildSlotMachine();
     this._buildCenterLandmarks();
     this._buildClouds();
@@ -1003,12 +1004,56 @@ export class PartyBoard3D {
     this.scene.add(g);
   }
 
+  _buildStartPlaza() {
+    const start = tileGridPos(0);
+    const plaza = new THREE.Group();
+    // 只往 #0 外側角落延伸，不改 #1..#39 格距，也不碰到 #1 / #39
+    plaza.position.set(start.x - 1.42, 0, start.z + 1.42);
+
+    const wood = new THREE.Mesh(
+      new THREE.BoxGeometry(3.22, 0.46, 3.22),
+      new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.55, metalness: 0.08 })
+    );
+    wood.position.y = -0.10;
+    wood.receiveShadow = true;
+    wood.castShadow = true;
+    plaza.add(wood);
+
+    const gold = new THREE.Mesh(
+      new THREE.BoxGeometry(3.02, 0.16, 3.02),
+      new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.30, metalness: 0.55 })
+    );
+    gold.position.y = 0.12;
+    gold.receiveShadow = true;
+    plaza.add(gold);
+
+    const cream = new THREE.Mesh(
+      new THREE.BoxGeometry(2.78, 0.12, 2.78),
+      new THREE.MeshStandardMaterial({ color: 0xfff7ed, roughness: 0.58, metalness: 0.03 })
+    );
+    cream.position.y = 0.22;
+    cream.receiveShadow = true;
+    plaza.add(cream);
+
+    const snow = new THREE.Mesh(
+      new THREE.BoxGeometry(2.52, 0.05, 2.52),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.86 })
+    );
+    snow.position.y = 0.29;
+    snow.receiveShadow = true;
+    plaza.add(snow);
+
+    this.scene.add(plaza);
+    this.startPlaza = plaza;
+  }
+
   _buildSlotMachine() {
     const start = tileGridPos(0);
     const group = new THREE.Group();
-    // 起點 #0 在 (-11.25, 11.25)；機台放在外側偏左，避開棋子、拱門、木屋與繞樹火車
-    group.position.set(start.x - 2.62, 0, start.z + 0.18);
+    // 縮小後的拉霸機坐在加大起點廣場外側角落，棋子仍可站在拱門下的 #0
+    group.position.set(start.x - 2.22, 0.18, start.z + 2.08);
     group.rotation.y = 0.78;
+    group.scale.setScalar(0.60);
 
     const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.38, metalness: 0.12 });
     const creamMat = new THREE.MeshStandardMaterial({ color: 0xfff7ed, roughness: 0.46, metalness: 0.04 });
@@ -1018,14 +1063,6 @@ export class PartyBoard3D {
       color: 0xe0f2fe, roughness: 0.08, metalness: 0.15, transparent: true, opacity: 0.22
     });
     const metalMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.22, metalness: 0.82 });
-
-    const snow = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.18, 1.28, 0.12, 18),
-      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.9 })
-    );
-    snow.position.y = 0.18;
-    snow.receiveShadow = true;
-    group.add(snow);
 
     const base = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.22, 1.08), goldMat);
     base.position.y = 0.34;
@@ -1197,10 +1234,13 @@ export class PartyBoard3D {
   lookAtStartSlot() {
     this.followActive = false;
     this.manualPause = true;
-    this.target.set(-12.55, 0.95, 11.15);
-    this.yaw = 0.62;
-    this.pitch = 0.70;
-    this.radius = 8.8;
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
+    const portrait = (w / Math.max(1, h)) < 0.85;
+    this.target.set(portrait ? -12.95 : -12.45, portrait ? 0.62 : 0.70, portrait ? 12.55 : 12.15);
+    this.yaw = portrait ? 0.70 : 0.58;
+    this.pitch = portrait ? 0.74 : 0.68;
+    this.radius = portrait ? 11.2 : 8.1;
     this._updateCamera();
   }
 
@@ -1211,6 +1251,8 @@ export class PartyBoard3D {
       x: sm.group.position.x,
       y: sm.group.position.y,
       z: sm.group.position.z,
+      scale: sm.group.scale.x,
+      plaza: !!this.startPlaza,
       spinning: !!sm.spinning,
       reels: sm.reels.map((r) => r.angle)
     };
