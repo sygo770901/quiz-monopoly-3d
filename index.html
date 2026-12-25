@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=28">
+<link rel="stylesheet" href="style.css?v=29">
 <script type="importmap">
 {
   "imports": {
@@ -17,6 +17,44 @@
   }
 }
 </script>
+<style>
+/* ===== v29 角色技能說明 ===== */
+.skill-preview {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #fff7ed, #fef3c7);
+  border: 1px solid #fcd34d;
+  color: #7c2d12;
+  font-size: 13.5px;
+  line-height: 1.5;
+  font-weight: 600;
+  max-width: 100%;
+  box-sizing: border-box;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+.skill-preview.hidden { display: none; }
+.skill-preview .sk-tag {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  background: #ea580c;
+  border-radius: 999px;
+  padding: 2px 8px;
+  margin-top: 1px;
+  white-space: nowrap;
+}
+.skill-preview .sk-text { flex: 1 1 auto; min-width: 0; }
+.skill-preview .sk-seg { white-space: nowrap; }
+@media (max-width: 420px) {
+  .skill-preview { font-size: 13px; padding: 8px 10px; gap: 6px; }
+}
+</style>
 </head>
 <body>
 
@@ -95,6 +133,7 @@
       </div>
       <div class="setting-label">3D 棋子造型（8 種可愛動物，不可與他人重複）</div>
       <div class="shape-grid" id="shape-grid"></div>
+      <div class="skill-preview" id="skill-preview" aria-live="polite"></div>
       <div class="setting-label" style="margin-top:10px">棋子顏色（10 色，不可與他人重複）</div>
       <div class="color-grid" id="color-grid"></div>
     </div>
@@ -133,6 +172,13 @@
           <button type="button" class="seg-btn active" data-val="2000">2,000 分</button>
           <button type="button" class="seg-btn" data-val="3000">3,000 分</button>
           <button type="button" class="seg-btn" data-val="0">不限</button>
+        </div>
+      </div>
+      <div class="setting-group">
+        <div class="setting-label">角色技能</div>
+        <div class="seg-row" id="opt-skills">
+          <button type="button" class="seg-btn active" data-val="on">開啟</button>
+          <button type="button" class="seg-btn" data-val="off">關閉</button>
         </div>
       </div>
       <div class="settings-summaries">
@@ -440,12 +486,12 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
-<script src="bank.js?v=28"></script>
-<script src="tw-bank.js?v=28"></script>
-<script src="tw-fun-bank.js?v=28"></script>
-<script src="sfx.js?v=28"></script>
-<script src="minority-bank.js?v=28"></script>
-<script type="module" src="board3d.js?v=28"></script>
-<script type="module" src="game.js?v=28"></script>
+<script src="bank.js?v=29"></script>
+<script src="tw-bank.js?v=29"></script>
+<script src="tw-fun-bank.js?v=29"></script>
+<script src="sfx.js?v=29"></script>
+<script src="minority-bank.js?v=29"></script>
+<script type="module" src="board3d.js?v=29"></script>
+<script type="module" src="game.js?v=29"></script>
 </body>
 </html>
