@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=24";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=25";
 
 /* =========================================================
    大富翁搶答競速 3D — 完整多人連線與遊戲主引擎
@@ -876,12 +876,94 @@ function hostOnPresence(prev, p) {
   if (S.status === "playing") {
     const before = S.roster.length;
     const curId = currentTurnPlayer()?.id;
+    const leavingPlayers = S.roster.filter((r) => !r.isBot && !p[r.id]).map((leaving) => ({
+      id: leaving.id,
+      name: leaving && leaving.name ? leaving.name : "玩家"
+    }));
+
+    leavingPlayers.forEach((leaving) => {
+      const playerId = leaving.id;
+      buzzPending = buzzPending.filter((b) => b.id !== playerId);
+      // DUEL 結算需在移除名單前進行，才能沿用既有勝負與暱稱
+      if (S.phase === "quiz" && S.q && S.q.phase === "answer" && S.q.answering === playerId && S.q.mode === "DUEL") {
+        stopHostTimer();
+        clearBotTimers();
+        hostAnswer(playerId, -1, S.q.seq, S.q.round);
+      }
+    });
+
     S.roster = S.roster.filter((r) => r.isBot || !!p[r.id]);
     if (S.roster.length !== before) {
       if (!S.roster.length) {
         hostEnd("所有玩家已離開");
         return;
       }
+
+      if (S.phase === "quiz" && S.q) {
+        leavingPlayers.forEach((leaving) => {
+          const playerId = leaving.id;
+          const leavingName = leaving.name || "玩家";
+          if (!S.q) return;
+          if (S.q.phase === "answer" && S.q.answering === playerId) {
+            stopHostTimer();
+            clearBotTimers();
+            if (S.q.mode === "SOLO") {
+              S.q.phase = "reveal";
+              S.q.winnerId = null;
+              S.q.pointsAwarded = 0;
+              S.q.dur = REVEAL_MS;
+              S.q.remain = REVEAL_MS;
+              setBanner("🔌 " + leavingName + " 離線，公佈答案！");
+              setHostTimer(REVEAL_MS, finishQuiz);
+            } else if (S.q.mode !== "DUEL") {
+              if (!S.q.locked.includes(playerId)) S.q.locked.push(playerId);
+              const remaining = S.roster.filter((r) => !S.q.locked.includes(r.id));
+              if (!remaining.length) {
+                S.q.phase = "reveal";
+                S.q.winnerId = null;
+                S.q.pointsAwarded = 0;
+                S.q.dur = REVEAL_MS;
+                S.q.remain = REVEAL_MS;
+                setBanner("🔌 " + leavingName + " 離線，已無可搶答玩家，公佈答案！");
+                setHostTimer(REVEAL_MS, finishQuiz);
+              } else {
+                S.q.phase = "buzz";
+                S.q.answering = null;
+                S.q.chosenOpt = -1;
+                S.q.eliminated = [];
+                S.q.round = (S.q.round || 1) + 1;
+                S.q.dur = BUZZ_MS;
+                S.q.remain = BUZZ_MS;
+                buzzPending = [];
+                if (buzzWinTimer) { clearTimeout(buzzWinTimer); buzzWinTimer = null; }
+                setBanner("🔌 " + leavingName + " 離線！重新開放搶答！");
+                setHostTimer(BUZZ_MS, hostBuzzTimeout);
+                scheduleBotBuzzes();
+              }
+            }
+          }
+        });
+
+        if (S.q && S.q.phase === "buzz") {
+          const remainingBuzz = S.roster.filter((r) => !(S.q.locked || []).includes(r.id));
+          if (!remainingBuzz.length) {
+            stopHostTimer();
+            clearBotTimers();
+            if (buzzWinTimer) { clearTimeout(buzzWinTimer); buzzWinTimer = null; }
+            buzzPending = [];
+            const lastLeaving = leavingPlayers[leavingPlayers.length - 1];
+            const leavingName = lastLeaving && lastLeaving.name ? lastLeaving.name : "玩家";
+            S.q.phase = "reveal";
+            S.q.winnerId = null;
+            S.q.pointsAwarded = 0;
+            S.q.dur = REVEAL_MS;
+            S.q.remain = REVEAL_MS;
+            setBanner("🔌 " + leavingName + " 離線，已無可搶答玩家，公佈答案！");
+            setHostTimer(REVEAL_MS, finishQuiz);
+          }
+        }
+      }
+
       const stillHasCur = S.roster.some((r) => r.id === curId);
       S.turnIdx = S.turnIdx % S.roster.length;
       if (!stillHasCur && S.phase === "turn_ready") {
@@ -951,9 +1033,9 @@ function onIntent(m) {
     if (S.phase !== "turn_ready" || currentTurnPlayer()?.id !== m.from) return;
     hostUseItem(m.from, m.idx, m.targetId, m.val);
   } else if (m.type === "buzz") {
-    hostBuzz(m.from, m.rt || 9999);
+    hostBuzz(m.from, m.rt || 9999, m.seq, m.round);
   } else if (m.type === "answer") {
-    hostAnswer(m.from, m.opt);
+    hostAnswer(m.from, m.opt, m.seq, m.round);
   } else if (m.type === "use_live_item") {
     hostUseLiveItem(m.from, m.itemId);
   } else if (m.type === "shield_counter") {
@@ -3115,7 +3197,8 @@ function hostStartQuiz(mode, activePlayerId, catIdx, basePts, duelInfo, forcedNo
   if (mode === "SOLO") {
     applyFiftyFiftyIfArmed(activePlayerId);
     setBanner((forcedNote ? forcedNote + " " : "") + "🎯 " + nameOf(activePlayerId) + " 個人獨享題" + (catIdx != null && CATS[catIdx] ? "（" + CATS[catIdx].name + "）" : "") + "！");
-    setHostTimer(SOLO_MS, () => hostAnswer(activePlayerId, -1));
+    const qSeq = S.q.seq, qRound = S.q.round;
+    setHostTimer(SOLO_MS, () => hostAnswer(activePlayerId, -1, qSeq, qRound));
     pushState();
     scheduleBotAnswerIfNeeded(activePlayerId);
   } else {
@@ -3141,17 +3224,24 @@ function applyFiftyFiftyIfArmed(playerId) {
   S.q.eliminated = shuffle(wrongIndices).slice(0, 2);
 }
 
-function hostBuzz(playerId, rt) {
+function hostBuzz(playerId, rt, seq, round) {
   const q = S.q;
   if (!q || q.phase !== "buzz") return;
+  if (seq != null && seq !== q.seq) return;
+  if (round != null && round !== q.round) return;
   if (q.mode === "DUEL" && q.duel && playerId !== q.duel.challengerId && playerId !== q.duel.opponentId) return;
   if (q.locked.includes(playerId)) return;
+  if (q.round === 1 && Array.isArray(q.frozenIds) && q.frozenIds.includes(playerId)) return;
   if (buzzPending.some((b) => b.id === playerId)) return;
   buzzPending.push({ id: playerId, rt: Math.max(0, Number(rt) || 9999) });
   if (!buzzWinTimer) {
+    const qSeq = q.seq, qRound = q.round;
     buzzWinTimer = setTimeout(() => {
       buzzWinTimer = null;
-      if (!S || !S.q || S.q.phase !== "buzz" || !buzzPending.length) return;
+      if (!S || !S.q || S.q.seq !== qSeq || S.q.round !== qRound || S.q.phase !== "buzz" || !buzzPending.length) {
+        buzzPending = [];
+        return;
+      }
       buzzPending.sort((a, b) => a.rt - b.rt);
       const winner = buzzPending[0];
       buzzPending = [];
@@ -3164,7 +3254,7 @@ function hostBuzz(playerId, rt) {
       S.q.remain = ANS_MS;
       applyFiftyFiftyIfArmed(winner.id);
       setBanner("⚡ " + nameOf(winner.id) + " 搶答成功！請作答！");
-      setHostTimer(ANS_MS, () => hostAnswer(winner.id, -1));
+      setHostTimer(ANS_MS, () => hostAnswer(winner.id, -1, qSeq, qRound));
       pushState();
       scheduleBotAnswerIfNeeded(winner.id);
     }, BUZZ_WINDOW);
@@ -3184,9 +3274,11 @@ function hostBuzzTimeout() {
   pushState();
 }
 
-function hostAnswer(playerId, opt) {
+function hostAnswer(playerId, opt, seq, round) {
   const q = S.q;
   if (!q || q.phase !== "answer" || q.answering !== playerId) return;
+  if (seq != null && seq !== q.seq) return;
+  if (round != null && round !== q.round) return;
   stopHostTimer();
   clearBotTimers();
   const p = rosterP(playerId);
@@ -4672,7 +4764,7 @@ function renderQuizModal() {
       optsGrid.querySelectorAll(".opt-btn").forEach((b) => {
         b.addEventListener("click", () => {
           const opt = Number(b.getAttribute("data-opt"));
-          sendIntent({ type: "answer", opt });
+          sendIntent({ type: "answer", opt, seq: S.q.seq, round: S.q.round });
         });
       });
     }
@@ -6441,7 +6533,7 @@ $("btn-buzz").addEventListener("click", () => {
   L.buzzedKey = buzzKey;
   const rt = Math.max(1, Math.round(performance.now() - L.openedAt));
   renderQuizModal();
-  sendIntent({ type: "buzz", rt });
+  sendIntent({ type: "buzz", rt, seq: S.q.seq, round: S.q.round });
 });
 
 /* ---------- 分享連結自動帶入房號 ---------- */
