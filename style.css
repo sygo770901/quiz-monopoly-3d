@@ -392,6 +392,12 @@ input:focus { border-color: var(--primary); }
   margin-top: 6px;
   line-height: 1.4;
 }
+.settings-summaries {
+  margin-top: 8px;
+}
+.settings-summaries .sub {
+  margin: 4px 0 0;
+}
 .seg-row {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -1349,11 +1355,9 @@ input:focus { border-color: var(--primary); }
   border-radius: 16px 16px 0 0;
 }
 .room-start-wrap #wait-host-hint {
-  margin-top: 8px;
-  font-weight: 800;
-  color: #9a3412;
-  line-height: 1.45;
-  padding: 0 6px;
+  margin-top: 6px;
+  font-weight: 700;
+  color: #475569;
 }
 
 .btn-ready {

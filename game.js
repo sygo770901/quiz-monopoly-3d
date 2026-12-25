@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape } from "./board3d.js?v=21";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape } from "./board3d.js?v=22";
 
 /* =========================================================
    大富翁搶答競速 3D — 完整多人連線與遊戲主引擎
@@ -90,11 +90,6 @@ const BANK_QUESTIONS = (window.BANK && window.BANK.qs) ? window.BANK.qs : [];
 const TW_FUN_LEN = TW_FUN_QUESTIONS.length;
 const TW_LEN = TW_QUESTIONS.length;
 const EASY_BANK_LEN = BANK_QUESTIONS.reduce((n, q) => n + (q && q[1] === 0 ? 1 : 0), 0);
-const TW_FUN_PACK_LEN = TW_FUN_QUESTIONS.reduce((acc, q) => {
-  const pack = q && q[8];
-  if (pack === "meme" || pack === "food" || pack === "retro") acc[pack]++;
-  return acc;
-}, { meme: 0, food: 0, retro: 0 });
 const TW_FUN_START = 0;
 const TW_START = TW_FUN_LEN;
 const BANK_START = TW_FUN_LEN + TW_LEN;
@@ -2729,6 +2724,10 @@ function quizModeOf() {
   return "mix";
 }
 
+function fmtBankCount(n) {
+  return Number(n || 0).toLocaleString("en-US");
+}
+
 function quizModeHintText() {
   const mode = quizModeOf();
   const diff = (S && S.settings && S.settings.difficulty) || "easy";
@@ -2737,16 +2736,22 @@ function quizModeHintText() {
   const bank = BANK_QUESTIONS.length;
   const easyBank = EASY_BANK_LEN;
   if (mode === "tw_fun") {
-    return "題庫：台灣趣味(" + fun + "題)：迷因(" + TW_FUN_PACK_LEN.meme + ")・美食(" + TW_FUN_PACK_LEN.food + ")・懷舊(" + TW_FUN_PACK_LEN.retro + ")";
+    return "題庫：台灣趣味專場（" + fmtBankCount(fun) + " 題，含迷因・美食・懷舊）。";
   }
   if (mode === "classic") {
-    if (diff === "mix") return "題庫：台灣日常(" + tw + "題)＋精選百科(" + easyBank + "題) 共" + (tw + easyBank) + "題";
-    if (diff === "hard") return "題庫：百科挑戰(" + bank + "題)";
-    return "題庫：台灣日常(" + tw + "題)";
+    if (diff === "mix") {
+      return "題庫：台灣日常（" + fmtBankCount(tw) + " 題）＋ 精選百科（" + fmtBankCount(easyBank) + " 題），共 " + fmtBankCount(tw + easyBank) + " 題。";
+    }
+    if (diff === "hard") return "題庫：百科挑戰（" + fmtBankCount(bank) + " 題）。";
+    return "題庫：台灣日常（" + fmtBankCount(tw) + " 題）。";
   }
-  if (diff === "mix") return "題庫：台灣日常(" + tw + "題)＋精選百科(" + easyBank + "題)＋台灣趣味(" + fun + "題) 共" + (tw + easyBank + fun) + "題";
-  if (diff === "hard") return "題庫：百科挑戰(" + bank + "題)＋台灣趣味(" + fun + "題) 共" + (bank + fun) + "題";
-  return "題庫：台灣日常(" + tw + "題)＋台灣趣味(" + fun + "題) 共" + (tw + fun) + "題";
+  if (diff === "mix") {
+    return "題庫：台灣日常（" + fmtBankCount(tw) + " 題）＋ 精選百科（" + fmtBankCount(easyBank) + " 題）＋ 台灣趣味（" + fmtBankCount(fun) + " 題），共 " + fmtBankCount(tw + easyBank + fun) + " 題。";
+  }
+  if (diff === "hard") {
+    return "題庫：百科挑戰（" + fmtBankCount(bank) + " 題）＋ 台灣趣味（" + fmtBankCount(fun) + " 題），共 " + fmtBankCount(bank + fun) + " 題。";
+  }
+  return "題庫：台灣日常（" + fmtBankCount(tw) + " 題）＋ 台灣趣味（" + fmtBankCount(fun) + " 題），共 " + fmtBankCount(tw + fun) + " 題。";
 }
 
 function isFunQuestionIdx(i) { return i >= TW_FUN_START && i < TW_START; }
@@ -4160,6 +4165,8 @@ function renderWaitingRoom() {
 
   const rTxt = S.settings.maxRounds > 0 ? "每人 " + S.settings.maxRounds + " 輪" : "輪數不限";
   const tTxt = S.settings.targetScore > 0 ? "先達 " + S.settings.targetScore.toLocaleString() + " 分" : "分數不限";
+  const quizHint = $("quizmode-hint");
+  if (quizHint) quizHint.textContent = quizModeHintText();
   $("settings-summary").textContent = "結算：" + rTxt + "，或 " + tTxt + "。";
 
   const joiners = humans.filter((h) => h.id !== S.hostId);
@@ -4167,7 +4174,6 @@ function renderWaitingRoom() {
   const startBtn = $("btn-start-game");
   const readyBtn = $("btn-ready");
 
-  const bankHint = quizModeHintText();
   if (isHost()) {
     startBtn.classList.remove("hidden");
     readyBtn.classList.add("hidden");
@@ -4175,18 +4181,23 @@ function renderWaitingRoom() {
       startBtn.disabled = true;
       const readyCount = joiners.length - unready.length;
       startBtn.textContent = "⏳ 等待玩家準備 (" + readyCount + "/" + joiners.length + ")";
+      $("wait-host-hint").textContent = "⏳ 等待 " + unready.length + " 位玩家按「準備」（" + unready.map((h) => h.name).join("、") + "）";
     } else {
       startBtn.disabled = false;
       startBtn.textContent = "🚀 開始遊戲！";
+      $("wait-host-hint").textContent = joiners.length > 0
+        ? "✅ 所有玩家都已準備完成，可以開局囉！"
+        : "可直接開局（也可以加電腦對手或分享連結邀朋友）";
     }
-    $("wait-host-hint").textContent = bankHint;
   } else {
     startBtn.classList.add("hidden");
     readyBtn.classList.remove("hidden");
     const myReady = !!readyMap[myId];
     readyBtn.classList.toggle("is-ready", myReady);
     readyBtn.textContent = myReady ? "✅ 已準備（點此取消）" : "✅ 我準備好了！";
-    $("wait-host-hint").textContent = bankHint;
+    $("wait-host-hint").textContent = myReady
+      ? "你已準備完成！等待房主按下「開始遊戲」…"
+      : "選好棋子後，請按下上方「✅ 我準備好了！」";
   }
 }
 
