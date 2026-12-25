@@ -392,11 +392,11 @@ input:focus { border-color: var(--primary); }
   margin-top: 6px;
   line-height: 1.4;
 }
-#settings-card #quizmode-hint {
+.settings-summaries {
   margin-top: 8px;
 }
-#settings-card #settings-summary {
-  margin-top: 2px;
+.settings-summaries .sub {
+  margin: 4px 0 0;
 }
 .seg-row {
   display: grid;
