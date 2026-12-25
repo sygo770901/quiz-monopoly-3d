@@ -4016,3 +4016,51 @@ input:focus { border-color: var(--primary); }
   .die3d-scene, .die3d { width: 64px; height: 64px; }
   .die-shadow { width: 56px; height: 15px; }
 }
+
+
+/* v30 homepage cover */
+.hero-cover {
+  margin: 12px auto 0;
+  padding: 6px;
+  max-width: 640px;
+  border-radius: 22px;
+  background: #fffaf3;
+  border: 3px solid #f3d7b0;
+  box-shadow: 0 10px 24px rgba(120, 72, 32, 0.16);
+  overflow: hidden;
+}
+.hero-cover img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 16px;
+}
+@media (max-width: 430px) {
+  .hero-cover { margin-top: 8px; padding: 4px; border-radius: 18px; }
+  .hero-cover img { border-radius: 13px; }
+}
+
+.catpick-section {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #64748b;
+  text-align: left;
+}
+.catpick-btn {
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.25;
+}
+.catpick-btn[data-group="fun"] {
+  font-size: 12px;
+  padding: 9px 4px;
+}
+@media (max-width: 430px) {
+  .catpick-grid { gap: 6px; }
+  .catpick-btn { font-size: 12px; padding: 8px 3px; }
+  .catpick-btn[data-group="fun"] { font-size: 11px; }
+}

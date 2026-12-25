@@ -1,7 +1,7 @@
 import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=25";
 
 /* =========================================================
-   大富翁搶答競速 3D — 完整多人連線與遊戲主引擎
+   動物大富翁問答派對 — 完整多人連線與遊戲主引擎
    Supabase Realtime (Broadcast + Presence，房主為權威裁判)
    ========================================================= */
 
@@ -1689,7 +1689,7 @@ function hostStartCatPick(playerId, basePts) {
   if (p.isBot) {
     addBotTimer(1100, () => {
       if (S && S.phase === "cat_pick" && S.catPick && S.catPick.playerId === p.id) {
-        hostConfirmCatPick(p.id, Math.floor(Math.random() * CATS.length));
+        hostConfirmCatPick(p.id, randomCategoryPickForMode());
       }
     });
   }
@@ -1701,8 +1701,7 @@ function hostConfirmCatPick(playerId, catIdx) {
   clearBotTimers();
   const basePts = S.catPick.basePts || 150;
   S.catPick = null;
-  const validCat = (catIdx != null && Number(catIdx) >= 0 && Number(catIdx) < CATS.length) ? Number(catIdx) : null;
-  hostStartQuiz("SOLO", playerId, validCat, basePts);
+  hostStartQuiz("SOLO", playerId, normalizeCategoryPick(catIdx), basePts);
 }
 
 function hostTriggerTile(playerId, tileIdx, chainDepth) {
@@ -1794,9 +1793,7 @@ function hostTriggerTile(playerId, tileIdx, chainDepth) {
   }
 
   if (tile.type === "CATEGORY") {
-    const catCount = (CATS && CATS.length) ? CATS.length : 9;
-    const catIdx = Math.floor(Math.random() * catCount);
-    hostStartQuiz("CATEGORY", p.id, catIdx, 180);
+    hostStartQuiz("CATEGORY", p.id, randomCategoryPickForMode(), 180);
     return;
   }
 
@@ -2751,15 +2748,15 @@ function hostStartMgDice2(starterId) {
     kind: "dice2",
     sub: "dice2_roll",
     starterId,
-    dur: 5000,
-    remain: 5000,
+    dur: 10000,
+    remain: 10000,
     rolls: {},
     rollSeq: 0,
     winners: [],
     awardEach: 0
   };
-  setBanner("🎲 小遊戲：兩顆骰子比大小！5 秒內擲出最高點數拿 +150 分！");
-  setHostTimer(5000, () => hostMgDice2Finish(seq));
+  setBanner("🎲 小遊戲：兩顆骰子比大小！10 秒內擲出最高點數拿 +150 分！");
+  setHostTimer(10000, () => hostMgDice2Finish(seq));
   pushState();
   S.roster.filter((r) => r.isBot).forEach((bot) => {
     const delay = 800 + Math.floor(Math.random() * 1400);
@@ -3726,8 +3723,107 @@ function resetUsedFor(pred) {
   S.usedQs = (S.usedQs || []).filter((i) => !pred(i));
 }
 
+const FUN_CAT_BASE = 100;
+const TW_FUN_SUBCATS = Array.isArray(window.TW_FUN_SUBCATS) ? window.TW_FUN_SUBCATS : [];
+const TW_FUN_SUBCAT = Array.isArray(window.TW_FUN_SUBCAT) ? window.TW_FUN_SUBCAT : [];
+
+function isClassicCatPick(catIdx) {
+  const n = Number(catIdx);
+  return Number.isInteger(n) && n >= 0 && n < CATS.length;
+}
+
+function isFunSubPick(catIdx) {
+  const n = Number(catIdx);
+  return Number.isInteger(n) && n >= FUN_CAT_BASE && n < FUN_CAT_BASE + TW_FUN_SUBCATS.length;
+}
+
+function funSubIndexOfPick(catIdx) {
+  return Number(catIdx) - FUN_CAT_BASE;
+}
+
+function funSubOfQuestionIdx(i) {
+  if (!isFunQuestionIdx(i)) return -1;
+  const sub = TW_FUN_SUBCAT[i - TW_FUN_START];
+  return Number.isInteger(sub) ? sub : -1;
+}
+
+function categoryPickLabel(catIdx) {
+  if (isFunSubPick(catIdx)) {
+    const sub = TW_FUN_SUBCATS[funSubIndexOfPick(catIdx)];
+    return sub ? (sub.emoji + " " + sub.name) : "台灣趣味分類";
+  }
+  if (isClassicCatPick(catIdx) && CATS[catIdx]) return CATS[catIdx].name;
+  return "分類";
+}
+
+function categoryBankSubtitle(mode) {
+  if (mode === "classic") return "目前題庫：經典原題庫";
+  if (mode === "tw_fun") return "目前題庫：台灣趣味專場";
+  return "目前題庫：綜合＋台灣趣味優先";
+}
+
+function categoryPickChoices(mode) {
+  const classic = CATS.map((c, ci) => ({ code: ci, label: (CAT_ICONS[ci] || "🏷️") + " " + c.name, group: "classic" }));
+  const fun = TW_FUN_SUBCATS.map((c, i) => ({ code: FUN_CAT_BASE + i, label: c.emoji + " " + c.name, group: "fun" }));
+  if (mode === "classic") return classic;
+  if (mode === "tw_fun") return fun;
+  return classic.concat(fun);
+}
+
+function mapClassicCatToFunPick(catIdx) {
+  const map = { 0: 0, 1: 5, 2: 5, 3: 0, 4: 3, 5: 1, 6: 5, 7: 4, 8: 3 };
+  const sub = map[catIdx];
+  if (sub == null || !TW_FUN_SUBCATS[sub]) return null;
+  return FUN_CAT_BASE + sub;
+}
+
+function normalizeCategoryPick(catIdx) {
+  if (catIdx == null || catIdx === "") return null;
+  const n = Number(catIdx);
+  if (!Number.isFinite(n) || n < 0) return null;
+  const mode = quizModeOf();
+  if (mode === "classic") return isClassicCatPick(n) ? n : null;
+  if (mode === "tw_fun") {
+    if (isFunSubPick(n)) return n;
+    if (isClassicCatPick(n)) return mapClassicCatToFunPick(n);
+    return null;
+  }
+  if (isClassicCatPick(n) || isFunSubPick(n)) return n;
+  return null;
+}
+
+function randomCategoryPickForMode() {
+  const choices = categoryPickChoices(quizModeOf());
+  if (!choices.length) return Math.floor(Math.random() * CATS.length);
+  return choices[Math.floor(Math.random() * choices.length)].code;
+}
+
+function collectFunSubPool(subIdx, unusedOnly) {
+  const used = unusedOnly ? new Set(S.usedQs || []) : null;
+  const pool = [];
+  for (let i = TW_FUN_START; i < TW_START; i++) {
+    if (funSubOfQuestionIdx(i) !== subIdx) continue;
+    if (used && used.has(i)) continue;
+    pool.push(i);
+  }
+  return pool;
+}
+
+function pickFunSubQuestion(subIdx) {
+  let pool = collectFunSubPool(subIdx, true);
+  if (!pool.length) {
+    resetUsedFor(isFunQuestionIdx);
+    pool = collectFunSubPool(subIdx, false);
+  }
+  if (!pool.length) pool = collectQuestionPool(isFunQuestionIdx, null, false);
+  return pickFromQuestionPools([pool]);
+}
+
 function pickQuestionIdx(catIdx) {
   const mode = quizModeOf();
+  if (isFunSubPick(catIdx) && TW_FUN_LEN > 0 && mode !== "classic") {
+    return pickFunSubQuestion(funSubIndexOfPick(catIdx));
+  }
   if (mode === "tw_fun" && TW_FUN_LEN > 0) {
     let pool = collectQuestionPool(isFunQuestionIdx, catIdx, true);
     if (!pool.length) pool = collectQuestionPool(isFunQuestionIdx, null, true);
@@ -3780,7 +3876,10 @@ function funPackOf(qq) {
 
 function quizCatHtml(qq, forcedNote) {
   const cat = (qq && CATS[qq[0]]) || { name: "分類" };
-  let html = "分類：" + esc((CAT_ICONS[qq[0]] || "🏷️") + " " + cat.name);
+  const pickedFun = S && S.q && isFunSubPick(S.q.catIdx) ? TW_FUN_SUBCATS[funSubIndexOfPick(S.q.catIdx)] : null;
+  let html = pickedFun
+    ? ("分類：" + esc(pickedFun.emoji + " " + pickedFun.name))
+    : ("分類：" + esc((CAT_ICONS[qq[0]] || "🏷️") + " " + cat.name));
   const pack = funPackOf(qq);
   if (pack) html += ' <span class="quiz-pack-pill">' + esc(pack.emoji + " " + pack.label) + "</span>";
   if (forcedNote) html += " · 🎯 指定出題";
@@ -3834,7 +3933,7 @@ function hostStartQuiz(mode, activePlayerId, catIdx, basePts, duelInfo, forcedNo
 
   if (mode === "SOLO") {
     applyFiftyFiftyIfArmed(activePlayerId);
-    setBanner((forcedNote ? forcedNote + " " : "") + "🎯 " + nameOf(activePlayerId) + " 個人獨享題" + (catIdx != null && CATS[catIdx] ? "（" + CATS[catIdx].name + "）" : "") + "！");
+    setBanner((forcedNote ? forcedNote + " " : "") + "🎯 " + nameOf(activePlayerId) + " 個人獨享題" + (catIdx != null ? "（" + categoryPickLabel(catIdx) + "）" : "") + "！");
     const qSeq = S.q.seq, qRound = S.q.round;
     setHostTimer(SOLO_MS, () => hostAnswer(activePlayerId, -1, qSeq, qRound));
     pushState();
@@ -3845,7 +3944,7 @@ function hostStartQuiz(mode, activePlayerId, catIdx, basePts, duelInfo, forcedNo
     const label = mode === "DUEL"
       ? ("⚔️ 1v1 單挑！" + nameOf(duelInfo.challengerId) + " vs " + nameOf(duelInfo.opponentId) + "（押注 " + duelInfo.stake + " 分）")
       : (mode === "CATEGORY"
-        ? ((forcedNote ? "" : "🎲 隨機抽中") + "【" + ((CATS[catIdx] && CATS[catIdx].name) || "分類") + "】主題搶答！")
+        ? ((forcedNote ? "" : "🎲 隨機抽中") + "【" + categoryPickLabel(catIdx) + "】主題搶答！")
         : (basePts >= 250 ? "超級搶答（+250 分）！" : "全場搶答！"));
     setBanner((forcedNote ? forcedNote + " " : "") + (mode === "DUEL" ? "" : "⚡ ") + label);
     setHostTimer(BUZZ_MS, hostBuzzTimeout);
@@ -5417,9 +5516,10 @@ function renderQuizModal() {
   }
 
   const isDuel = q.mode === "DUEL" && q.duel;
+  const categoryBadgeName = isFunSubPick(q.catIdx) ? categoryPickLabel(q.catIdx) : cat.name;
   const badgeText = isDuel
     ? ("⚔️ 1v1 單挑：" + nameOf(q.duel.challengerId) + " vs " + nameOf(q.duel.opponentId))
-    : (q.mode === "SOLO" ? "🎯 個人獨享題" : (q.mode === "CATEGORY" ? "🎲 隨機分類・" + cat.name : (q.basePts >= 250 ? "⚡ 超級搶答" : "⚡ 全場搶答")));
+    : (q.mode === "SOLO" ? "🎯 個人獨享題" : (q.mode === "CATEGORY" ? "🎲 隨機分類・" + categoryBadgeName : (q.basePts >= 250 ? "⚡ 超級搶答" : "⚡ 全場搶答")));
   $("quiz-badge").textContent = badgeText;
   $("quiz-badge").style.background = isDuel ? "#e11d48" : (q.mode === "SOLO" ? "#0ea5e9" : (q.mode === "CATEGORY" ? cat.color : "#ef4444"));
   const myFever = me && (me.streak || 0) >= 3 && !isDuel;
@@ -5990,15 +6090,24 @@ function renderCatPickModal() {
   const body = $("catpick-body");
   if (!isPicker) {
     $("catpick-title").textContent = nameOf(cp.playerId) + " 正在挑選獨享題目類別…";
-    $("catpick-sub").textContent = "稍候馬上開始作答！";
+    $("catpick-sub").textContent = categoryBankSubtitle(quizModeOf()) + " · 稍候馬上開始作答！";
     body.innerHTML = "";
     return;
   }
+  const mode = quizModeOf();
   $("catpick-title").textContent = "選擇你最拿手的題目類別！";
-  $("catpick-sub").textContent = "6 秒內未選將自動隨機出題";
-  body.innerHTML =
-    CATS.map((c, ci) => '<button type="button" class="catpick-btn" data-cat="' + ci + '">' + (CAT_ICONS[ci] || "🏷️") + " " + esc(c.name) + "</button>").join("") +
-    '<button type="button" class="catpick-btn random" data-cat="-1">🎲 隨機出題</button>';
+  $("catpick-sub").textContent = categoryBankSubtitle(mode) + " · 6 秒內未選將自動隨機出題";
+  const choices = categoryPickChoices(mode);
+  let html = "";
+  if (mode === "mix") html += '<div class="catpick-section">經典 9 大類</div>';
+  choices.forEach((c, i) => {
+    if (mode === "mix" && c.group === "fun" && (i === 0 || choices[i - 1].group !== "fun")) {
+      html += '<div class="catpick-section">台灣趣味分類</div>';
+    }
+    html += '<button type="button" class="catpick-btn" data-cat="' + c.code + '" data-group="' + c.group + '">' + esc(c.label) + "</button>";
+  });
+  html += '<button type="button" class="catpick-btn random" data-cat="-1">🎲 隨機出題</button>';
+  body.innerHTML = html;
   body.querySelectorAll("[data-cat]").forEach((b) => {
     b.addEventListener("click", () => {
       const v = Number(b.getAttribute("data-cat"));
@@ -7575,7 +7684,7 @@ $("btn-copy-link").addEventListener("click", async () => {
 $("btn-native-share").addEventListener("click", async () => {
   if (!R || !navigator.share) return;
   try {
-    await navigator.share({ title: "大富翁搶答競速 3D", text: "快來加入房間 " + R.code + " 一起搶答！", url: roomLink(R.code) });
+    await navigator.share({ title: "動物大富翁問答派對", text: "快來加入房間 " + R.code + " 一起搶答！", url: roomLink(R.code) });
   } catch (e) {}
 });
 
