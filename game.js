@@ -2170,11 +2170,23 @@ function hostConfirmDuel(playerId, opponentId, stake, catIdx) {
 }
 
 function hostDuelBet(playerId, pick) {
-  if (!S || S.phase !== "duel_bet" || !S.duel) return;
-  if (playerId === S.duel.challengerId || playerId === S.duel.opponentId) return;
-  if (pick !== S.duel.challengerId && pick !== S.duel.opponentId) return;
-  S.duel.bets[playerId] = pick;
-  pushState();
+  if (!S) return;
+  if (S.phase === "duel_bet" && S.duel) {
+    if (playerId === S.duel.challengerId || playerId === S.duel.opponentId) return;
+    if (pick !== S.duel.challengerId && pick !== S.duel.opponentId) return;
+    S.duel.bets[playerId] = pick;
+    pushState();
+    return;
+  }
+  const q = S.q;
+  if (S.phase === "quiz" && q && q.mode === "DUEL" && q.duel && !q.resolved && q.phase !== "reveal") {
+    const d = q.duel;
+    if (playerId === d.challengerId || playerId === d.opponentId) return;
+    if (pick !== d.challengerId && pick !== d.opponentId) return;
+    if (!d.bets) d.bets = {};
+    d.bets[playerId] = pick;
+    pushState();
+  }
 }
 
 function hostStartDuelQuiz() {
@@ -4077,6 +4089,7 @@ function hostAnswer(playerId, opt, seq, round) {
       : ("💥 " + loser.name + (opt < 0 ? " 超時" : " 答錯") + "送分！" + winner.name + " 獲勝 +" + winGain + " 分" + (duelBoosted ? "（" + sprintTag() + "）" : "") + betText);
 
     q.phase = "reveal";
+    q.resolved = true;
     q.winnerId = winner ? winner.id : null;
     q.pointsAwarded = winGain;
     q.sprintBoosted = duelBoosted;
@@ -5651,6 +5664,42 @@ function renderQuizModal() {
     revealEl.innerHTML = '<div class="rev-main">正解：' + esc(qq[4]) + "</div>" +
       (qq[8] ? '<div class="rev-en">' + esc(qq[8]) + " → " + esc(qq[9] || "") + "</div>" : "");
   }
+
+  renderDuelLiveBets(q, isDuel, me);
+}
+
+function renderDuelLiveBets(q, isDuel, me) {
+  const box = $("duel-live-bets");
+  if (!box) return;
+  const isDuelist = !!(isDuel && me && (myId === q.duel.challengerId || myId === q.duel.opponentId));
+  if (!isDuel || !me || isDuelist) {
+    box.classList.add("hidden");
+    box.innerHTML = "";
+    return;
+  }
+  const d = q.duel;
+  const myBet = d.bets && d.bets[myId];
+  const resolved = !!(q.resolved || q.phase === "reveal");
+  box.classList.remove("hidden");
+  if (resolved) {
+    box.innerHTML = myBet
+      ? '<div class="sub center">✅ 最終下注：' + esc(nameOf(myBet)) + "</div>"
+      : '<div class="sub center">本局沒有下注</div>';
+    return;
+  }
+  const cName = nameOf(d.challengerId);
+  const oName = nameOf(d.opponentId);
+  box.innerHTML =
+    '<div class="duel-bet-grid">' +
+    '<button type="button" class="duel-choice' + (myBet === d.challengerId ? " active" : "") + '" data-live-bet="' + esc(d.challengerId) + '">押 ' + esc(cName) + " 贏</button>" +
+    '<button type="button" class="duel-choice' + (myBet === d.opponentId ? " active" : "") + '" data-live-bet="' + esc(d.opponentId) + '">押 ' + esc(oName) + " 贏</button>" +
+    "</div>" +
+    (myBet ? '<div class="sub center">✅ 已下注：' + esc(nameOf(myBet)) + "（勝負出來前可隨時改押）</div>" : '<div class="sub center">免費猜誰會贏！勝負出來前都可以押注</div>');
+  box.querySelectorAll("[data-live-bet]").forEach((b) => {
+    b.addEventListener("click", () => {
+      sendIntent({ type: "duel_bet", pick: b.getAttribute("data-live-bet") });
+    });
+  });
 }
 
 function renderChanceModal() {
@@ -5738,7 +5787,7 @@ function renderDuelModal() {
     const isDuelist = myId === d.challengerId || myId === d.opponentId;
     const me = rosterP(myId);
     $("duel-title").textContent = cName + " vs " + oName + "（押注 " + d.stake + " 分）";
-    $("duel-sub").textContent = isDuelist ? "你是單挑主角！旁觀者正在下注，5 秒後馬上搶答！" : "免費猜誰會贏！猜中 +80 分、猜錯不扣分！";
+    $("duel-sub").textContent = isDuelist ? "你是單挑主角！旁觀者正在下注，5 秒後馬上搶答！" : "免費猜誰會贏！猜中 +80 分、猜錯不扣分（搶答中直到勝負揭曉前都能押）";
     const myBet = d.bets && d.bets[myId];
     if (!me || isDuelist) {
       body.innerHTML = '<div class="duel-vs-banner">⚔️ ' + esc(cName) + "  VS  " + esc(oName) + " ⚔️</div>";
@@ -8060,6 +8109,11 @@ if (DEBUG) {
       return true;
     },
     forceSlotKind: (kind) => { if (DEBUG && isHost()) forcedSlotKind = kind || null; },
+    duelBet: (pick, playerId) => {
+      if (!DEBUG || !isHost() || !S) return false;
+      hostDuelBet(playerId || myId, pick);
+      return true;
+    },
     setTurnTo: (playerId) => {
       if (!DEBUG || !isHost() || !S || S.status !== "playing") return false;
       const idx = S.roster.findIndex((r) => r.id === (playerId || myId));

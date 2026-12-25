@@ -4020,9 +4020,10 @@ input:focus { border-color: var(--primary); }
 
 /* v30 homepage cover */
 .hero-cover {
-  margin: 12px auto 0;
+  width: 100%;
+  max-width: none;
+  margin: 0;
   padding: 6px;
-  max-width: 640px;
   border-radius: 22px;
   background: #fffaf3;
   border: 3px solid #f3d7b0;
@@ -4063,4 +4064,11 @@ input:focus { border-color: var(--primary); }
   .catpick-grid { gap: 6px; }
   .catpick-btn { font-size: 12px; padding: 8px 3px; }
   .catpick-btn[data-group="fun"] { font-size: 11px; }
+}
+
+.duel-live-bets {
+  margin: 8px 0 4px;
+}
+.duel-live-bets .duel-bet-grid {
+  margin-top: 4px;
 }
