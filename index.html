@@ -4,11 +4,11 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <link rel="icon" href="data:," />
-<title>大富翁搶答競速 3D</title>
+<title>動物大富翁問答派對</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=29">
+<link rel="stylesheet" href="style.css?v=30">
 <script type="importmap">
 {
   "imports": {
@@ -63,8 +63,11 @@
   <div class="lobby-wrap">
     <header class="hero">
       <div class="hero-badge">🎲 3D 派對桌遊</div>
-      <h1>大富翁搶答競速 <span class="badge-3d">3D</span></h1>
+      <h1>動物大富翁問答派對</h1>
       <p>擲骰搶答，互整翻盤！</p>
+      <figure class="hero-cover">
+        <img src="assets/cover.jpg?v=30" width="1280" height="720" alt="動物大富翁問答派對封面：雪地派對棋盤、紅色骰子與深灰貓咪" />
+      </figure>
     </header>
 
     <div class="card lobby-me">
@@ -373,7 +376,7 @@
     </div>
   </div>
 
-  <!-- 🎪 小遊戲格 3 合 1 Modal (v12) -->
+  <!-- 🎪 小遊戲格 7 合 1 Modal (v30) -->
   <div class="modal-backdrop hidden" id="modal-minigame">
     <div class="modal-card mg-card" id="mg-card">
       <div class="duel-head">
@@ -486,12 +489,13 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
-<script src="bank.js?v=29"></script>
-<script src="tw-bank.js?v=29"></script>
-<script src="tw-fun-bank.js?v=29"></script>
-<script src="sfx.js?v=29"></script>
-<script src="minority-bank.js?v=29"></script>
-<script type="module" src="board3d.js?v=29"></script>
-<script type="module" src="game.js?v=29"></script>
+<script src="bank.js?v=30"></script>
+<script src="tw-bank.js?v=30"></script>
+<script src="tw-fun-bank.js?v=30"></script>
+<script src="sfx.js?v=30"></script>
+<script src="minority-bank.js?v=30"></script>
+<script src="most-likely-bank.js?v=30"></script>
+<script type="module" src="board3d.js?v=30"></script>
+<script type="module" src="game.js?v=30"></script>
 </body>
 </html>

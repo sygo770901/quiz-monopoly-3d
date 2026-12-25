@@ -1,7 +1,7 @@
 import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=25";
 
 /* =========================================================
-   大富翁搶答競速 3D — 完整多人連線與遊戲主引擎
+   動物大富翁問答派對 — 完整多人連線與遊戲主引擎
    Supabase Realtime (Broadcast + Presence，房主為權威裁判)
    ========================================================= */
 
@@ -80,11 +80,11 @@ function shapeOf(id) { return SHAPE_BY_ID[resolvePawnShape(id)] || PAWN_SHAPES[0
 
 /* ---------- v29: 動物角色被動技能（全自動觸發，房主結算） ---------- */
 const CHAR_SKILLS = {
-  cat:     { name: "靈巧閃避", desc: "踩到地雷或盲盒陷阱時，扣分減半。" },
+  cat:     { name: "靈巧閃避", desc: "踩到地雷、盲盒陷阱或聖誕炸彈時，扣分減半。" },
   dog:     { name: "尋寶嗅覺", desc: "每次踩到紅利格，額外多撿 +40 分。" },
   penguin: { name: "雪地快手", desc: "全場搶答搶贏並答對時，額外 +30 分。" },
   polar:   { name: "厚皮護體", desc: "開局自帶 1 張護盾，免費擋掉第一次偷分或劫富。" },
-  bunny:   { name: "幸運彈跳", desc: "擲出兩顆骰子同點數（豹子）時，額外 +100 分。" },
+  bunny:   { name: "幸運彈跳", desc: "棋盤擲骰擲出 6 點時，額外 +60 分。" },
   fox:     { name: "狡猾老千", desc: "用偷分卡或劫富卡成功時，額外多撈 +40 分。" },
   pig:     { name: "存錢撲滿", desc: "每次經過起點拉霸，不管結果好壞都保底多領 +50 分。" },
   panda:   { name: "沉穩連勝", desc: "連對 2 題以上開始，之後每連對一題額外 +25 分。" }
@@ -113,9 +113,10 @@ function skillNote(p, detail) {
   const sk = CHAR_SKILLS[id];
   return shapeOf(id).icon + " " + p.name + "發動【" + sk.name + "】，" + detail;
 }
-function appendSkillNote(note) {
+function appendSkillNote(note, opts) {
   if (!note) return;
   S.banner = (S.banner ? S.banner + "｜" : "") + note;
+  if (opts && opts.inlineOnly) return;
   S.skillFxSeq = (S.skillFxSeq || 0) + 1;
   S.lastSkillFx = { seq: S.skillFxSeq, text: note };
 }
@@ -167,13 +168,13 @@ const TW_FUN_PACKS = window.TW_FUN_PACKS || {
 const TILES = [
   // Side 0: #0..#9
   { type: "START",     short: "起點",     icon: "🏁", color: "#f59e0b", badge: "🎰拉霸" },
-  { type: "BUZZ",      short: "搶答",     icon: "⚡", color: "#ef4444", badge: "全場" },
+  { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "7合1" },
   { type: "ITEM",      short: "道具",     icon: "🎁", color: "#8b5cf6", badge: "抽卡" },
   { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#7c3aed", badge: "9大類" },
   { type: "SOLO",      short: "獨享",     icon: "🎯", color: "#0ea5e9", badge: "個人" },
   { type: "CHANCE",    short: "命運",     icon: "🎴", color: "#f97316", badge: "事件" },
   { type: "DUEL",      short: "單挑PK",   icon: "⚔️", color: "#e11d48", badge: "1v1" },
-  { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "3合1" },
+  { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "7合1" },
   { type: "MINE_TILE", short: "佈雷站",   icon: "💥", color: "#475569", badge: "埋雷" },
   { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#ec4899", badge: "9大類" },
   // Side 1: #10..#19
@@ -182,14 +183,14 @@ const TILES = [
   { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#4f46e5", badge: "9大類" },
   { type: "BOMB",      short: "炸彈接力", icon: "💣", color: "#dc2626", badge: "6秒" },
   { type: "TRUST",     short: "信任大考驗", icon: "🤝", color: "#0d9488", badge: "合作" },
-  { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#d97706", badge: "9大類" },
+  { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "7合1" },
   { type: "DUEL",      short: "單挑PK",   icon: "⚔️", color: "#e11d48", badge: "1v1" },
   { type: "SOLO",      short: "獨享",     icon: "🎯", color: "#0ea5e9", badge: "個人" },
   { type: "BONUS",     short: "紅利",     icon: "💰", color: "#eab308", badge: "+120" },
   { type: "ITEM",      short: "道具",     icon: "🎁", color: "#8b5cf6", badge: "抽卡" },
   // Side 2: #20..#29
-  { type: "BUZZ",      short: "超級搶答", icon: "⚡", color: "#b91c1c", badge: "+250", pts: 250 },
-  { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "3合1" },
+  { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#db2777", badge: "7合1" },
+  { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#d97706", badge: "9大類" },
   { type: "CHANCE",    short: "命運",     icon: "🎴", color: "#f97316", badge: "事件" },
   { type: "SOLO",      short: "獨享",     icon: "🎯", color: "#0ea5e9", badge: "個人" },
   { type: "BOMB",      short: "炸彈接力", icon: "💣", color: "#dc2626", badge: "6秒" },
@@ -204,7 +205,7 @@ const TILES = [
   { type: "ITEM",      short: "道具",     icon: "🎁", color: "#8b5cf6", badge: "抽卡" },
   { type: "SOLO",      short: "獨享",     icon: "🎯", color: "#0ea5e9", badge: "個人" },
   { type: "BOMB",      short: "炸彈接力", icon: "💣", color: "#dc2626", badge: "6秒" },
-  { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "3合1" },
+  { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "7合1" },
   { type: "DUEL",      short: "單挑PK",   icon: "⚔️", color: "#e11d48", badge: "1v1" },
   { type: "TRUST",     short: "信任大考驗", icon: "🤝", color: "#0d9488", badge: "合作" },
   { type: "BONUS",     short: "紅利",     icon: "💰", color: "#eab308", badge: "+120" },
@@ -238,8 +239,7 @@ const CHANCE_CARDS = [
   { id: "banana",    icon: "🍌", title: "踩到香蕉皮", desc: "滑了一跤，往後退 2 格！",              delta: "後退 2 格" },
   { id: "ambush",    icon: "⚡", title: "偷襲第一名", desc: "從領先者身上偷走 100 分！",            delta: "偷取 100 分" },
   { id: "fine",      icon: "💸", title: "意外罰款",   desc: "亂丟派對彩帶被罰款 100 分（護盾可擋）", delta: "-100 分" },
-  { id: "freeitem",  icon: "🎁", title: "神秘補給",   desc: "獲得 1 張免費隨機道具卡！",            delta: "道具 +1" },
-  { id: "minority",  icon: "⚖️", title: "少數派二選一", desc: "全場 5 秒秘密投票！選到人比較少的那一邊就贏分！", delta: "全場投票" }
+  { id: "freeitem",  icon: "🎁", title: "神秘補給",   desc: "獲得 1 張免費隨機道具卡！",            delta: "道具 +1" }
 ];
 
 const params = new URLSearchParams(location.search);
@@ -563,7 +563,13 @@ const L = {
   minorityMyPick: "",
   lastDice2AnimSeq: 0,
   dice2AnimUntil: 0,
-  dice2ShownMineSeq: 0
+  dice2ShownMineSeq: 0,
+  myUniqueSeq: 0,
+  myUniquePick: null,
+  myMlSeq: 0,
+  myMlVote: null,
+  myXmasSeq: 0,
+  myXmasPick: null
 };
 
 function baseUrl() { return location.origin + location.pathname; }
@@ -592,6 +598,8 @@ function freshState() {
     bomb: null,
     trust: null,
     mg: null,
+    lastMgKind: "",
+    mostLikelyUsed: [],
     blindBox: null,
     minority: null,
     minorityUsed: [],
@@ -1163,6 +1171,12 @@ function onIntent(m) {
     hostMgMemFlip(m.from, m.idx);
   } else if (m.type === "mg_rps_pick") {
     hostMgRpsPick(m.from, m.hand);
+  } else if (m.type === "mg_unique_pick") {
+    hostMgUniquePick(m.from, m.num);
+  } else if (m.type === "mg_ml_vote") {
+    hostMgMostLikelyVote(m.from, m.targetId);
+  } else if (m.type === "mg_xmas_pick") {
+    hostMgXmasPick(m.from, m.idx);
   } else if (m.type === "blindbox_bid") {
     hostBlindBoxBid(m.from);
   } else if (m.type === "minority_vote") {
@@ -1199,6 +1213,13 @@ function hostStartGame() {
   S.catPick = null;
   S.counter = null;
   S.mg = null;
+  S.lastMgKind = "";
+  S.mostLikelyUsed = [];
+  mostLikelyDeck = [];
+  mgSecretUniquePicks = {};
+  mgSecretMostLikelyVotes = {};
+  mgSecretXmasPicks = {};
+  mgSecretXmasBombs = [];
   S.blindBox = null;
   S.minority = null;
   S.slot = null;
@@ -1255,27 +1276,39 @@ function hostRoll(playerId, forcedDice) {
   const rawTo = from + dice;
   const passedStart = rawTo >= N && (rawTo % N) !== 0;
   const landedStart = (rawTo % N) === 0;
-  const to = rawTo % N;
+  const finalTo = rawTo % N;
+  const triggerSlot = passedStart || landedStart;
+  const stepsFirst = passedStart ? (N - from) : dice;
+  const remainingSteps = passedStart ? (dice - stepsFirst) : 0;
+  const firstTo = passedStart ? 0 : finalTo;
 
   S.phase = "moving";
-  p.pos = to;
-  const triggerSlot = passedStart || landedStart;
+  p.pos = firstTo;
   let bonusText = "";
   if (triggerSlot) {
     p.laps++;
-    bonusText = landedStart ? " 踩中起點，準備拉霸！" : " 經過起點，準備拉霸！";
+    bonusText = passedStart
+      ? " 🎄 經過起點！先啟動聖誕拉霸機！（剩餘 " + remainingSteps + " 步稍後繼續走）"
+      : " 🎄 抵達起點！啟動聖誕拉霸機！";
+  }
+
+  let bunnyNote = "";
+  if (dice === 6 && hasSkill(p, "bunny")) {
+    p.score += 60;
+    bunnyNote = skillNote(p, "擲出 6 點，額外 +60 分！");
   }
 
   S.animSeq++;
-  S.anim = { seq: S.animSeq, type: "roll", playerId: p.id, dice, from, steps: dice, to, lap: triggerSlot };
+  S.anim = { seq: S.animSeq, type: "roll", playerId: p.id, dice, from, steps: stepsFirst, to: firstTo, lap: triggerSlot, remainingSteps, bunnyNote };
   setBanner("🎲 " + p.name + " 擲出 " + dice + " 點！" + bonusText);
+  if (bunnyNote) appendSkillNote(bunnyNote);
   pushState();
 
-  // 等骰子動畫 + 棋子跳格 + 落點提示（約 1.6 秒）播完，所有人才看得到題目並開始搶答
-  const waitMs = 3500 + dice * 300;
+  // 等骰子動畫 + 棋子跳格 + 落點提示（約 1.6 秒）播完
+  const waitMs = 3500 + stepsFirst * 300;
   setHostTimer(waitMs, () => {
-    if (triggerSlot) hostStartSlot(p.id, to, 0);
-    else hostResolveLanding(p.id, to, 0);
+    if (triggerSlot) hostStartSlot(p.id, finalTo, 0, remainingSteps);
+    else hostResolveLanding(p.id, finalTo, 0);
   });
 }
 
@@ -1656,7 +1689,7 @@ function hostStartCatPick(playerId, basePts) {
   if (p.isBot) {
     addBotTimer(1100, () => {
       if (S && S.phase === "cat_pick" && S.catPick && S.catPick.playerId === p.id) {
-        hostConfirmCatPick(p.id, Math.floor(Math.random() * CATS.length));
+        hostConfirmCatPick(p.id, randomCategoryPickForMode());
       }
     });
   }
@@ -1668,8 +1701,7 @@ function hostConfirmCatPick(playerId, catIdx) {
   clearBotTimers();
   const basePts = S.catPick.basePts || 150;
   S.catPick = null;
-  const validCat = (catIdx != null && Number(catIdx) >= 0 && Number(catIdx) < CATS.length) ? Number(catIdx) : null;
-  hostStartQuiz("SOLO", playerId, validCat, basePts);
+  hostStartQuiz("SOLO", playerId, normalizeCategoryPick(catIdx), basePts);
 }
 
 function hostTriggerTile(playerId, tileIdx, chainDepth) {
@@ -1761,9 +1793,7 @@ function hostTriggerTile(playerId, tileIdx, chainDepth) {
   }
 
   if (tile.type === "CATEGORY") {
-    const catCount = (CATS && CATS.length) ? CATS.length : 9;
-    const catIdx = Math.floor(Math.random() * catCount);
-    hostStartQuiz("CATEGORY", p.id, catIdx, 180);
+    hostStartQuiz("CATEGORY", p.id, randomCategoryPickForMode(), 180);
     return;
   }
 
@@ -1807,10 +1837,11 @@ function hostResolveLanding(playerId, tileIdx, chainDepth, skipMine) {
       }
       p.score -= loss;
       setBanner("💥 " + p.name + " 踩到 " + mine.ownerName + " 埋的地雷！扣 " + loss + " 分！");
-      appendSkillNote(catNote);
+      appendSkillNote(catNote, { inlineOnly: true });
+      S.lastBlast = { seq: S.blastSeq, tileIdx, victimId: p.id, victimName: p.name, ownerName: mine.ownerName, blocked, loss, beforeScore, afterScore: p.score, skillNote: catNote };
     }
     if (!blocked && loss > 0) p.minesHit = (p.minesHit || 0) + 1;
-    S.lastBlast = { seq: S.blastSeq, tileIdx, victimId: p.id, victimName: p.name, ownerName: mine.ownerName, blocked, loss, beforeScore, afterScore: p.score };
+    if (blocked) S.lastBlast = { seq: S.blastSeq, tileIdx, victimId: p.id, victimName: p.name, ownerName: mine.ownerName, blocked, loss, beforeScore, afterScore: p.score, skillNote: "" };
     pushState();
     setHostTimer(MINE_BLAST_MS, () => {
       if (checkImmediateScoreEnd()) return;
@@ -1935,7 +1966,7 @@ function applySlotOutcome(p, kind) {
   return { kind, delta, itemId, before, after: p.score, title: info.title, detail, jackpot: !!info.jackpot, bomb: !!info.bomb, isUnderdogSupply: slotUnderdog };
 }
 
-function hostStartSlot(playerId, pendingTilePos, chainDepth) {
+function hostStartSlot(playerId, pendingTilePos, chainDepth, remainingSteps) {
   if (!isHost() || !S || S.status !== "playing") return;
   const p = rosterP(playerId);
   if (!p) {
@@ -1944,6 +1975,7 @@ function hostStartSlot(playerId, pendingTilePos, chainDepth) {
   }
   stopHostTimer();
   clearBotTimers();
+  const remSteps = Math.max(0, Number(remainingSteps) || 0);
   S.phase = "slot";
   S.slot = {
     seq: (S.v || 0) + 1,
@@ -1954,11 +1986,14 @@ function hostStartSlot(playerId, pendingTilePos, chainDepth) {
     reels: ["star", "coin", "gift"],
     outcome: null,
     pendingTilePos: pendingTilePos,
+    remainingSteps: remSteps,
     chainDepth: chainDepth || 0,
     dur: SLOT_SHOWCASE_MS,
     remain: SLOT_SHOWCASE_MS
   };
-  setBanner("🎰 " + p.name + " 經過起點，歡樂拉霸機彈出！");
+  setBanner(remSteps > 0
+    ? ("🎄 " + p.name + " 經過起點！先啟動聖誕拉霸機！（剩餘 " + remSteps + " 步稍後繼續走）")
+    : ("🎄 " + p.name + " 抵達起點！啟動聖誕拉霸機！"));
   setHostTimer(SLOT_SHOWCASE_MS, hostBeginSlotReady);
   pushState();
 }
@@ -2041,11 +2076,24 @@ function hostBeginSlotExit() {
 function hostFinishSlot() {
   if (!isHost() || !S || !S.slot) return;
   const pending = S.slot.pendingTilePos;
+  const remSteps = S.slot.remainingSteps || 0;
   const chain = S.slot.chainDepth || 0;
   const pid = S.slot.playerId;
   S.slot = null;
   if (S.status !== "playing") return;
   if (checkImmediateScoreEnd()) return;
+  if (remSteps > 0) {
+    const p = rosterP(pid);
+    if (!p) { hostEndTurn(); return; }
+    p.pos = pending;
+    S.phase = "moving";
+    S.animSeq++;
+    S.anim = { seq: S.animSeq, type: "resume", playerId: pid, from: 0, steps: remSteps, to: pending, lap: false, remainingSteps: 0 };
+    setBanner("🚶 " + p.name + " 拉霸結束，繼續走完剩餘 " + remSteps + " 步！");
+    pushState();
+    setHostTimer(remSteps * 300 + 2100, () => hostResolveLanding(pid, pending, chain));
+    return;
+  }
   hostResolveLanding(pid, pending, chain);
 }
 
@@ -2619,9 +2667,28 @@ const RPS_META = {
 };
 const RPS_RESULT_MS = 4200;
 const RPS_KEYS = ["scissors", "rock", "paper"];
-let forcedMinigameKind = null; // 僅 debug=1 測試用
-let mgSecretRpsHands = {};     // 房主私有：開牌前不廣播給其他玩家
-let mgBotMemPartner = null;    // 電腦記憶配對目標索引
+const MG_KINDS = ["dice2", "memory", "rps", "minority", "unique_min", "most_likely", "xmas_grid"];
+const UNIQUE_MIN_PICK_MS = 12000;
+const UNIQUE_MIN_RESULT_MS = 4800;
+const UNIQUE_MIN_WIN_PTS = 200;
+const MOST_LIKELY_PICK_MS = 12000;
+const MOST_LIKELY_RESULT_MS = 5200;
+const MOST_LIKELY_TOP_PTS = 120;
+const MOST_LIKELY_MATCH_PTS = 100;
+const XMAS_GRID_PICK_MS = 12000;
+const XMAS_GRID_RESULT_MS = 5200;
+const XMAS_GIFT_PTS = 150;
+const XMAS_BOMB_LOSS = 80;
+let forcedMinigameKind = null;     // 僅 debug=1 測試用
+let debugHoldMgBots = false;       // 僅 debug=1 測試用
+let forcedXmasBombs = null;        // 僅 debug=1 測試用
+let mgSecretRpsHands = {};         // 房主私有：開牌前不廣播給其他玩家
+let mgBotMemPartner = null;        // 電腦記憶配對目標索引
+let mgSecretUniquePicks = {};      // 房主私有：獨一無二最小數秘密選擇
+let mgSecretMostLikelyVotes = {};  // 房主私有：誰最可能秘密投票
+let mostLikelyDeck = [];           // 房主私有：誰最可能題庫洗牌佇列
+let mgSecretXmasPicks = {};        // 房主私有：聖誕九宮格秘密選擇
+let mgSecretXmasBombs = [];        // 房主私有：聖誕九宮格炸彈格索引（2 顆）
 
 function shuffleArr(arr) {
   const a = arr.slice();
@@ -2635,16 +2702,27 @@ function shuffleArr(arr) {
 function hostStartMinigame(playerId) {
   stopHostTimer();
   clearBotTimers();
-  const kinds = ["dice2", "memory", "rps"];
-  let kind = (DEBUG && forcedMinigameKind && kinds.includes(forcedMinigameKind))
-    ? forcedMinigameKind
-    : kinds[Math.floor(Math.random() * kinds.length)];
+  let kind;
+  if (DEBUG && forcedMinigameKind && MG_KINDS.includes(forcedMinigameKind)) {
+    kind = forcedMinigameKind;
+  } else {
+    const pool = S.lastMgKind ? MG_KINDS.filter((k) => k !== S.lastMgKind) : MG_KINDS;
+    kind = pool[Math.floor(Math.random() * pool.length)];
+  }
   forcedMinigameKind = null;
+  S.lastMgKind = kind;
+  if (kind === "minority") {
+    hostStartMinority(playerId);
+    return;
+  }
   S.mgSeq = (S.mgSeq || 0) + 1;
   S.phase = "minigame";
   if (kind === "dice2") hostStartMgDice2(playerId);
   else if (kind === "memory") hostStartMgMemory(playerId);
-  else hostStartMgRps(playerId);
+  else if (kind === "rps") hostStartMgRps(playerId);
+  else if (kind === "unique_min") hostStartMgUniqueMin(playerId);
+  else if (kind === "most_likely") hostStartMgMostLikely(playerId);
+  else hostStartMgXmasGrid(playerId);
 }
 
 function hostFinishMinigame() {
@@ -2654,6 +2732,10 @@ function hostFinishMinigame() {
   S.mg = null;
   mgSecretRpsHands = {};
   mgBotMemPartner = null;
+  mgSecretUniquePicks = {};
+  mgSecretMostLikelyVotes = {};
+  mgSecretXmasPicks = {};
+  mgSecretXmasBombs = [];
   if (checkImmediateScoreEnd()) return;
   hostEndTurn();
 }
@@ -2666,15 +2748,15 @@ function hostStartMgDice2(starterId) {
     kind: "dice2",
     sub: "dice2_roll",
     starterId,
-    dur: 5000,
-    remain: 5000,
+    dur: 10000,
+    remain: 10000,
     rolls: {},
     rollSeq: 0,
     winners: [],
     awardEach: 0
   };
-  setBanner("🎲 小遊戲：兩顆骰子比大小！5 秒內擲出最高點數拿 +150 分！");
-  setHostTimer(5000, () => hostMgDice2Finish(seq));
+  setBanner("🎲 小遊戲：兩顆骰子比大小！10 秒內擲出最高點數拿 +150 分！");
+  setHostTimer(10000, () => hostMgDice2Finish(seq));
   pushState();
   S.roster.filter((r) => r.isBot).forEach((bot) => {
     const delay = 800 + Math.floor(Math.random() * 1400);
@@ -2683,12 +2765,7 @@ function hostStartMgDice2(starterId) {
 }
 
 let forcedDice2Pair = null; // 僅 debug=1 測試用
-function bunnyDoublesBonus(p, d1, d2) {
-  if (!p || d1 !== d2 || !hasSkill(p, "bunny")) return;
-  p.score += 100;
-  S.mg.rolls[p.id].bunnyBonus = 100;
-  appendSkillNote(skillNote(p, "擲出 " + d1 + "・" + d2 + " 豹子，額外 +100 分！"));
-}
+function bunnyDoublesBonus() { /* v30: 小兔子技能改為棋盤擲骰出 6 點 +60 分 */ }
 
 function hostMgDice2Roll(playerId) {
   if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "dice2" || S.mg.sub !== "dice2_roll") return;
@@ -2993,13 +3070,19 @@ function rpsBeats(a, b) {
   return (a === "rock" && b === "scissors") || (a === "scissors" && b === "paper") || (a === "paper" && b === "rock");
 }
 
-function hostStartMgRps(dealerId) {
+function hostStartMgRps(dealerId, roundNum) {
+  if (roundNum && roundNum > 1) {
+    S.mgSeq = (S.mgSeq || 0) + 1;
+  }
   const seq = S.mgSeq;
+  const round = roundNum || 1;
   mgSecretRpsHands = {};
   S.mg = {
     seq,
     kind: "rps",
     sub: "rps_pick",
+    round,
+    rematch: false,
     starterId: dealerId,
     dealerId,
     dur: 5000,
@@ -3009,14 +3092,18 @@ function hostStartMgRps(dealerId) {
     results: {},
     dealerGain: 0
   };
-  setBanner("✌️ 小遊戲：猜拳大亂鬥！全場 5 秒秘密出拳！");
+  setBanner(round > 1
+    ? ("✌️ 猜拳第 " + round + " 輪加賽！全場 5 秒重新出拳分勝負！")
+    : "✌️ 小遊戲：猜拳大亂鬥！全場 5 秒秘密出拳！");
   setHostTimer(5000, () => hostMgRpsFinish(seq));
   pushState();
-  S.roster.filter((r) => r.isBot).forEach((bot) => {
-    const delay = 700 + Math.floor(Math.random() * 1300);
-    const hand = RPS_KEYS[Math.floor(Math.random() * 3)];
-    addBotTimer(delay, () => hostMgRpsPick(bot.id, hand));
-  });
+  if (!debugHoldMgBots) {
+    S.roster.filter((r) => r.isBot).forEach((bot) => {
+      const delay = 700 + Math.floor(Math.random() * 1300);
+      const hand = RPS_KEYS[Math.floor(Math.random() * 3)];
+      addBotTimer(delay, () => hostMgRpsPick(bot.id, hand));
+    });
+  }
 }
 
 function hostMgRpsPick(playerId, hand) {
@@ -3072,16 +3159,383 @@ function hostMgRpsFinish(expectedSeq) {
   S.mg.results = results;
   S.mg.dealerGain = dealerGain;
   S.mg.sub = "rps_result";
-  S.mg.dur = RPS_RESULT_MS;
-  S.mg.remain = RPS_RESULT_MS;
   const winBits = [];
   S.roster.forEach((r) => {
     const res = results[r.id];
     if (res && res.delta > 0) winBits.push(r.name + " +" + res.delta);
   });
+  if (S.roster.length >= 2 && winBits.length === 0) {
+    const nextRound = (S.mg.round || 1) + 1;
+    S.mg.rematch = true;
+    S.mg.dur = 1800;
+    S.mg.remain = 1800;
+    setBanner("🤝 平手沒分出勝負！進入第 " + nextRound + " 輪加賽，再猜一次！");
+    setHostTimer(1800, () => {
+      if (!isHost() || !S || S.status !== "playing" || S.phase !== "minigame") return;
+      hostStartMgRps(dealerId, nextRound);
+    });
+    pushState();
+    return;
+  }
+  S.mg.rematch = false;
+  S.mg.dur = RPS_RESULT_MS;
+  S.mg.remain = RPS_RESULT_MS;
   setBanner("✌️ 猜拳開牌！" + (winBits.length ? winBits.join("、") + " 分！" : "這回合大家都沒得分！"));
   setHostTimer(RPS_RESULT_MS, hostFinishMinigame);
   pushState();
+}
+
+/* --- 4. 🔢 獨一無二最小數 (v30) --- */
+function hostStartMgUniqueMin(starterId) {
+  const seq = S.mgSeq;
+  mgSecretUniquePicks = {};
+  const maxNum = S.roster.length <= 3 ? 5 : 8;
+  S.mg = {
+    seq,
+    kind: "unique_min",
+    sub: "unique_pick",
+    starterId,
+    maxNum,
+    dur: UNIQUE_MIN_PICK_MS,
+    remain: UNIQUE_MIN_PICK_MS,
+    pickedIds: [],
+    picks: {},
+    counts: {},
+    winnerId: null,
+    winNum: null,
+    award: 0,
+    sprintBoosted: false
+  };
+  setBanner("🔢 小遊戲：獨一無二最小數！從 1～" + maxNum + " 秘密選一個不撞號的最小數字拿 +" + sprintBoost(UNIQUE_MIN_WIN_PTS) + " 分！");
+  setHostTimer(UNIQUE_MIN_PICK_MS, () => hostMgUniqueFinish(seq));
+  pushState();
+  if (!debugHoldMgBots) {
+    S.roster.filter((r) => r.isBot).forEach((bot, i) => {
+      const delay = 900 + i * 260 + Math.floor(Math.random() * 1800);
+      const r1 = 1 + Math.floor(Math.random() * maxNum);
+      const r2 = 1 + Math.floor(Math.random() * maxNum);
+      const pick = Math.random() < 0.6 ? Math.min(r1, r2) : r1;
+      addBotTimer(Math.min(delay, UNIQUE_MIN_PICK_MS - 400), () => hostMgUniquePick(bot.id, pick));
+    });
+  }
+}
+
+function hostMgUniquePick(playerId, num) {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "unique_min" || S.mg.sub !== "unique_pick") return;
+  const n = Math.floor(Number(num));
+  if (!rosterP(playerId) || !(n >= 1 && n <= S.mg.maxNum) || S.mg.pickedIds.includes(playerId)) return;
+  mgSecretUniquePicks[playerId] = n;
+  S.mg.pickedIds.push(playerId);
+  if (S.roster.every((r) => S.mg.pickedIds.includes(r.id))) {
+    const seq = S.mg.seq;
+    pushState();
+    setHostTimer(400, () => hostMgUniqueFinish(seq));
+  } else {
+    pushState();
+  }
+}
+
+function hostMgUniqueFinish(expectedSeq) {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "unique_min" || S.mg.sub !== "unique_pick") return;
+  if (expectedSeq && S.mg.seq !== expectedSeq) return;
+  stopHostTimer();
+  clearBotTimers();
+  const maxNum = S.mg.maxNum || 5;
+  S.roster.forEach((r) => {
+    if (!mgSecretUniquePicks[r.id]) {
+      mgSecretUniquePicks[r.id] = 1 + Math.floor(Math.random() * maxNum);
+    }
+    if (!S.mg.pickedIds.includes(r.id)) S.mg.pickedIds.push(r.id);
+  });
+  const picks = Object.assign({}, mgSecretUniquePicks);
+  const counts = {};
+  S.roster.forEach((r) => {
+    const v = picks[r.id];
+    counts[v] = (counts[v] || 0) + 1;
+  });
+  let winNum = null;
+  for (let n = 1; n <= maxNum; n++) {
+    if (counts[n] === 1) {
+      winNum = n;
+      break;
+    }
+  }
+  let winnerId = null;
+  let award = 0;
+  let sprintBoosted = false;
+  let msg = "🔢 全員撞號！本回合沒人得分 😂";
+  if (winNum != null) {
+    const winner = S.roster.find((r) => picks[r.id] === winNum);
+    if (winner) {
+      winnerId = winner.id;
+      award = sprintBoost(UNIQUE_MIN_WIN_PTS);
+      sprintBoosted = !!sprintTag();
+      winner.score += award;
+      msg = "🔢 獨一無二最小數！" + winner.name + " 選了【" + winNum + "】奪冠，獲得 +" + award + " 分" + (sprintBoosted ? "（🔥×1.5）" : "") + "！";
+    }
+  }
+  S.mg.picks = picks;
+  S.mg.counts = counts;
+  S.mg.winnerId = winnerId;
+  S.mg.winNum = winNum;
+  S.mg.award = award;
+  S.mg.sprintBoosted = sprintBoosted;
+  S.mg.sub = "unique_result";
+  S.mg.dur = UNIQUE_MIN_RESULT_MS;
+  S.mg.remain = UNIQUE_MIN_RESULT_MS;
+  setBanner(msg);
+  pushState();
+  setHostTimer(UNIQUE_MIN_RESULT_MS, hostFinishMinigame);
+}
+
+/* --- 5. 🗳️ 誰最可能？ (v30) --- */
+function pickMostLikelyPrompt() {
+  const bank = (Array.isArray(window.MOST_LIKELY_PROMPTS) && window.MOST_LIKELY_PROMPTS.length)
+    ? window.MOST_LIKELY_PROMPTS
+    : ["誰最可能今天這場大富翁靠神逆轉奪冠？"];
+  if (!Array.isArray(S.mostLikelyUsed)) S.mostLikelyUsed = [];
+  if (!mostLikelyDeck.length) {
+    const unused = [];
+    for (let i = 0; i < bank.length; i++) {
+      if (!S.mostLikelyUsed.includes(i)) unused.push(i);
+    }
+    const base = unused.length ? unused : bank.map((_, i) => i);
+    if (!unused.length) S.mostLikelyUsed = [];
+    mostLikelyDeck = shuffleArr(base);
+  }
+  const idx = mostLikelyDeck.pop();
+  S.mostLikelyUsed.push(idx);
+  return bank[idx] || bank[0];
+}
+
+function hostStartMgMostLikely(starterId) {
+  const seq = S.mgSeq;
+  mgSecretMostLikelyVotes = {};
+  const prompt = pickMostLikelyPrompt();
+  S.mg = {
+    seq,
+    kind: "most_likely",
+    sub: "ml_pick",
+    starterId,
+    prompt,
+    dur: MOST_LIKELY_PICK_MS,
+    remain: MOST_LIKELY_PICK_MS,
+    votedIds: [],
+    votes: {},
+    tally: {},
+    topIds: [],
+    topAward: sprintBoost(MOST_LIKELY_TOP_PTS),
+    matchAward: sprintBoost(MOST_LIKELY_MATCH_PTS),
+    deltas: {},
+    breakdown: {},
+    sprintBoosted: !!sprintTag()
+  };
+  setBanner("🗳️ 小遊戲：誰最可能？「" + prompt + "」快投下你的一票！");
+  setHostTimer(MOST_LIKELY_PICK_MS, () => hostMgMostLikelyFinish(seq));
+  pushState();
+  if (!debugHoldMgBots) {
+    S.roster.filter((r) => r.isBot).forEach((bot, i) => {
+      const delay = 900 + i * 280 + Math.floor(Math.random() * 1800);
+      const target = S.roster[Math.floor(Math.random() * S.roster.length)];
+      addBotTimer(Math.min(delay, MOST_LIKELY_PICK_MS - 400), () => hostMgMostLikelyVote(bot.id, target.id));
+    });
+  }
+}
+
+function hostMgMostLikelyVote(playerId, targetId) {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "most_likely" || S.mg.sub !== "ml_pick") return;
+  if (!rosterP(playerId) || !rosterP(targetId) || S.mg.votedIds.includes(playerId)) return;
+  mgSecretMostLikelyVotes[playerId] = targetId;
+  S.mg.votedIds.push(playerId);
+  if (S.roster.every((r) => S.mg.votedIds.includes(r.id))) {
+    const seq = S.mg.seq;
+    pushState();
+    setHostTimer(400, () => hostMgMostLikelyFinish(seq));
+  } else {
+    pushState();
+  }
+}
+
+function hostMgMostLikelyFinish(expectedSeq) {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "most_likely" || S.mg.sub !== "ml_pick") return;
+  if (expectedSeq && S.mg.seq !== expectedSeq) return;
+  stopHostTimer();
+  clearBotTimers();
+  S.roster.forEach((r) => {
+    if (!mgSecretMostLikelyVotes[r.id] || !rosterP(mgSecretMostLikelyVotes[r.id])) {
+      const randT = S.roster[Math.floor(Math.random() * S.roster.length)];
+      mgSecretMostLikelyVotes[r.id] = randT.id;
+    }
+    if (!S.mg.votedIds.includes(r.id)) S.mg.votedIds.push(r.id);
+  });
+  const votes = Object.assign({}, mgSecretMostLikelyVotes);
+  const tally = {};
+  S.roster.forEach((r) => { tally[r.id] = 0; });
+  S.roster.forEach((r) => {
+    const tId = votes[r.id];
+    if (tally[tId] != null) tally[tId]++;
+  });
+  let maxVotes = 0;
+  S.roster.forEach((r) => {
+    if (tally[r.id] > maxVotes) maxVotes = tally[r.id];
+  });
+  const topIds = S.roster.filter((r) => tally[r.id] === maxVotes && maxVotes > 0).map((r) => r.id);
+  const topAward = sprintBoost(MOST_LIKELY_TOP_PTS);
+  const matchAward = sprintBoost(MOST_LIKELY_MATCH_PTS);
+  const sprintBoosted = !!sprintTag();
+  const deltas = {};
+  const breakdown = {};
+  S.roster.forEach((r) => {
+    const isTop = topIds.includes(r.id);
+    const matched = topIds.includes(votes[r.id]);
+    const parts = [];
+    let d = 0;
+    if (isTop) { d += topAward; parts.push("焦點 +" + topAward); }
+    if (matched) { d += matchAward; parts.push("最懂 +" + matchAward); }
+    if (d > 0) r.score += d;
+    deltas[r.id] = d;
+    breakdown[r.id] = parts.join(" · ");
+  });
+  const topNames = topIds.map((id) => nameOf(id)).join("、");
+  const msg = "🗳️ 誰最可能開票！最高票【" + topNames + "】（" + maxVotes + " 票）獲焦點獎 +" + topAward + "，投中者獲最懂大家獎 +" + matchAward + (sprintBoosted ? "（🔥×1.5）" : "") + "！";
+  S.mg.votes = votes;
+  S.mg.tally = tally;
+  S.mg.topIds = topIds;
+  S.mg.topAward = topAward;
+  S.mg.matchAward = matchAward;
+  S.mg.deltas = deltas;
+  S.mg.breakdown = breakdown;
+  S.mg.sprintBoosted = sprintBoosted;
+  S.mg.sub = "ml_result";
+  S.mg.dur = MOST_LIKELY_RESULT_MS;
+  S.mg.remain = MOST_LIKELY_RESULT_MS;
+  setBanner(msg);
+  pushState();
+  setHostTimer(MOST_LIKELY_RESULT_MS, hostFinishMinigame);
+}
+
+/* --- 6. 🎁 聖誕九宮格（3×3 避炸彈） (v30) --- */
+function hostStartMgXmasGrid(starterId) {
+  const seq = S.mgSeq;
+  mgSecretXmasPicks = {};
+  if (DEBUG && Array.isArray(forcedXmasBombs) && forcedXmasBombs.length === 2) {
+    mgSecretXmasBombs = forcedXmasBombs.map((n) => Math.max(0, Math.min(8, Math.floor(Number(n)))));
+    forcedXmasBombs = null;
+  } else {
+    mgSecretXmasBombs = shuffleArr([0, 1, 2, 3, 4, 5, 6, 7, 8]).slice(0, 2);
+  }
+  S.mg = {
+    seq,
+    kind: "xmas_grid",
+    sub: "xmas_pick",
+    starterId,
+    dur: XMAS_GRID_PICK_MS,
+    remain: XMAS_GRID_PICK_MS,
+    pickedIds: [],
+    picks: {},
+    bombs: [],
+    results: {},
+    skillNotes: [],
+    giftPts: sprintBoost(XMAS_GIFT_PTS),
+    bombLoss: XMAS_BOMB_LOSS,
+    sprintBoosted: !!sprintTag()
+  };
+  setBanner("🎁 小遊戲：聖誕九宮格！9 盒藏著 7 份禮物（+" + sprintBoost(XMAS_GIFT_PTS) + "）與 2 顆炸彈（-" + XMAS_BOMB_LOSS + "），快選一盒！");
+  setHostTimer(XMAS_GRID_PICK_MS, () => hostMgXmasFinish(seq));
+  pushState();
+  if (!debugHoldMgBots) {
+    S.roster.filter((r) => r.isBot).forEach((bot, i) => {
+      const delay = 800 + i * 260 + Math.floor(Math.random() * 1700);
+      const cell = Math.floor(Math.random() * 9);
+      addBotTimer(Math.min(delay, XMAS_GRID_PICK_MS - 400), () => hostMgXmasPick(bot.id, cell));
+    });
+  }
+}
+
+function hostMgXmasPick(playerId, idx) {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "xmas_grid" || S.mg.sub !== "xmas_pick") return;
+  const c = Math.floor(Number(idx));
+  if (!rosterP(playerId) || !(c >= 0 && c <= 8) || S.mg.pickedIds.includes(playerId)) return;
+  mgSecretXmasPicks[playerId] = c;
+  S.mg.pickedIds.push(playerId);
+  if (S.roster.every((r) => S.mg.pickedIds.includes(r.id))) {
+    const seq = S.mg.seq;
+    pushState();
+    setHostTimer(400, () => hostMgXmasFinish(seq));
+  } else {
+    pushState();
+  }
+}
+
+function hostMgXmasFinish(expectedSeq) {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "xmas_grid" || S.mg.sub !== "xmas_pick") return;
+  if (expectedSeq && S.mg.seq !== expectedSeq) return;
+  stopHostTimer();
+  clearBotTimers();
+  S.roster.forEach((r) => {
+    if (mgSecretXmasPicks[r.id] == null) {
+      mgSecretXmasPicks[r.id] = Math.floor(Math.random() * 9);
+    }
+    if (!S.mg.pickedIds.includes(r.id)) S.mg.pickedIds.push(r.id);
+  });
+  const picks = Object.assign({}, mgSecretXmasPicks);
+  const bombs = mgSecretXmasBombs.slice();
+  const giftAward = sprintBoost(XMAS_GIFT_PTS);
+  const sprintBoosted = !!sprintTag();
+  const results = {};
+  const giftNames = [];
+  const bombNames = [];
+  const extraNotes = [];
+
+  S.roster.forEach((r) => {
+    const cell = picks[r.id];
+    const isBomb = bombs.includes(cell);
+    if (!isBomb) {
+      r.score += giftAward;
+      giftNames.push(r.name);
+      results[r.id] = { cell, outcome: "gift", delta: giftAward, note: "🎁 開到禮物 +" + giftAward + (sprintBoosted ? "（🔥×1.5）" : "") };
+    } else if (r.shield) {
+      r.shield = false;
+      S.shieldBlockSeq = (S.shieldBlockSeq || 0) + 1;
+      extraNotes.push("🛡️ " + r.name + " 的防護罩擋下了聖誕炸彈！");
+      results[r.id] = { cell, outcome: "shield", delta: 0, note: "🛡️ 防護罩擋下炸彈！" };
+    } else {
+      let loss = Math.min(r.score, XMAS_BOMB_LOSS);
+      let catHalved = false;
+      if (loss > 0 && hasSkill(r, "cat")) {
+        const halved = Math.round(loss / 2);
+        catHalved = true;
+        extraNotes.push(skillNote(r, "聖誕炸彈扣分減半（" + loss + " → " + halved + " 分）！"));
+        loss = halved;
+      }
+      r.score -= loss;
+      bombNames.push(r.name);
+      results[r.id] = {
+        cell,
+        outcome: catHalved ? "bomb_cat" : "bomb",
+        delta: -loss,
+        note: catHalved
+          ? "🐱 靈巧閃避！扣分減半 -" + loss
+          : (loss > 0 ? "💣 踩到炸彈 -" + loss : "💣 踩到炸彈（0 分保底）")
+      };
+    }
+  });
+
+  S.mg.picks = picks;
+  S.mg.bombs = bombs;
+  S.mg.results = results;
+  S.mg.skillNotes = extraNotes;
+  S.mg.giftPts = giftAward;
+  S.mg.sprintBoosted = sprintBoosted;
+  S.mg.sub = "xmas_result";
+  S.mg.dur = XMAS_GRID_RESULT_MS;
+  S.mg.remain = XMAS_GRID_RESULT_MS;
+  let msg = "🎁 聖誕九宮格開箱！" + (giftNames.length ? giftNames.join("、") + " 開到禮物 +" + giftAward + "！" : "全場都踩到炸彈！");
+  if (bombNames.length && giftNames.length) msg += " 💣 " + bombNames.join("、") + " 踩到炸彈！";
+  setBanner(msg);
+  extraNotes.forEach((n) => appendSkillNote(n, { inlineOnly: true }));
+  pushState();
+  setHostTimer(XMAS_GRID_RESULT_MS, hostFinishMinigame);
 }
 
 function hostTriggerChance(p, chainDepth) {
@@ -3152,14 +3606,6 @@ function hostTriggerChance(p, chainDepth) {
   setBanner("🎴 " + p.name + " 抽到命運卡【" + card.title + "】！");
   pushState();
 
-  if (card.id === "minority") {
-    setHostTimer(MINORITY_INTRO_MS, () => {
-      S.chance = null;
-      hostStartMinority(p.id);
-    });
-    return;
-  }
-
   setHostTimer(CHANCE_MS, () => {
     S.chance = null;
     if (checkImmediateScoreEnd()) return;
@@ -3171,21 +3617,26 @@ function hostTriggerChance(p, chainDepth) {
       // 繞圈獎勵只算「往前」經過或踩中起點；後退（香蕉皮）一律不給
       const landedStart = moveSteps > 0 && to === 0;
       const passedStart = moveSteps > 0 && rawTo >= N && to !== 0;
-      p.pos = to;
       const triggerSlot = landedStart || passedStart;
+      const stepsFirst = passedStart ? (N - from) : moveSteps;
+      const remainingSteps = passedStart ? (moveSteps - stepsFirst) : 0;
+      const firstTo = passedStart ? 0 : to;
+      p.pos = firstTo;
       let lapText = "";
       if (triggerSlot) {
         p.laps++;
-        lapText = landedStart ? " 踩中起點，準備拉霸！" : " 經過起點，準備拉霸！";
+        lapText = passedStart
+          ? " 🎄 經過起點！先啟動聖誕拉霸機！（剩餘 " + remainingSteps + " 步稍後繼續走）"
+          : " 🎄 抵達起點！啟動聖誕拉霸機！";
       }
       S.phase = "moving";
       S.animSeq++;
-      S.anim = { seq: S.animSeq, type: "move", playerId: p.id, from, steps: moveSteps, to, lap: triggerSlot };
+      S.anim = { seq: S.animSeq, type: "move", playerId: p.id, from, steps: stepsFirst, to: firstTo, lap: triggerSlot, remainingSteps };
       setBanner((moveSteps > 0 ? "🚀 " : "🍌 ") + p.name + (moveSteps > 0 ? " 前進 " + moveSteps : " 後退 " + Math.abs(moveSteps)) + " 格！" + lapText);
       pushState();
-      // 移動動畫＋落點提示播完後，結算新格子的效果（題目、道具、起點…），不再直接結束回合
-      setHostTimer(Math.abs(moveSteps) * 280 + 2300, () => {
-        if (triggerSlot) hostStartSlot(p.id, to, chainDepth + 1);
+      // 移動動畫＋落點提示播完後，若經過起點先拉霸，再繼續走剩餘步數
+      setHostTimer(Math.abs(stepsFirst) * 280 + 2300, () => {
+        if (triggerSlot) hostStartSlot(p.id, to, chainDepth + 1, remainingSteps);
         else hostResolveLanding(p.id, to, chainDepth + 1);
       });
     } else {
@@ -3272,8 +3723,107 @@ function resetUsedFor(pred) {
   S.usedQs = (S.usedQs || []).filter((i) => !pred(i));
 }
 
+const FUN_CAT_BASE = 100;
+const TW_FUN_SUBCATS = Array.isArray(window.TW_FUN_SUBCATS) ? window.TW_FUN_SUBCATS : [];
+const TW_FUN_SUBCAT = Array.isArray(window.TW_FUN_SUBCAT) ? window.TW_FUN_SUBCAT : [];
+
+function isClassicCatPick(catIdx) {
+  const n = Number(catIdx);
+  return Number.isInteger(n) && n >= 0 && n < CATS.length;
+}
+
+function isFunSubPick(catIdx) {
+  const n = Number(catIdx);
+  return Number.isInteger(n) && n >= FUN_CAT_BASE && n < FUN_CAT_BASE + TW_FUN_SUBCATS.length;
+}
+
+function funSubIndexOfPick(catIdx) {
+  return Number(catIdx) - FUN_CAT_BASE;
+}
+
+function funSubOfQuestionIdx(i) {
+  if (!isFunQuestionIdx(i)) return -1;
+  const sub = TW_FUN_SUBCAT[i - TW_FUN_START];
+  return Number.isInteger(sub) ? sub : -1;
+}
+
+function categoryPickLabel(catIdx) {
+  if (isFunSubPick(catIdx)) {
+    const sub = TW_FUN_SUBCATS[funSubIndexOfPick(catIdx)];
+    return sub ? (sub.emoji + " " + sub.name) : "台灣趣味分類";
+  }
+  if (isClassicCatPick(catIdx) && CATS[catIdx]) return CATS[catIdx].name;
+  return "分類";
+}
+
+function categoryBankSubtitle(mode) {
+  if (mode === "classic") return "目前題庫：經典原題庫";
+  if (mode === "tw_fun") return "目前題庫：台灣趣味專場";
+  return "目前題庫：綜合＋台灣趣味優先";
+}
+
+function categoryPickChoices(mode) {
+  const classic = CATS.map((c, ci) => ({ code: ci, label: (CAT_ICONS[ci] || "🏷️") + " " + c.name, group: "classic" }));
+  const fun = TW_FUN_SUBCATS.map((c, i) => ({ code: FUN_CAT_BASE + i, label: c.emoji + " " + c.name, group: "fun" }));
+  if (mode === "classic") return classic;
+  if (mode === "tw_fun") return fun;
+  return classic.concat(fun);
+}
+
+function mapClassicCatToFunPick(catIdx) {
+  const map = { 0: 0, 1: 5, 2: 5, 3: 0, 4: 3, 5: 1, 6: 5, 7: 4, 8: 3 };
+  const sub = map[catIdx];
+  if (sub == null || !TW_FUN_SUBCATS[sub]) return null;
+  return FUN_CAT_BASE + sub;
+}
+
+function normalizeCategoryPick(catIdx) {
+  if (catIdx == null || catIdx === "") return null;
+  const n = Number(catIdx);
+  if (!Number.isFinite(n) || n < 0) return null;
+  const mode = quizModeOf();
+  if (mode === "classic") return isClassicCatPick(n) ? n : null;
+  if (mode === "tw_fun") {
+    if (isFunSubPick(n)) return n;
+    if (isClassicCatPick(n)) return mapClassicCatToFunPick(n);
+    return null;
+  }
+  if (isClassicCatPick(n) || isFunSubPick(n)) return n;
+  return null;
+}
+
+function randomCategoryPickForMode() {
+  const choices = categoryPickChoices(quizModeOf());
+  if (!choices.length) return Math.floor(Math.random() * CATS.length);
+  return choices[Math.floor(Math.random() * choices.length)].code;
+}
+
+function collectFunSubPool(subIdx, unusedOnly) {
+  const used = unusedOnly ? new Set(S.usedQs || []) : null;
+  const pool = [];
+  for (let i = TW_FUN_START; i < TW_START; i++) {
+    if (funSubOfQuestionIdx(i) !== subIdx) continue;
+    if (used && used.has(i)) continue;
+    pool.push(i);
+  }
+  return pool;
+}
+
+function pickFunSubQuestion(subIdx) {
+  let pool = collectFunSubPool(subIdx, true);
+  if (!pool.length) {
+    resetUsedFor(isFunQuestionIdx);
+    pool = collectFunSubPool(subIdx, false);
+  }
+  if (!pool.length) pool = collectQuestionPool(isFunQuestionIdx, null, false);
+  return pickFromQuestionPools([pool]);
+}
+
 function pickQuestionIdx(catIdx) {
   const mode = quizModeOf();
+  if (isFunSubPick(catIdx) && TW_FUN_LEN > 0 && mode !== "classic") {
+    return pickFunSubQuestion(funSubIndexOfPick(catIdx));
+  }
   if (mode === "tw_fun" && TW_FUN_LEN > 0) {
     let pool = collectQuestionPool(isFunQuestionIdx, catIdx, true);
     if (!pool.length) pool = collectQuestionPool(isFunQuestionIdx, null, true);
@@ -3326,7 +3876,10 @@ function funPackOf(qq) {
 
 function quizCatHtml(qq, forcedNote) {
   const cat = (qq && CATS[qq[0]]) || { name: "分類" };
-  let html = "分類：" + esc((CAT_ICONS[qq[0]] || "🏷️") + " " + cat.name);
+  const pickedFun = S && S.q && isFunSubPick(S.q.catIdx) ? TW_FUN_SUBCATS[funSubIndexOfPick(S.q.catIdx)] : null;
+  let html = pickedFun
+    ? ("分類：" + esc(pickedFun.emoji + " " + pickedFun.name))
+    : ("分類：" + esc((CAT_ICONS[qq[0]] || "🏷️") + " " + cat.name));
   const pack = funPackOf(qq);
   if (pack) html += ' <span class="quiz-pack-pill">' + esc(pack.emoji + " " + pack.label) + "</span>";
   if (forcedNote) html += " · 🎯 指定出題";
@@ -3380,7 +3933,7 @@ function hostStartQuiz(mode, activePlayerId, catIdx, basePts, duelInfo, forcedNo
 
   if (mode === "SOLO") {
     applyFiftyFiftyIfArmed(activePlayerId);
-    setBanner((forcedNote ? forcedNote + " " : "") + "🎯 " + nameOf(activePlayerId) + " 個人獨享題" + (catIdx != null && CATS[catIdx] ? "（" + CATS[catIdx].name + "）" : "") + "！");
+    setBanner((forcedNote ? forcedNote + " " : "") + "🎯 " + nameOf(activePlayerId) + " 個人獨享題" + (catIdx != null ? "（" + categoryPickLabel(catIdx) + "）" : "") + "！");
     const qSeq = S.q.seq, qRound = S.q.round;
     setHostTimer(SOLO_MS, () => hostAnswer(activePlayerId, -1, qSeq, qRound));
     pushState();
@@ -3391,7 +3944,7 @@ function hostStartQuiz(mode, activePlayerId, catIdx, basePts, duelInfo, forcedNo
     const label = mode === "DUEL"
       ? ("⚔️ 1v1 單挑！" + nameOf(duelInfo.challengerId) + " vs " + nameOf(duelInfo.opponentId) + "（押注 " + duelInfo.stake + " 分）")
       : (mode === "CATEGORY"
-        ? ((forcedNote ? "" : "🎲 隨機抽中") + "【" + ((CATS[catIdx] && CATS[catIdx].name) || "分類") + "】主題搶答！")
+        ? ((forcedNote ? "" : "🎲 隨機抽中") + "【" + categoryPickLabel(catIdx) + "】主題搶答！")
         : (basePts >= 250 ? "超級搶答（+250 分）！" : "全場搶答！"));
     setBanner((forcedNote ? forcedNote + " " : "") + (mode === "DUEL" ? "" : "⚡ ") + label);
     setHostTimer(BUZZ_MS, hostBuzzTimeout);
@@ -3564,7 +4117,7 @@ function hostAnswer(playerId, opt, seq, round) {
     p.score += pts;
     p.right++;
     let penguinBonus = 0;
-    if (q.mode === "BUZZ" && hasSkill(p, "penguin")) {
+    if ((q.mode === "BUZZ" || q.mode === "CATEGORY") && hasSkill(p, "penguin")) {
       penguinBonus = 30;
       p.score += penguinBonus;
     }
@@ -4120,7 +4673,10 @@ function hostSettleBlindBox() {
   bb.paid = paid;
   bb.winnerId = winner.id;
   bb.prize = applyBlindBoxPrize(winner, rollBlindBoxPrize());
-  if (bb.prize && bb.prize.catHalved) appendSkillNote(skillNote(winner, "盲盒陷阱扣分減半！"));
+  if (bb.prize && bb.prize.catHalved) {
+    bb.prize.skillNote = skillNote(winner, "盲盒陷阱扣分減半！");
+    appendSkillNote(bb.prize.skillNote, { inlineOnly: true });
+  }
   S.phase = "blindbox_open";
   bb.sub = "open";
   bb.dur = BLINDBOX_OPEN_MS;
@@ -4478,7 +5034,7 @@ function tileNext(t) {
   if (t.type === "TRUST") return "找隊友合作答題，再秘密平分或獨吞！";
   if (t.type === "MINE_TILE") return "在這裡埋下地雷！";
   if (t.type === "BONUS") return "直接領取紅利分數！";
-  if (t.type === "MINIGAME") return "隨機挑戰 3 合 1 派對小遊戲！";
+  if (t.type === "MINIGAME") return "隨機挑戰 7 合 1 派對小遊戲！";
   return "抽一張命運卡！";
 }
 
@@ -4558,8 +5114,9 @@ function showBlastCallout(lb, ms) {
     msg = "💥 地雷引爆！" + vn + " 踩到 " + on + " 埋的地雷，扣 " + lb.loss + " 分！" +
       (typeof lb.beforeScore === "number" && typeof lb.afterScore === "number" ? "（" + lb.beforeScore + " → " + lb.afterScore + "）" : "");
   } else msg = "💥 地雷引爆！" + vn + " 踩到 " + on + " 埋的地雷！（原本 0 分，不扣成負分）";
+  const skHtml = lb.skillNote ? '<div class="blast-skill-note">' + esc(lb.skillNote) + "</div>" : "";
   el.className = "blast-callout" + (lb.blocked ? " shield" : "");
-  el.innerHTML = '<div class="blast-flash"></div><div class="blast-box"><div class="blast-icon">' + (lb.blocked ? "🛡️" : "💥") + '</div><div class="blast-msg">' + msg.replace(lb.blocked ? /^🛡️\s*/ : /^💥\s*/, "") + "</div></div>";
+  el.innerHTML = '<div class="blast-flash"></div><div class="blast-box"><div class="blast-icon">' + (lb.blocked ? "🛡️" : "💥") + '</div><div class="blast-msg">' + msg.replace(lb.blocked ? /^🛡️\s*/ : /^💥\s*/, "") + "</div>" + skHtml + "</div>";
   void el.offsetWidth;
   el.classList.add("run");
   // 落點提示先收起來，避免蓋住爆炸訊息
@@ -4573,11 +5130,19 @@ function describeLanding(a) {
   const p = rosterP(a.playerId);
   const who = (p ? p.av + " " + esc(p.name) : "玩家");
   const tile = TILES[a.to];
-  const moved = a.type === "teleport" ? 0 : a.steps;
-  const passed = a.type !== "teleport" && moved > 0 && a.from + moved >= TILES.length && a.to !== 0;
   const lines = [];
-  if (passed) lines.push('<div class="lc-sub">🎰 ' + who + " 經過起點・歡樂拉霸機！</div>");
-  lines.unshift('<div class="lc-main">' + who + (a.type === "teleport" ? " 隨機傳送到「" : " 踩到「") + esc(tileLabel(tile)) + "」— " + esc(tileNext(tile)) + "</div>");
+  if (a.lap && a.remainingSteps > 0) {
+    if (a.type === "roll") lines.push('<div class="lc-dice">🎲 ' + who + " 擲出 " + a.dice + " 點！</div>");
+    lines.push('<div class="lc-main">🎄 ' + who + " 經過起點！先啟動聖誕拉霸機！</div>");
+    lines.push('<div class="lc-sub">剩餘 ' + a.remainingSteps + " 步將於拉霸結束後繼續走</div>");
+    return lines.join("");
+  }
+  if (a.type === "resume") {
+    lines.push('<div class="lc-dice">🚶 ' + who + " 繼續走完剩餘 " + a.steps + " 步！</div>");
+    lines.push('<div class="lc-main">' + who + " 踩到「" + esc(tileLabel(tile)) + "」— " + esc(tileNext(tile)) + "</div>");
+    return lines.join("");
+  }
+  lines.push('<div class="lc-main">' + who + (a.type === "teleport" ? " 隨機傳送到「" : " 踩到「") + esc(tileLabel(tile)) + "」— " + esc(tileNext(tile)) + "</div>");
   if (a.type === "roll") lines.unshift('<div class="lc-dice">🎲 ' + who + " 擲出 " + a.dice + " 點，前進 " + a.steps + " 格</div>");
   return lines.join("");
 }
@@ -4588,7 +5153,7 @@ async function playNextAnim() {
   if (!a) return;
   L.animBusy = true;
   try {
-    if (a.type === "roll" || a.type === "move") {
+    if (a.type === "roll" || a.type === "move" || a.type === "resume") {
       board3d.holdPawn(a.playerId, a.from);
       if (a.type === "roll") {
         window.QM_SFX.dice();
@@ -4951,9 +5516,10 @@ function renderQuizModal() {
   }
 
   const isDuel = q.mode === "DUEL" && q.duel;
+  const categoryBadgeName = isFunSubPick(q.catIdx) ? categoryPickLabel(q.catIdx) : cat.name;
   const badgeText = isDuel
     ? ("⚔️ 1v1 單挑：" + nameOf(q.duel.challengerId) + " vs " + nameOf(q.duel.opponentId))
-    : (q.mode === "SOLO" ? "🎯 個人獨享題" : (q.mode === "CATEGORY" ? "🎲 隨機分類・" + cat.name : (q.basePts >= 250 ? "⚡ 超級搶答" : "⚡ 全場搶答")));
+    : (q.mode === "SOLO" ? "🎯 個人獨享題" : (q.mode === "CATEGORY" ? "🎲 隨機分類・" + categoryBadgeName : (q.basePts >= 250 ? "⚡ 超級搶答" : "⚡ 全場搶答")));
   $("quiz-badge").textContent = badgeText;
   $("quiz-badge").style.background = isDuel ? "#e11d48" : (q.mode === "SOLO" ? "#0ea5e9" : (q.mode === "CATEGORY" ? cat.color : "#ef4444"));
   const myFever = me && (me.streak || 0) >= 3 && !isDuel;
@@ -5524,15 +6090,24 @@ function renderCatPickModal() {
   const body = $("catpick-body");
   if (!isPicker) {
     $("catpick-title").textContent = nameOf(cp.playerId) + " 正在挑選獨享題目類別…";
-    $("catpick-sub").textContent = "稍候馬上開始作答！";
+    $("catpick-sub").textContent = categoryBankSubtitle(quizModeOf()) + " · 稍候馬上開始作答！";
     body.innerHTML = "";
     return;
   }
+  const mode = quizModeOf();
   $("catpick-title").textContent = "選擇你最拿手的題目類別！";
-  $("catpick-sub").textContent = "6 秒內未選將自動隨機出題";
-  body.innerHTML =
-    CATS.map((c, ci) => '<button type="button" class="catpick-btn" data-cat="' + ci + '">' + (CAT_ICONS[ci] || "🏷️") + " " + esc(c.name) + "</button>").join("") +
-    '<button type="button" class="catpick-btn random" data-cat="-1">🎲 隨機出題</button>';
+  $("catpick-sub").textContent = categoryBankSubtitle(mode) + " · 6 秒內未選將自動隨機出題";
+  const choices = categoryPickChoices(mode);
+  let html = "";
+  if (mode === "mix") html += '<div class="catpick-section">經典 9 大類</div>';
+  choices.forEach((c, i) => {
+    if (mode === "mix" && c.group === "fun" && (i === 0 || choices[i - 1].group !== "fun")) {
+      html += '<div class="catpick-section">台灣趣味分類</div>';
+    }
+    html += '<button type="button" class="catpick-btn" data-cat="' + c.code + '" data-group="' + c.group + '">' + esc(c.label) + "</button>";
+  });
+  html += '<button type="button" class="catpick-btn random" data-cat="-1">🎲 隨機出題</button>';
+  body.innerHTML = html;
   body.querySelectorAll("[data-cat]").forEach((b) => {
     b.addEventListener("click", () => {
       const v = Number(b.getAttribute("data-cat"));
@@ -5948,13 +6523,22 @@ function renderResult() {
 
 /* ---------- 道具使用 Modal ---------- */
 
+// v30: 純 90° 倍數精準對齊每一面（1～6），外層 .die3d-tilt 統一負責水平立體視角，絕不歪斜！
+const DIE_FACE_ANGLES = {
+  1: { x: 0,   y: 0   },
+  2: { x: -90, y: 0   },
+  3: { x: 0,   y: -90 },
+  4: { x: 0,   y: 90  },
+  5: { x: 90,  y: 0   },
+  6: { x: 0,   y: 180 }
+};
 const DIE_FACE_ROT = {
-  1: "rotateX(-18deg) rotateY(24deg)",
-  2: "rotateX(-108deg) rotateY(24deg)",
-  3: "rotateX(-18deg) rotateY(-66deg)",
-  4: "rotateX(-18deg) rotateY(114deg)",
-  5: "rotateX(72deg) rotateY(24deg)",
-  6: "rotateX(-18deg) rotateY(204deg)"
+  1: "rotateX(0deg) rotateY(0deg) rotateZ(0deg)",
+  2: "rotateX(-90deg) rotateY(0deg) rotateZ(0deg)",
+  3: "rotateX(0deg) rotateY(-90deg) rotateZ(0deg)",
+  4: "rotateX(0deg) rotateY(90deg) rotateZ(0deg)",
+  5: "rotateX(90deg) rotateY(0deg) rotateZ(0deg)",
+  6: "rotateX(0deg) rotateY(180deg) rotateZ(0deg)"
 };
 const DIE_PIP_MAP = {
   1: [4],
@@ -5964,6 +6548,7 @@ const DIE_PIP_MAP = {
   5: [0, 2, 4, 6, 8],
   6: [0, 2, 3, 5, 6, 8]
 };
+let dice2AnimRaf = null;
 let dice2AnimTimer = null;
 
 function diePipsHtml(n, mini) {
@@ -5976,9 +6561,15 @@ function diePipsHtml(n, mini) {
 }
 
 function die3dHtml(id, face) {
-  return '<div class="die3d-scene"><div class="die3d" id="' + id + '" data-face="' + face + '" style="transform:' + DIE_FACE_ROT[face] + '">' +
-    [1, 2, 3, 4, 5, 6].map((n) => '<div class="die-face face-' + n + '">' + diePipsHtml(n, false) + "</div>").join("") +
-    "</div></div>";
+  const slot = id === "die3d-a" ? "a" : "b";
+  return '<div class="die3d-slot die-slot-' + slot + '">' +
+    '<div class="die-shadow" id="' + id + '-shadow"></div>' +
+    '<div class="die-impact-ring" id="' + id + '-ring"></div>' +
+    '<div class="die3d-scene" id="' + id + '-scene"><div class="die3d-tilt">' +
+      '<div class="die3d" id="' + id + '" data-face="' + face + '" style="transform:' + (DIE_FACE_ROT[face] || DIE_FACE_ROT[1]) + '">' +
+        [1, 2, 3, 4, 5, 6].map((n) => '<div class="die-face face-' + n + '">' + diePipsHtml(n, false) + "</div>").join("") +
+      "</div>" +
+    "</div></div></div>";
 }
 
 function setDie3dFace(el, face) {
@@ -6002,37 +6593,74 @@ function latestDice2Roll(mg) {
 function playDice2Anim(d1, d2) {
   const dieA = $("die3d-a");
   const dieB = $("die3d-b");
+  const sceneA = $("die3d-a-scene");
+  const sceneB = $("die3d-b-scene");
+  const shadowA = $("die3d-a-shadow");
+  const shadowB = $("die3d-b-shadow");
+  const ringA = $("die3d-a-ring");
+  const ringB = $("die3d-b-ring");
   const sumEl = $("dice-sum");
   const stage = $("dice-stage");
   if (!dieA || !dieB) return;
+  if (dice2AnimRaf) { cancelAnimationFrame(dice2AnimRaf); dice2AnimRaf = null; }
   clearInterval(dice2AnimTimer);
+  dice2AnimTimer = null;
+
+  [sceneA, sceneB, shadowA, shadowB, ringA, ringB].forEach((el) => {
+    if (!el) return;
+    el.classList.remove("dropping", "landed");
+    void el.offsetWidth;
+    el.classList.add("dropping");
+  });
   dieA.classList.remove("landed");
   dieB.classList.remove("landed");
   dieA.classList.add("rolling");
   dieB.classList.add("rolling");
-  if (dieA.parentElement) dieA.parentElement.classList.add("rolling");
-  if (dieB.parentElement) dieB.parentElement.classList.add("rolling");
   if (stage) stage.classList.remove("hot");
   if (sumEl) {
     sumEl.classList.remove("hot");
-    sumEl.textContent = "骰子翻滾中…";
+    sumEl.textContent = "🎲 骰子拋上牌桌彈跳中…";
   }
   window.QM_SFX.dice();
   if (board3d && board3d.animateDicePair) board3d.animateDicePair(d1, d2);
-  L.dice2AnimUntil = Date.now() + 1100;
-  const started = Date.now();
-  dice2AnimTimer = setInterval(() => {
-    setDie3dFace(dieA, 1 + Math.floor(Math.random() * 6));
-    setDie3dFace(dieB, 1 + Math.floor(Math.random() * 6));
-    dieA.style.transform += " rotateX(" + (Math.random() * 50 - 25) + "deg) rotateZ(" + (Math.random() * 40 - 20) + "deg)";
-    dieB.style.transform += " rotateX(" + (Math.random() * 50 - 25) + "deg) rotateZ(" + (Math.random() * 40 - 20) + "deg)";
-    if (Date.now() - started < 1050) return;
-    clearInterval(dice2AnimTimer);
-    dice2AnimTimer = null;
+
+  const TOTAL_MS = 1280;
+  const STAGGER_B = 90;
+  L.dice2AnimUntil = Date.now() + TOTAL_MS + STAGGER_B + 50;
+  const targetA = DIE_FACE_ANGLES[d1] || DIE_FACE_ANGLES[1];
+  const targetB = DIE_FACE_ANGLES[d2] || DIE_FACE_ANGLES[1];
+  const spinXA = 720, spinYA = 360, spinZA = 360;
+  const spinXB = -720, spinYB = 720, spinZB = -360;
+  const t0 = performance.now();
+
+  function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+  function applySpin(el, target, sx, sy, sz, p) {
+    const e = easeOutCubic(Math.max(0, Math.min(1, p)));
+    const rem = 1 - e;
+    const rx = target.x + sx * rem;
+    const ry = target.y + sy * rem;
+    const rz = sz * rem;
+    el.style.transform = "rotateX(" + rx.toFixed(1) + "deg) rotateY(" + ry.toFixed(1) + "deg) rotateZ(" + rz.toFixed(1) + "deg)";
+  }
+
+  function step(now) {
+    const elapsed = now - t0;
+    const pA = Math.min(1, elapsed / TOTAL_MS);
+    const pB = Math.min(1, Math.max(0, elapsed - STAGGER_B) / TOTAL_MS);
+    applySpin(dieA, targetA, spinXA, spinYA, spinZA, pA);
+    applySpin(dieB, targetB, spinXB, spinYB, spinZB, pB);
+    if (elapsed < TOTAL_MS + STAGGER_B) {
+      dice2AnimRaf = requestAnimationFrame(step);
+      return;
+    }
+    dice2AnimRaf = null;
     dieA.classList.remove("rolling");
     dieB.classList.remove("rolling");
-    if (dieA.parentElement) dieA.parentElement.classList.remove("rolling");
-    if (dieB.parentElement) dieB.parentElement.classList.remove("rolling");
+    [sceneA, sceneB, shadowA, shadowB, ringA, ringB].forEach((el) => {
+      if (!el) return;
+      el.classList.remove("dropping");
+      el.classList.add("landed");
+    });
     setDie3dFace(dieA, d1);
     setDie3dFace(dieB, d2);
     dieA.classList.add("landed");
@@ -6046,7 +6674,8 @@ function playDice2Anim(d1, d2) {
     if (stage) stage.classList.toggle("hot", hot);
     window.QM_SFX.diceLand();
     L.dice2AnimUntil = 0;
-  }, 80);
+  }
+  dice2AnimRaf = requestAnimationFrame(step);
 }
 
 function renderMinigameModal() {
@@ -6243,10 +6872,11 @@ function renderMinigameModal() {
   }
 
   if (mg.kind === "rps") {
-    badgeEl.textContent = "✌️ 猜拳大亂鬥";
+    const rpsRound = mg.round || 1;
+    badgeEl.textContent = rpsRound > 1 ? ("✌️ 猜拳加賽 · 第 " + rpsRound + " 輪") : "✌️ 猜拳大亂鬥";
     if (mg.sub === "rps_pick") {
-      titleEl.textContent = "5 秒秘密出拳！";
-      subEl.textContent = "出拳對決，贏的人得分，平手不加分";
+      titleEl.textContent = rpsRound > 1 ? ("第 " + rpsRound + " 輪加賽！5 秒重新出拳！") : "5 秒秘密出拳！";
+      subEl.textContent = "出拳對決，平手會自動加賽直到分出勝負！";
       const myPicked = me && (mg.pickedIds || []).includes(myId);
       const myHand = (L.myRpsSeq === mg.seq) ? L.myRpsHand : null;
       let html = '<div class="mg-rps-dealer">✌️ 全場一起出拳，開牌後立刻看勝負</div>';
@@ -6275,9 +6905,14 @@ function renderMinigameModal() {
         });
       }
     } else {
-      titleEl.textContent = "🎉 猜拳開牌！";
-      subEl.textContent = "看清楚每個人出什麼、誰贏、加幾分";
-      const html = '<div class="mg-result-list mg-rps-result-list">' + S.roster.map((r) => {
+      titleEl.textContent = mg.rematch ? "🤝 平手！馬上再猜一次！" : "🎉 猜拳開牌！";
+      subEl.textContent = mg.rematch
+        ? ("沒分出勝負，進入第 " + (rpsRound + 1) + " 輪加賽！")
+        : "看清楚每個人出什麼、誰贏、加幾分";
+      const rematchBanner = mg.rematch
+        ? '<div class="mg-winner-banner">🤝 平手沒分出勝負！進入第 ' + (rpsRound + 1) + " 輪加賽，再猜一次！</div>"
+        : "";
+      const html = rematchBanner + '<div class="mg-result-list mg-rps-result-list">' + S.roster.map((r) => {
         const h = RPS_META[mg.hands[r.id]] || RPS_META.rock;
         const res = (mg.results && mg.results[r.id]) || { outcome: "tie", delta: 0 };
         const outcome = res.outcome === "win" ? "win" : (res.outcome === "lose" ? "lose" : "tie");
@@ -6290,6 +6925,212 @@ function renderMinigameModal() {
       }).join("") + "</div>";
       bodyEl.innerHTML = html;
     }
+    return;
+  }
+
+  if (mg.kind === "unique_min") {
+    badgeEl.textContent = "🔢 獨一無二最小數";
+    const maxNum = mg.maxNum || 5;
+    if (mg.sub === "unique_pick") {
+      titleEl.textContent = "秘密選一個數字（1～" + maxNum + "）！";
+      subEl.textContent = "全場「最小且沒人撞號」的數字獨得 +" + sprintBoost(UNIQUE_MIN_WIN_PTS) + " 分" + (sprintTag() ? "（🔥×1.5）" : "");
+      const myPicked = me && (mg.pickedIds || []).includes(myId);
+      const myNum = (L.myUniqueSeq === mg.seq) ? L.myUniquePick : null;
+      const nums = [];
+      for (let n = 1; n <= maxNum; n++) nums.push(n);
+      let html = '<div class="mg-rule-pill">🎯 選太小容易撞號，選太大會輸給別人，考驗心理戰！</div>';
+      if (me) {
+        html += '<div class="mg-unique-grid' + (maxNum === 5 ? " cols-5" : "") + '">' + nums.map((n) => {
+          const sel = myPicked && myNum === n;
+          return '<button type="button" class="mg-num-btn' + (sel ? " picked" : "") + '" data-unum="' + n + '"' + (myPicked ? " disabled" : "") + ">" + n + "</button>";
+        }).join("") + "</div>";
+      }
+      html += '<div class="mg-chip-list">' + S.roster.map((r) => {
+        const done = (mg.pickedIds || []).includes(r.id);
+        return '<span class="mg-chip' + (done ? " done" : "") + '">' + esc(r.av + " " + r.name) + (done ? " · 已選" : " · 思考中") + "</span>";
+      }).join("") + "</div>";
+      bodyEl.innerHTML = html;
+      if (me && !myPicked) {
+        bodyEl.querySelectorAll("[data-unum]").forEach((b) => {
+          b.addEventListener("click", () => {
+            const num = Number(b.getAttribute("data-unum"));
+            L.myUniqueSeq = mg.seq;
+            L.myUniquePick = num;
+            window.QM_SFX.item();
+            sendIntent({ type: "mg_unique_pick", num });
+          });
+        });
+      }
+    } else {
+      titleEl.textContent = mg.winnerId ? "🏆 獨一無二最小數揭曉！" : "😂 全員撞號！";
+      subEl.textContent = mg.winnerId
+        ? nameOf(mg.winnerId) + " 選了【" + mg.winNum + "】獨一無二最小，獲得 +" + mg.award + " 分！"
+        : "全員撞號！本回合沒人得分 😂";
+      const sorted = S.roster.slice().sort((a, b) => ((mg.picks && mg.picks[a.id]) || 99) - ((mg.picks && mg.picks[b.id]) || 99));
+      let html = '<div class="mg-winner-banner">' +
+        (mg.winnerId
+          ? "🏆 " + esc(nameOf(mg.winnerId)) + " 選【" + mg.winNum + "】獨得 +" + mg.award + " 分" + (mg.sprintBoosted ? " 🔥×1.5" : "")
+          : "全員撞號！本回合沒人得分 😂") +
+        "</div>";
+      html += '<div class="mg-result-list">' + sorted.map((r) => {
+        const n = mg.picks && mg.picks[r.id];
+        const cnt = (mg.counts && mg.counts[n]) || 0;
+        const isWin = r.id === mg.winnerId;
+        const isDup = cnt > 1;
+        const badgeCls = isWin ? "win" : (isDup ? "dup" : "");
+        const tagHtml = isWin
+          ? '<span class="mg-tag-pill win">🏆 唯一最小</span>'
+          : (isDup ? '<span class="mg-tag-pill dup">💥 撞號淘汰</span>' : '<span class="mg-tag-pill safe">安全偏大</span>');
+        const delta = isWin ? mg.award : 0;
+        return '<div class="mg-res-row' + (isWin ? " winner" : "") + '">' +
+          '<div class="mg-res-left"><span>' + esc(r.av) + '</span><span class="mg-res-name">' + esc(r.name) + "</span></div>" +
+          '<div class="mg-res-right"><span class="mg-unique-num-badge ' + badgeCls + '">' + n + "</span>" + tagHtml +
+          '<span class="mg-delta' + (delta > 0 ? "" : " zero") + '">' + (delta > 0 ? "+" + delta : "0") + "</span></div></div>";
+      }).join("") + "</div>";
+      bodyEl.innerHTML = html;
+    }
+    return;
+  }
+
+  if (mg.kind === "most_likely") {
+    badgeEl.textContent = "🗳️ 誰最可能？";
+    if (mg.sub === "ml_pick") {
+      titleEl.textContent = "全場秘密投票！";
+      subEl.textContent = "最高票獲焦點獎 +" + (mg.topAward || MOST_LIKELY_TOP_PTS) + "，投中最高票再拿最懂大家獎 +" + (mg.matchAward || MOST_LIKELY_MATCH_PTS) + "（可投自己）";
+      const myVoted = me && (mg.votedIds || []).includes(myId);
+      const myVote = (L.myMlSeq === mg.seq) ? L.myMlVote : null;
+      let html = '<div class="mg-ml-prompt">「' + esc(mg.prompt || "") + '」</div>';
+      if (me) {
+        html += '<div class="mg-ml-grid">' + S.roster.map((r) => {
+          const sel = myVoted && myVote === r.id;
+          return '<button type="button" class="mg-ml-btn' + (sel ? " picked" : "") + '" data-mltarget="' + esc(r.id) + '"' + (myVoted ? " disabled" : "") + ">" +
+            '<span class="mg-ml-av">' + esc(r.av) + '</span><span class="mg-ml-name">' + esc(r.name) + "</span>" +
+            (r.id === myId ? '<span class="mg-ml-self">自己</span>' : "") + "</button>";
+        }).join("") + "</div>";
+      }
+      html += '<div class="mg-chip-list">' + S.roster.map((r) => {
+        const done = (mg.votedIds || []).includes(r.id);
+        return '<span class="mg-chip' + (done ? " done" : "") + '">' + esc(r.av + " " + r.name) + (done ? " · 已投票" : " · 思考中") + "</span>";
+      }).join("") + "</div>";
+      bodyEl.innerHTML = html;
+      if (me && !myVoted) {
+        bodyEl.querySelectorAll("[data-mltarget]").forEach((b) => {
+          b.addEventListener("click", () => {
+            const targetId = b.getAttribute("data-mltarget");
+            L.myMlSeq = mg.seq;
+            L.myMlVote = targetId;
+            window.QM_SFX.item();
+            sendIntent({ type: "mg_ml_vote", targetId });
+          });
+        });
+      }
+    } else {
+      const topIds = mg.topIds || [];
+      const topNames = topIds.map((id) => nameOf(id)).join("、");
+      titleEl.textContent = "👑 開票結果出爐！";
+      subEl.textContent = "「" + (mg.prompt || "") + "」";
+      const votersFor = {};
+      S.roster.forEach((r) => { votersFor[r.id] = []; });
+      S.roster.forEach((r) => {
+        const t = mg.votes && mg.votes[r.id];
+        if (votersFor[t]) votersFor[t].push(r.av + r.name);
+      });
+      const sorted = S.roster.slice().sort((a, b) => ((mg.tally && mg.tally[b.id]) || 0) - ((mg.tally && mg.tally[a.id]) || 0));
+      let html = '<div class="mg-winner-banner">👑 全場公認：' + esc(topNames) +
+        "（焦點 +" + (mg.topAward || 0) + " · 投中 +" + (mg.matchAward || 0) + (mg.sprintBoosted ? " 🔥×1.5" : "") + "）</div>";
+      html += '<div class="mg-result-list">' + sorted.map((r) => {
+        const cnt = (mg.tally && mg.tally[r.id]) || 0;
+        const isTop = topIds.includes(r.id);
+        const delta = (mg.deltas && mg.deltas[r.id]) || 0;
+        const bd = (mg.breakdown && mg.breakdown[r.id]) || "";
+        const votedTo = mg.votes && mg.votes[r.id] ? nameOf(mg.votes[r.id]) : "";
+        const gotFrom = votersFor[r.id] && votersFor[r.id].length ? "得票自：" + votersFor[r.id].join("、") : "無人投票";
+        return '<div class="mg-res-row mg-ml-res-row' + (isTop ? " winner" : "") + '">' +
+          '<div class="mg-ml-res-top">' +
+            '<div class="mg-res-left"><span>' + esc(r.av) + '</span><span class="mg-res-name">' + esc(r.name) + '</span>' +
+            '<span class="mg-tag-pill ' + (isTop ? "win" : "safe") + '">' + cnt + ' 票</span></div>' +
+            '<div class="mg-res-right">' + (bd ? '<span class="mg-tag-pill win">' + esc(bd) + "</span>" : "") +
+            '<span class="mg-delta' + (delta > 0 ? "" : " zero") + '">' + (delta > 0 ? "+" + delta : "0") + "</span></div>" +
+          "</div>" +
+          '<div class="mg-ml-meta">投給：' + esc(votedTo) + " ｜ " + esc(gotFrom) + "</div>" +
+        "</div>";
+      }).join("") + "</div>";
+      bodyEl.innerHTML = html;
+    }
+    return;
+  }
+
+  if (mg.kind === "xmas_grid") {
+    badgeEl.textContent = "🎁 聖誕九宮格";
+    if (mg.sub === "xmas_pick") {
+      titleEl.textContent = "挑一盒聖誕禮物！";
+      subEl.textContent = "7 份禮物 +" + (mg.giftPts || XMAS_GIFT_PTS) + (mg.sprintBoosted ? "（🔥×1.5）" : "") + "、2 顆炸彈 -" + (mg.bombLoss || XMAS_BOMB_LOSS) + "（多人可選同一格）";
+      const myPicked = me && (mg.pickedIds || []).includes(myId);
+      const myCell = (L.myXmasSeq === mg.seq) ? L.myXmasPick : null;
+      let html = '<div class="mg-rule-pill">🛡️ 防護罩可擋炸彈 ｜ 🐱 小貓咪扣分減半</div>';
+      html += '<div class="mg-xmas-grid">';
+      for (let i = 0; i < 9; i++) {
+        const sel = myPicked && myCell === i;
+        html += '<button type="button" class="mg-xmas-cell' + (sel ? " picked" : "") + '" data-xcell="' + i + '"' + ((!me || myPicked) ? " disabled" : "") + ">" +
+          '<span class="mg-xmas-ic">🎁</span><span class="mg-xmas-idx">#' + (i + 1) + "</span></button>";
+      }
+      html += "</div>";
+      html += '<div class="mg-chip-list">' + S.roster.map((r) => {
+        const done = (mg.pickedIds || []).includes(r.id);
+        return '<span class="mg-chip' + (done ? " done" : "") + '">' + esc(r.av + " " + r.name) + (done ? " · 已選禮物" : " · 猶豫中") + "</span>";
+      }).join("") + "</div>";
+      bodyEl.innerHTML = html;
+      if (me && !myPicked) {
+        bodyEl.querySelectorAll("[data-xcell]").forEach((b) => {
+          b.addEventListener("click", () => {
+            const idx = Number(b.getAttribute("data-xcell"));
+            L.myXmasSeq = mg.seq;
+            L.myXmasPick = idx;
+            window.QM_SFX.item();
+            sendIntent({ type: "mg_xmas_pick", idx });
+          });
+        });
+      }
+    } else {
+      titleEl.textContent = "🎉 聖誕九宮格全開箱！";
+      subEl.textContent = "看看誰開到聖誕禮物、誰踩到炸彈！";
+      const bombs = mg.bombs || [];
+      const cellPickers = {};
+      for (let i = 0; i < 9; i++) cellPickers[i] = [];
+      S.roster.forEach((r) => {
+        const c = mg.picks && mg.picks[r.id];
+        if (cellPickers[c]) cellPickers[c].push(r);
+      });
+      let html = '<div class="mg-xmas-grid">';
+      for (let i = 0; i < 9; i++) {
+        const isBomb = bombs.includes(i);
+        const pickers = cellPickers[i];
+        const isMine = mg.picks && mg.picks[myId] === i;
+        html += '<div class="mg-xmas-cell ' + (isBomb ? "revealed-bomb" : "revealed-gift") + (isMine ? " my-cell" : "") + '">' +
+          '<span class="mg-xmas-ic">' + (isBomb ? "💣" : "🎁") + "</span>" +
+          (pickers.length
+            ? '<div class="mg-xmas-badges">' + pickers.map((r) => '<span class="mg-xmas-badge" title="' + esc(r.name) + '">' + esc(r.av) + "</span>").join("") + "</div>"
+            : '<span class="mg-xmas-idx">#' + (i + 1) + "</span>") +
+          "</div>";
+      }
+      html += "</div>";
+      if (Array.isArray(mg.skillNotes) && mg.skillNotes.length) {
+        html += '<div class="inline-skill-note">' + mg.skillNotes.map((n) => "<div>" + esc(n) + "</div>").join("") + "</div>";
+      }
+      html += '<div class="mg-result-list">' + S.roster.map((r) => {
+        const res = (mg.results && mg.results[r.id]) || { cell: 0, outcome: "gift", delta: 0, note: "" };
+        const isWin = res.outcome === "gift";
+        const deltaCls = res.delta > 0 ? "" : (res.delta < 0 ? " neg" : " zero");
+        const deltaTxt = res.delta > 0 ? "+" + res.delta : String(res.delta || 0);
+        const tagCls = res.outcome === "shield" ? "shield" : (res.outcome === "bomb_cat" ? "cat" : (res.outcome === "bomb" ? "dup" : "win"));
+        return '<div class="mg-res-row' + (isWin ? " winner" : "") + '">' +
+          '<div class="mg-res-left"><span>' + esc(r.av) + '</span><span class="mg-res-name">' + esc(r.name) + "</span></div>" +
+          '<div class="mg-res-right"><span class="mg-tag-pill ' + tagCls + '">' + esc(res.note) + '</span>' +
+          '<span class="mg-delta' + deltaCls + '">' + deltaTxt + "</span></div></div>";
+      }).join("") + "</div>";
+      bodyEl.innerHTML = html;
+    }
+    return;
   }
 }
 
@@ -6388,7 +7229,7 @@ function renderBlindBoxModal() {
   hero.textContent = prize.icon || "🎁";
   hero.className = "bb-hero pop";
   const kindCls = prize.kind === "legend" ? "legend" : (prize.kind === "item" ? "item" : (prize.kind === "trap" ? "trap" : "jackpot"));
-  body.innerHTML = '<div class="bb-result ' + kindCls + '">' + esc(prize.title || "開箱結果") + "<br>" + esc(prize.desc || "") + "</div>";
+  body.innerHTML = '<div class="bb-result ' + kindCls + '">' + esc(prize.title || "開箱結果") + "<br>" + esc(prize.desc || "") + (prize.skillNote ? '<div class="inline-skill-note">' + esc(prize.skillNote) + "</div>" : "") + "</div>";
 }
 
 function renderMinorityModal() {
@@ -6537,7 +7378,7 @@ function renderSlotModal() {
   const isMine = slot.playerId === myId;
 
   if (status === "ready") {
-    $("slot-badge").textContent = "🎰 經過起點・歡樂拉霸機！";
+    $("slot-badge").textContent = (slot.remainingSteps > 0) ? ("🎄 經過起點・先玩拉霸（剩餘 " + slot.remainingSteps + " 步）") : "🎄 抵達起點・聖誕拉霸機！";
     pullBtn.classList.toggle("hidden", !isMine);
     waitEl.classList.toggle("hidden", isMine);
     waitEl.textContent = "正在等 " + nm + " 拉霸…";
@@ -6843,7 +7684,7 @@ $("btn-copy-link").addEventListener("click", async () => {
 $("btn-native-share").addEventListener("click", async () => {
   if (!R || !navigator.share) return;
   try {
-    await navigator.share({ title: "大富翁搶答競速 3D", text: "快來加入房間 " + R.code + " 一起搶答！", url: roomLink(R.code) });
+    await navigator.share({ title: "動物大富翁問答派對", text: "快來加入房間 " + R.code + " 一起搶答！", url: roomLink(R.code) });
   } catch (e) {}
 });
 
@@ -6933,6 +7774,13 @@ $("btn-again").addEventListener("click", () => {
   S.trust = null;
   trustSecrets = {};
   S.mg = null;
+  S.lastMgKind = "";
+  S.mostLikelyUsed = [];
+  mostLikelyDeck = [];
+  mgSecretUniquePicks = {};
+  mgSecretMostLikelyVotes = {};
+  mgSecretXmasPicks = {};
+  mgSecretXmasBombs = [];
   S.blindBox = null;
   S.minority = null;
   S.slot = null;
@@ -7247,6 +8095,15 @@ if (DEBUG) {
       hostStartMinigame(currentTurnPlayer()?.id || myId);
       return true;
     },
+    holdMinigameBots: (on) => { if (DEBUG && isHost()) debugHoldMgBots = !!on; },
+    forceXmasBombs: (arr) => { if (DEBUG && isHost()) forcedXmasBombs = Array.isArray(arr) ? arr.slice(0, 2) : null; },
+    mgUniquePick: (playerId, num) => { if (DEBUG && isHost()) hostMgUniquePick(playerId || myId, num); },
+    mgUniqueFinish: () => { if (DEBUG && isHost() && S && S.mg) hostMgUniqueFinish(S.mg.seq); },
+    mgMostLikelyVote: (playerId, targetId) => { if (DEBUG && isHost()) hostMgMostLikelyVote(playerId || myId, targetId); },
+    mgMostLikelyFinish: () => { if (DEBUG && isHost() && S && S.mg) hostMgMostLikelyFinish(S.mg.seq); },
+    mgXmasPick: (playerId, idx) => { if (DEBUG && isHost()) hostMgXmasPick(playerId || myId, idx); },
+    mgXmasFinish: () => { if (DEBUG && isHost() && S && S.mg) hostMgXmasFinish(S.mg.seq); },
+    getLastMgKind: () => (S ? S.lastMgKind : ""),
     forceSlotStart: (playerId) => {
       if (!DEBUG || !isHost() || !S || S.status !== "playing") return false;
       const p = rosterP(playerId || currentTurnPlayer()?.id || myId);

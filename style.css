@@ -3519,4 +3519,548 @@ input:focus { border-color: var(--primary); }
   .sprint-announce .sa-title,
   .sprint-announce .sa-sub { white-space: normal; word-break: keep-all; }
 }
+
+/* ===== v30 🎪 新增三款派對小遊戲（獨一無二最小數 / 誰最可能 / 聖誕九宮格）===== */
+.mg-card {
+  max-width: min(94vw, 520px);
+  box-sizing: border-box;
+}
+.mg-body {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.mg-rule-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #fdf2f8;
+  border: 1.5px solid #fbcfe8;
+  color: #9d174d;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  text-align: center;
+  max-width: 100%;
+  box-sizing: border-box;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+/* 1. 獨一無二最小數 */
+.mg-unique-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  margin: 10px 0;
+}
+.mg-unique-grid.cols-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.mg-num-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 54px;
+  border-radius: 14px;
+  border: 2px solid #f472b6;
+  background: linear-gradient(180deg, #ffffff, #fdf2f8);
+  color: #9d174d;
+  font-family: 'Baloo 2', 'Noto Sans TC', sans-serif;
+  font-size: 24px;
+  font-weight: 900;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+  box-shadow: 0 3px 0 #f9a8d4;
+}
+.mg-num-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  background: #fce7f3;
+}
+.mg-num-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.mg-num-btn.picked {
+  background: linear-gradient(135deg, #ec4899, #db2777);
+  border-color: #be185d;
+  color: #fff;
+  box-shadow: 0 3px 0 #9d174d;
+}
+.mg-num-btn:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+.mg-num-btn.picked:disabled {
+  opacity: 1;
+}
+.mg-unique-num-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: #f1f5f9;
+  color: #0f172a;
+  font-family: 'Baloo 2', sans-serif;
+  font-size: 17px;
+  font-weight: 900;
+}
+.mg-unique-num-badge.win {
+  background: linear-gradient(135deg, #f59e0b, #eab308);
+  color: #fff;
+}
+.mg-unique-num-badge.dup {
+  background: #fee2e2;
+  color: #b91c1c;
+  text-decoration: line-through;
+}
+.mg-tag-pill {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.mg-tag-pill.win { background: #fef3c7; color: #b45309; }
+.mg-tag-pill.dup { background: #fee2e2; color: #b91c1c; }
+.mg-tag-pill.safe { background: #e0f2fe; color: #0369a1; }
+.mg-tag-pill.shield { background: #dbeafe; color: #1d4ed8; }
+.mg-tag-pill.cat { background: #ffedd5; color: #c2410c; }
+
+/* 2. 誰最可能？ */
+.mg-ml-prompt {
+  margin: 6px 0 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #fef3c7, #fffbeb);
+  border: 2px solid #fbbf24;
+  color: #78350f;
+  font-size: clamp(15px, 4.2vw, 18px);
+  font-weight: 900;
+  line-height: 1.45;
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+.mg-ml-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  margin: 8px 0;
+}
+.mg-ml-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px;
+  border-radius: 13px;
+  border: 2px solid #e2e8f0;
+  background: #fff;
+  color: #0f172a;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  min-width: 0;
+  text-align: left;
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+.mg-ml-btn:hover:not(:disabled) {
+  border-color: #ec4899;
+  background: #fdf2f8;
+  transform: translateY(-1px);
+}
+.mg-ml-btn.picked {
+  border-color: #db2777;
+  background: linear-gradient(135deg, #ec4899, #db2777);
+  color: #fff;
+}
+.mg-ml-btn:disabled {
+  opacity: 0.72;
+  cursor: default;
+}
+.mg-ml-btn.picked:disabled {
+  opacity: 1;
+}
+.mg-ml-av {
+  font-size: 22px;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+.mg-ml-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mg-ml-self {
+  font-size: 11px;
+  opacity: 0.75;
+  flex: 0 0 auto;
+}
+.mg-ml-meta {
+  font-size: 11.5px;
+  color: #64748b;
+  margin-top: 2px;
+  line-height: 1.35;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+.mg-ml-res-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.mg-ml-res-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* 3. 聖誕九宮格（3×3 避炸彈） */
+.mg-xmas-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: 340px;
+  margin: 10px auto;
+}
+.mg-xmas-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 76px;
+  padding: 6px 4px;
+  border-radius: 15px;
+  border: 2px solid #f59e0b;
+  background: linear-gradient(180deg, #fffbeb, #fef3c7);
+  color: #92400e;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+  box-shadow: 0 3px 0 #fcd34d;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.mg-xmas-cell:hover:not(:disabled) {
+  transform: translateY(-2px);
+  background: #fde68a;
+}
+.mg-xmas-cell.picked {
+  border-color: #db2777;
+  background: linear-gradient(135deg, #ec4899, #db2777);
+  color: #fff;
+  box-shadow: 0 3px 0 #9d174d;
+}
+.mg-xmas-cell:disabled {
+  cursor: default;
+}
+.mg-xmas-cell.revealed-gift {
+  border-color: #22c55e;
+  background: linear-gradient(180deg, #f0fdf4, #dcfce7);
+  color: #166534;
+  box-shadow: 0 2px 0 #86efac;
+}
+.mg-xmas-cell.revealed-bomb {
+  border-color: #ef4444;
+  background: linear-gradient(180deg, #fef2f2, #fee2e2);
+  color: #991b1b;
+  box-shadow: 0 2px 0 #fca5a5;
+}
+.mg-xmas-cell.my-cell {
+  outline: 3px solid #ec4899;
+  outline-offset: -1px;
+}
+.mg-xmas-ic {
+  font-size: 28px;
+  line-height: 1;
+}
+.mg-xmas-idx {
+  font-size: 11px;
+  font-weight: 800;
+  opacity: 0.85;
+}
+.mg-xmas-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+  max-width: 100%;
+  margin-top: 2px;
+}
+.mg-xmas-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 1.1;
+  padding: 1px 3px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
+}
+.mg-delta.neg {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+@media (max-width: 380px) {
+  .mg-unique-grid.cols-5 {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .mg-num-btn {
+    min-height: 46px;
+    font-size: 20px;
+    border-radius: 11px;
+  }
+  .mg-ml-grid {
+    gap: 6px;
+  }
+  .mg-ml-btn {
+    padding: 8px 8px;
+    font-size: 13px;
+    gap: 5px;
+  }
+  .mg-xmas-grid {
+    gap: 6px;
+  }
+  .mg-xmas-cell {
+    min-height: 66px;
+    border-radius: 12px;
+  }
+  .mg-xmas-ic {
+    font-size: 23px;
+  }
+}
+
+/* ===== v30 牌桌骰子盤掉落彈跳動畫 + 內嵌技能提示 ===== */
+.blast-skill-note,
+.inline-skill-note {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #fff7ed, #fef3c7);
+  border: 1.5px solid #f59e0b;
+  color: #7c2d12;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.45;
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  box-shadow: 0 3px 10px rgba(245, 158, 11, 0.18);
+}
+.inline-skill-note {
+  margin: 8px 0;
+}
+
+/* 溫潤木框綠絨牌桌骰盤 */
+.dice-stage {
+  position: relative;
+  overflow: hidden;
+  padding: 22px 16px 16px;
+  border-radius: 20px;
+  background:
+    radial-gradient(ellipse at 50% 35%, #1e6b45 0%, #145335 58%, #0b3320 100%);
+  border: 7px solid #7c4a21;
+  box-shadow:
+    inset 0 0 0 2px rgba(253, 224, 71, 0.35),
+    inset 0 12px 28px rgba(0, 0, 0, 0.38),
+    0 10px 24px rgba(15, 23, 42, 0.28);
+}
+.dice-stage.hot {
+  border-color: #b45309;
+  box-shadow:
+    inset 0 0 0 2px rgba(253, 224, 71, 0.72),
+    inset 0 10px 26px rgba(250, 204, 21, 0.22),
+    0 0 24px rgba(250, 204, 21, 0.38);
+}
+.dice-pair {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 34px;
+  min-height: 132px;
+  padding-top: 24px;
+  padding-bottom: 14px;
+}
+.die3d-slot {
+  position: relative;
+  width: 78px;
+  height: 92px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.die-shadow {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 68px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(0, 0, 0, 0.56) 0%, rgba(0, 0, 0, 0.22) 55%, rgba(0, 0, 0, 0) 80%);
+  transform: translateX(-50%) scale(1);
+  pointer-events: none;
+}
+.die-slot-a .die-shadow.dropping {
+  animation: dieShadowDrop 1.28s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+}
+.die-slot-b .die-shadow.dropping {
+  animation: dieShadowDrop 1.28s 0.09s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+}
+.die-impact-ring {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 74px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(254, 240, 138, 0.75);
+  transform: translateX(-50%) scale(0.4);
+  opacity: 0;
+  pointer-events: none;
+}
+.die-slot-a .die-impact-ring.dropping {
+  animation: dieImpactRipple 1.28s ease-out forwards;
+}
+.die-slot-b .die-impact-ring.dropping {
+  animation: dieImpactRipple 1.28s 0.09s ease-out forwards;
+}
+.die3d-scene {
+  position: relative;
+  z-index: 2;
+  width: 76px;
+  height: 76px;
+  perspective: 520px;
+}
+.die3d-tilt {
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform: rotateX(-10deg);
+}
+.die3d {
+  width: 76px;
+  height: 76px;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.14s ease-out;
+}
+.die3d.rolling {
+  transition: none;
+}
+.die3d.landed {
+  animation: none;
+}
+.die-slot-a .die3d-scene.dropping {
+  animation: dieTableDropA 1.28s linear forwards;
+}
+.die-slot-b .die3d-scene.dropping {
+  animation: dieTableDropB 1.28s 0.09s linear forwards;
+}
+@keyframes dieTableDropA {
+  0%   { transform: translate(-34px, -118px) scale(1.16); opacity: 0.92; }
+  34%  { transform: translate(-10px, 4px)    scale(0.96, 1.03); opacity: 1; }
+  52%  { transform: translate(-5px,  -42px)  scale(1.03); }
+  68%  { transform: translate(-2px,  2px)    scale(0.98, 1.02); }
+  80%  { transform: translate(-1px,  -15px)  scale(1.01); }
+  90%  { transform: translate(0px,   1px)    scale(0.99); }
+  96%  { transform: translate(0px,   -4px)   scale(1); }
+  100% { transform: translate(0px,   0px)    scale(1); }
+}
+@keyframes dieTableDropB {
+  0%   { transform: translate(34px, -124px) scale(1.16); opacity: 0.92; }
+  34%  { transform: translate(10px, 4px)    scale(0.96, 1.03); opacity: 1; }
+  52%  { transform: translate(5px,  -44px)  scale(1.03); }
+  68%  { transform: translate(2px,  2px)    scale(0.98, 1.02); }
+  80%  { transform: translate(1px,  -16px)  scale(1.01); }
+  90%  { transform: translate(0px,  1px)    scale(0.99); }
+  96%  { transform: translate(0px,  -4px)   scale(1); }
+  100% { transform: translate(0px,  0px)    scale(1); }
+}
+@keyframes dieShadowDrop {
+  0%   { transform: translateX(-50%) scale(0.38); opacity: 0.2; }
+  34%  { transform: translateX(-50%) scale(1.14); opacity: 0.85; }
+  52%  { transform: translateX(-50%) scale(0.66); opacity: 0.42; }
+  68%  { transform: translateX(-50%) scale(1.06); opacity: 0.8; }
+  80%  { transform: translateX(-50%) scale(0.84); opacity: 0.58; }
+  90%  { transform: translateX(-50%) scale(1.02); opacity: 0.78; }
+  100% { transform: translateX(-50%) scale(1);    opacity: 0.76; }
+}
+@keyframes dieImpactRipple {
+  0%, 31% { opacity: 0; transform: translateX(-50%) scale(0.45); }
+  35%     { opacity: 0.85; transform: translateX(-50%) scale(0.95); }
+  48%     { opacity: 0; transform: translateX(-50%) scale(1.55); }
+  66%     { opacity: 0; transform: translateX(-50%) scale(0.65); }
+  70%     { opacity: 0.55; transform: translateX(-50%) scale(1.05); }
+  84%, 100% { opacity: 0; transform: translateX(-50%) scale(1.4); }
+}
+@media (max-width: 640px) {
+  .dice-stage { padding: 18px 12px 14px; border-width: 6px; }
+  .dice-pair { gap: 22px; min-height: 112px; padding-top: 18px; padding-bottom: 10px; }
+  .die3d-slot { width: 66px; height: 78px; }
+  .die3d-scene, .die3d { width: 64px; height: 64px; }
+  .die-shadow { width: 56px; height: 15px; }
+}
+
+
+/* v30 homepage cover */
+.hero-cover {
+  margin: 12px auto 0;
+  padding: 6px;
+  max-width: 640px;
+  border-radius: 22px;
+  background: #fffaf3;
+  border: 3px solid #f3d7b0;
+  box-shadow: 0 10px 24px rgba(120, 72, 32, 0.16);
+  overflow: hidden;
+}
+.hero-cover img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 16px;
+}
+@media (max-width: 430px) {
+  .hero-cover { margin-top: 8px; padding: 4px; border-radius: 18px; }
+  .hero-cover img { border-radius: 13px; }
+}
+
+.catpick-section {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #64748b;
+  text-align: left;
+}
+.catpick-btn {
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.25;
+}
+.catpick-btn[data-group="fun"] {
+  font-size: 12px;
+  padding: 9px 4px;
+}
+@media (max-width: 430px) {
+  .catpick-grid { gap: 6px; }
+  .catpick-btn { font-size: 12px; padding: 8px 3px; }
+  .catpick-btn[data-group="fun"] { font-size: 11px; }
 }
