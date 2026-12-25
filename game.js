@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape } from "./board3d.js?v=23";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=24";
 
 /* =========================================================
    大富翁搶答競速 3D — 完整多人連線與遊戲主引擎
@@ -6692,3 +6692,15 @@ document.querySelectorAll("#heckle-bar [data-heckle]").forEach((b) => {
 
 initEmoteUI();
 joinLobby();
+
+function scheduleBoardModelPreload() {
+  const start = () => {
+    try { preloadBoardModels(); } catch (e) {}
+  };
+  const kick = () => {
+    if (typeof requestIdleCallback === "function") requestIdleCallback(start, { timeout: 1200 });
+    else start();
+  };
+  setTimeout(kick, 400);
+}
+scheduleBoardModelPreload();

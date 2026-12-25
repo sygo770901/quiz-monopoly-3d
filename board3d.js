@@ -51,14 +51,117 @@ const SHAPE_BY_ID = Object.fromEntries(PAWN_SHAPES.map((s) => [s.id, s]));
 const gltfLoader = new GLTFLoader();
 const gltfCache = new Map();
 
+const HERO_TREE_FILE = "holiday/tree-decorated-snow.glb";
+const VILLAGE_FILES = [
+  "holiday/cabin-wall.glb",
+  "holiday/cabin-wall-roof.glb",
+  "holiday/cabin-corner-logs.glb",
+  "holiday/cabin-window-a.glb",
+  "holiday/cabin-window-b.glb",
+  "holiday/cabin-window-large.glb",
+  "holiday/cabin-doorway.glb",
+  "holiday/cabin-overhang-doorway.glb",
+  "holiday/cabin-roof-snow.glb",
+  "holiday/cabin-roof-snow-chimney.glb",
+  "holiday/cabin-roof.glb",
+  "holiday/cabin-roof-chimney.glb",
+  "holiday/cabin-roof-dormer.glb",
+  "holiday/wreath-decorated.glb",
+  "holiday/lantern-hanging.glb",
+  "holiday/bench.glb",
+  "holiday/trainset-rail-detailed-bend.glb",
+  "holiday/train-locomotive.glb",
+  "holiday/train-wagon-short.glb",
+  "holiday/train-tender.glb",
+  "holiday/lantern.glb",
+  "holiday/lights-colored.glb",
+  "holiday/lights-red.glb",
+  "holiday/lights-green.glb",
+  "holiday/snowman-hat.glb",
+  "holiday/reindeer.glb",
+  "holiday/sled.glb",
+  "holiday/present-a-cube.glb",
+  "holiday/present-b-cube.glb",
+  "holiday/present-a-rectangle.glb",
+  "holiday/present-b-rectangle.glb",
+  "holiday/present-a-round.glb",
+  "holiday/present-b-round.glb",
+  "holiday/tree-snow-a.glb",
+  "holiday/tree-snow-b.glb",
+  "holiday/tree-snow-c.glb",
+  "holiday/tree.glb",
+  "holiday/tree-decorated.glb",
+  "holiday/snow-pile.glb",
+  "holiday/snow-flat.glb",
+  "holiday/snow-flat-large.glb",
+  "holiday/rocks-small.glb",
+  "holiday/rocks-medium.glb",
+  "holiday/rocks-large.glb",
+  "holiday/candy-cane-red.glb",
+  "holiday/candy-cane-green.glb"
+];
+const TILE_PROP_FILES = [
+  "holiday/present-a-cube.glb",
+  "platformer/coin-gold.glb",
+  "platformer/crate-item.glb",
+  "platformer/flag.glb",
+  "poly-pizza/dynamite-with-timer.glb",
+  "platformer/heart.glb",
+  "platformer/star.glb"
+];
+const PAWN_FILES = PAWN_SHAPES.map((s) => s.file);
+const PRELOAD_FILES = [...new Set([HERO_TREE_FILE, ...VILLAGE_FILES, ...TILE_PROP_FILES, ...PAWN_FILES])];
+const GLTF_LOAD_CONCURRENCY = 12;
+
 function loadGltf(relPath) {
   const url = MODEL_ROOT + relPath;
   if (!gltfCache.has(url)) {
-    gltfCache.set(url, new Promise((resolve, reject) => {
-      gltfLoader.load(url, resolve, undefined, reject);
-    }));
+    // Cache the in-flight Promise immediately so lobby preload and Board3D share one request.
+    const pending = new Promise((resolve, reject) => {
+      gltfLoader.load(url, resolve, undefined, (err) => {
+        gltfCache.delete(url);
+        reject(err);
+      });
+    });
+    gltfCache.set(url, pending);
   }
   return gltfCache.get(url);
+}
+
+async function loadGltfBatch(files, concurrency = GLTF_LOAD_CONCURRENCY) {
+  const list = [...new Set(files)];
+  const results = new Map();
+  if (!list.length) return results;
+  let next = 0;
+  const workerCount = Math.max(1, Math.min(concurrency, list.length));
+  async function worker() {
+    while (next < list.length) {
+      const file = list[next++];
+      try {
+        results.set(file, { status: "fulfilled", value: await loadGltf(file) });
+      } catch (reason) {
+        results.set(file, { status: "rejected", reason });
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  return results;
+}
+
+let preloadBoardModelsPromise = null;
+
+export function preloadBoardModels() {
+  if (!preloadBoardModelsPromise) {
+    preloadBoardModelsPromise = loadGltfBatch(PRELOAD_FILES, GLTF_LOAD_CONCURRENCY).catch((err) => {
+      preloadBoardModelsPromise = null;
+      throw err;
+    });
+  }
+  return preloadBoardModelsPromise;
+}
+
+if (typeof window !== "undefined") {
+  window.preloadBoardModels = preloadBoardModels;
 }
 
 function cloneGltfScene(gltf) {
@@ -1536,120 +1639,107 @@ export class PartyBoard3D {
       return model;
     };
 
-    try {
-      const tree = await place("holiday/tree-decorated-snow.glb", 3.35);
-      if (this.fallbackTree) this.centerDecor.remove(this.fallbackTree);
-      tree.position.set(0, 0.42, 0);
-      this.centerDecor.add(tree);
-      this.heroTree = tree;
-      const lightColors = [0xef4444, 0xfacc15, 0x22c55e, 0x38bdf8, 0xf472b6, 0xf97316];
-      for (let i = 0; i < 12; i++) {
-        const ang = (i / 12) * Math.PI * 2;
-        const y = 0.95 + (i % 4) * 0.52;
-        const rad = 0.72 - (i % 4) * 0.12;
-        const bulb = new THREE.Mesh(
-          new THREE.SphereGeometry(0.055, 8, 8),
-          new THREE.MeshStandardMaterial({
-            color: lightColors[i % lightColors.length],
-            emissive: lightColors[i % lightColors.length],
-            emissiveIntensity: 0.9,
-            roughness: 0.25
-          })
-        );
-        bulb.position.set(Math.cos(ang) * rad, y, Math.sin(ang) * rad);
-        tree.add(bulb);
-        this.treeLights.push(bulb);
-      }
-      this._addGlowSprite(tree, 0, 2.1, 0, 2.4);
-    } catch (e) {
-      mark("holiday/tree-decorated-snow.glb", false);
-    }
+    const floaterMap = {
+      ITEM: { file: "holiday/present-a-cube.glb", h: 0.52 },
+      BONUS: { file: "platformer/coin-gold.glb", h: 0.5 },
+      CHANCE: { file: "platformer/crate-item.glb", h: 0.5 },
+      DUEL: { file: "platformer/flag.glb", h: 0.72 },
+      BOMB: { file: "poly-pizza/dynamite-with-timer.glb", h: 0.38 },
+      TRUST: { file: "platformer/heart.glb", h: 0.48 },
+      MINIGAME: { file: "platformer/star.glb", h: 0.5 }
+    };
+    const floaterFiles = [...new Set(Object.values(floaterMap).map((s) => s.file))];
 
-    const villageFiles = [
-      "holiday/cabin-wall.glb",
-      "holiday/cabin-wall-roof.glb",
-      "holiday/cabin-corner-logs.glb",
-      "holiday/cabin-window-a.glb",
-      "holiday/cabin-window-b.glb",
-      "holiday/cabin-window-large.glb",
-      "holiday/cabin-doorway.glb",
-      "holiday/cabin-overhang-doorway.glb",
-      "holiday/cabin-roof-snow.glb",
-      "holiday/cabin-roof-snow-chimney.glb",
-      "holiday/cabin-roof.glb",
-      "holiday/cabin-roof-chimney.glb",
-      "holiday/cabin-roof-dormer.glb",
-      "holiday/wreath-decorated.glb",
-      "holiday/lantern-hanging.glb",
-      "holiday/bench.glb",
-      "holiday/trainset-rail-detailed-bend.glb",
-      "holiday/train-locomotive.glb",
-      "holiday/train-wagon-short.glb",
-      "holiday/train-tender.glb",
-      "holiday/lantern.glb",
-      "holiday/lights-colored.glb",
-      "holiday/lights-red.glb",
-      "holiday/lights-green.glb",
-      "holiday/snowman-hat.glb",
-      "holiday/reindeer.glb",
-      "holiday/sled.glb",
-      "holiday/present-a-cube.glb",
-      "holiday/present-b-cube.glb",
-      "holiday/present-a-rectangle.glb",
-      "holiday/present-b-rectangle.glb",
-      "holiday/present-a-round.glb",
-      "holiday/present-b-round.glb",
-      "holiday/tree-snow-a.glb",
-      "holiday/tree-snow-b.glb",
-      "holiday/tree-snow-c.glb",
-      "holiday/tree.glb",
-      "holiday/tree-decorated.glb",
-      "holiday/snow-pile.glb",
-      "holiday/snow-flat.glb",
-      "holiday/snow-flat-large.glb",
-      "holiday/rocks-small.glb",
-      "holiday/rocks-medium.glb",
-      "holiday/rocks-large.glb",
-      "holiday/candy-cane-red.glb",
-      "holiday/candy-cane-green.glb"
-    ];
+    const treeTask = (async () => {
+      try {
+        const tree = await place(HERO_TREE_FILE, 3.35);
+        if (this.fallbackTree) this.centerDecor.remove(this.fallbackTree);
+        tree.position.set(0, 0.42, 0);
+        this.centerDecor.add(tree);
+        this.heroTree = tree;
+        const lightColors = [0xef4444, 0xfacc15, 0x22c55e, 0x38bdf8, 0xf472b6, 0xf97316];
+        for (let i = 0; i < 12; i++) {
+          const ang = (i / 12) * Math.PI * 2;
+          const y = 0.95 + (i % 4) * 0.52;
+          const rad = 0.72 - (i % 4) * 0.12;
+          const bulb = new THREE.Mesh(
+            new THREE.SphereGeometry(0.055, 8, 8),
+            new THREE.MeshStandardMaterial({
+              color: lightColors[i % lightColors.length],
+              emissive: lightColors[i % lightColors.length],
+              emissiveIntensity: 0.9,
+              roughness: 0.25
+            })
+          );
+          bulb.position.set(Math.cos(ang) * rad, y, Math.sin(ang) * rad);
+          tree.add(bulb);
+          this.treeLights.push(bulb);
+        }
+        this._addGlowSprite(tree, 0, 2.1, 0, 2.4);
+      } catch (e) {
+        mark(HERO_TREE_FILE, false);
+      }
+    })();
+
+    const villageFiles = VILLAGE_FILES;
+    const villageTask = loadGltfBatch(villageFiles, GLTF_LOAD_CONCURRENCY);
+    const floaterTask = loadGltfBatch(floaterFiles, GLTF_LOAD_CONCURRENCY);
+    const pawnTask = loadGltfBatch(PAWN_FILES, GLTF_LOAD_CONCURRENCY);
+    const [, villageLoaded] = await Promise.all([treeTask, villageTask, floaterTask, pawnTask]);
+
     const village = {};
+    villageFiles.forEach((f) => {
+      const rec = villageLoaded.get(f);
+      if (rec && rec.status === "fulfilled") {
+        village[f] = rec.value;
+        mark(f, true);
+      } else {
+        mark(f, false);
+      }
+    });
+
     try {
-      for (const f of villageFiles) village[f] = await loadGltf(f);
-      villageFiles.forEach((f) => mark(f, true));
-      this.fallbackHouses.forEach((h) => this.centerDecor.remove(h));
-      this.fallbackTrees.forEach((t) => this.centerDecor.remove(t));
-      this.fallbackLamps.forEach((l) => this.centerDecor.remove(l));
+      const cabinCoreReady = !!(village["holiday/cabin-wall.glb"] && village["holiday/cabin-corner-logs.glb"]);
+      const treeReady = ["holiday/tree-snow-a.glb", "holiday/tree-snow-b.glb", "holiday/tree-snow-c.glb", "holiday/tree.glb", "holiday/tree-decorated.glb"].some((f) => village[f]);
+      if (cabinCoreReady) this.fallbackHouses.forEach((h) => this.centerDecor.remove(h));
+      if (treeReady) this.fallbackTrees.forEach((t) => this.centerDecor.remove(t));
+      if (village["holiday/lantern.glb"]) this.fallbackLamps.forEach((l) => this.centerDecor.remove(l));
 
       const piece = (file, x, y, z, rotY = 0, sx = 1, sy = 1, sz = 1) => {
+        if (!village[file]) return null;
         const model = cloneGltfScene(village[file]);
         model.position.set(x, y, z);
         model.rotation.y = rotY;
         model.scale.set(sx, sy, sz);
         return model;
       };
+      const addPiece = (parent, file, x, y, z, rotY = 0, sx = 1, sy = 1, sz = 1) => {
+        const model = piece(file, x, y, z, rotY, sx, sy, sz);
+        if (model) parent.add(model);
+        return model;
+      };
       const addWallRing = (cabin, y, faces) => {
         const cells = [-0.5, 0.5];
         for (let i = 0; i < 2; i++) {
-          cabin.add(piece(faces.front[i], cells[i], y, 0.5, 0));
-          cabin.add(piece(faces.back[i], cells[1 - i], y, -0.5, Math.PI));
-          cabin.add(piece(faces.right[i], 0.5, y, cells[i], Math.PI / 2));
-          cabin.add(piece(faces.left[i], -0.5, y, cells[1 - i], -Math.PI / 2));
+          addPiece(cabin, faces.front[i], cells[i], y, 0.5, 0);
+          addPiece(cabin, faces.back[i], cells[1 - i], y, -0.5, Math.PI);
+          addPiece(cabin, faces.right[i], 0.5, y, cells[i], Math.PI / 2);
+          addPiece(cabin, faces.left[i], -0.5, y, cells[1 - i], -Math.PI / 2);
         }
         [[-0.5, 0.5, 0], [0.5, 0.5, -Math.PI / 2], [0.5, -0.5, Math.PI], [-0.5, -0.5, Math.PI / 2]].forEach(([x, z, r]) => {
-          cabin.add(piece("holiday/cabin-corner-logs.glb", x, y, z, r));
+          addPiece(cabin, "holiday/cabin-corner-logs.glb", x, y, z, r);
         });
       };
       const addGable = (cabin, y) => {
         // cabin-wall-roof 預設左高右低；左半片左右鏡射後，山牆才會在中央收成尖頂
-        cabin.add(piece("holiday/cabin-wall-roof.glb", -0.5, y, 0.5, 0, -1, 1, 1));
-        cabin.add(piece("holiday/cabin-wall-roof.glb", 0.5, y, 0.5, 0));
-        cabin.add(piece("holiday/cabin-wall-roof.glb", -0.5, y, -0.5, Math.PI));
-        cabin.add(piece("holiday/cabin-wall-roof.glb", 0.5, y, -0.5, Math.PI, -1, 1, 1));
+        addPiece(cabin, "holiday/cabin-wall-roof.glb", -0.5, y, 0.5, 0, -1, 1, 1);
+        addPiece(cabin, "holiday/cabin-wall-roof.glb", 0.5, y, 0.5, 0);
+        addPiece(cabin, "holiday/cabin-wall-roof.glb", -0.5, y, -0.5, Math.PI);
+        addPiece(cabin, "holiday/cabin-wall-roof.glb", 0.5, y, -0.5, Math.PI, -1, 1, 1);
       };
       const addSlopeRoof = (cabin, leftName, rightName, y, z, ridgeShift) => {
-        cabin.add(piece(leftName, ridgeShift, y, z, 0));
-        cabin.add(piece(rightName, -ridgeShift, y, z, Math.PI));
+        addPiece(cabin, leftName, ridgeShift, y, z, 0);
+        addPiece(cabin, rightName, -ridgeShift, y, z, Math.PI);
       };
       const buildWreathCabin = () => {
         const cabin = new THREE.Group();
@@ -1662,7 +1752,7 @@ export class PartyBoard3D {
         addGable(cabin, 1);
         addSlopeRoof(cabin, "holiday/cabin-roof-snow-chimney.glb", "holiday/cabin-roof-snow.glb", 0.90, -0.42, 0.45);
         addSlopeRoof(cabin, "holiday/cabin-roof-snow.glb", "holiday/cabin-roof-snow.glb", 0.90, 0.42, 0.45);
-        cabin.add(piece("holiday/wreath-decorated.glb", -0.10, 1.22, 1.22, 0));
+        addPiece(cabin, "holiday/wreath-decorated.glb", -0.10, 1.22, 1.22, 0);
         return cabin;
       };
       const buildGreenCabin = () => {
@@ -1682,9 +1772,9 @@ export class PartyBoard3D {
         addGable(cabin, 2);
         addSlopeRoof(cabin, "holiday/cabin-roof.glb", "holiday/cabin-roof.glb", 1.96, 0.46, 0.5);
         addSlopeRoof(cabin, "holiday/cabin-roof-chimney.glb", "holiday/cabin-roof.glb", 1.96, -0.46, 0.5);
-        cabin.add(piece("holiday/cabin-roof-dormer.glb", 0.48, 2.18, 0.28, Math.PI / 2, 0.85, 0.85, 0.85));
-        cabin.add(piece("holiday/lantern-hanging.glb", -0.98, 2.02, 1.08, 0));
-        cabin.add(piece("holiday/bench.glb", -1.22, 0, 1.28, 0.35, 0.72, 0.72, 0.72));
+        addPiece(cabin, "holiday/cabin-roof-dormer.glb", 0.48, 2.18, 0.28, Math.PI / 2, 0.85, 0.85, 0.85);
+        addPiece(cabin, "holiday/lantern-hanging.glb", -0.98, 2.02, 1.08, 0);
+        addPiece(cabin, "holiday/bench.glb", -1.22, 0, 1.28, 0.35, 0.72, 0.72, 0.72);
         return cabin;
       };
 
@@ -1718,6 +1808,7 @@ export class PartyBoard3D {
         ["holiday/tree-snow-b.glb", -8.3, 7.6, 1.6]
       ];
       treeSpots.forEach(([file, tx, tz, h], i) => {
+        if (!village[file]) return;
         const model = cloneGltfScene(village[file]);
         fitObject(model, h);
         model.position.set(tx, 0.2, tz);
@@ -1727,6 +1818,7 @@ export class PartyBoard3D {
 
       const lampSpots = [[-3.55, -3.55], [3.55, -3.55], [3.55, 3.55], [-3.55, 3.55]];
       lampSpots.forEach(([lx, lz]) => {
+        if (!village["holiday/lantern.glb"]) return;
         const lamp = cloneGltfScene(village["holiday/lantern.glb"]);
         fitObject(lamp, 1.72);
         lamp.position.set(lx, 0.28, lz);
@@ -1735,6 +1827,7 @@ export class PartyBoard3D {
       });
       const lightFiles = ["holiday/lights-colored.glb", "holiday/lights-red.glb", "holiday/lights-green.glb"];
       const hangLights = (x1, z1, x2, z2, file) => {
+        if (!village[file]) return;
         const dx = x2 - x1;
         const dz = z2 - z1;
         const len = Math.hypot(dx, dz);
@@ -1758,20 +1851,23 @@ export class PartyBoard3D {
       const trackScale = 2.55;
       const trackRadius = 0.75 * trackScale;
       const trackY = 0.30;
-      const track = new THREE.Group();
-      for (let i = 0; i < 4; i++) {
-        const bend = cloneGltfScene(village["holiday/trainset-rail-detailed-bend.glb"]);
-        bend.position.set(0.5, 0, 0.5);
-        const holder = new THREE.Group();
-        holder.add(bend);
-        holder.rotation.y = i * Math.PI / 2;
-        track.add(holder);
+      if (village["holiday/trainset-rail-detailed-bend.glb"]) {
+        const track = new THREE.Group();
+        for (let i = 0; i < 4; i++) {
+          const bend = cloneGltfScene(village["holiday/trainset-rail-detailed-bend.glb"]);
+          bend.position.set(0.5, 0, 0.5);
+          const holder = new THREE.Group();
+          holder.add(bend);
+          holder.rotation.y = i * Math.PI / 2;
+          track.add(holder);
+        }
+        track.scale.setScalar(trackScale);
+        track.position.y = trackY;
+        this.centerDecor.add(track);
       }
-      track.scale.setScalar(trackScale);
-      track.position.y = trackY;
-      this.centerDecor.add(track);
 
       const makeCar = (file, phase) => {
+        if (!village[file]) return null;
         const model = cloneGltfScene(village[file]);
         model.rotation.y = -Math.PI / 2;
         const wrap = new THREE.Group();
@@ -1780,20 +1876,24 @@ export class PartyBoard3D {
         this.centerDecor.add(wrap);
         return { wrap, phase };
       };
-      this.trainRide = {
-        radius: trackRadius,
-        y: trackY + 0.02,
-        angle: 0.2,
-        speed: 0.62,
-        cars: [
-          makeCar("holiday/train-locomotive.glb", 0),
-          makeCar("holiday/train-wagon-short.glb", 0.46),
-          makeCar("holiday/train-tender.glb", 0.78)
-        ]
-      };
-      this._placeTrain();
+      const cars = [
+        makeCar("holiday/train-locomotive.glb", 0),
+        makeCar("holiday/train-wagon-short.glb", 0.46),
+        makeCar("holiday/train-tender.glb", 0.78)
+      ].filter(Boolean);
+      if (cars.length) {
+        this.trainRide = {
+          radius: trackRadius,
+          y: trackY + 0.02,
+          angle: 0.2,
+          speed: 0.62,
+          cars
+        };
+        this._placeTrain();
+      }
 
       const fitted = (file, h, x, z, rot, y = 0.22) => {
+        if (!village[file]) return null;
         const model = cloneGltfScene(village[file]);
         fitObject(model, h);
         model.position.set(x, y, z);
@@ -1829,17 +1929,8 @@ export class PartyBoard3D {
       villageFiles.forEach((f) => { if (!this.artStatus.loaded.includes(f)) mark(f, false); });
     }
 
-    const floaterMap = {
-      ITEM: { file: "holiday/present-a-cube.glb", h: 0.52 },
-      BONUS: { file: "platformer/coin-gold.glb", h: 0.5 },
-      CHANCE: { file: "platformer/crate-item.glb", h: 0.5 },
-      DUEL: { file: "platformer/flag.glb", h: 0.72 },
-      BOMB: { file: "poly-pizza/dynamite-with-timer.glb", h: 0.38 },
-      TRUST: { file: "platformer/heart.glb", h: 0.48 },
-      MINIGAME: { file: "platformer/star.glb", h: 0.5 }
-    };
-    for (const f of this.floaters) {
-      if (!f.tileType || !floaterMap[f.tileType]) continue;
+    await Promise.all(this.floaters.map(async (f) => {
+      if (!f.tileType || !floaterMap[f.tileType]) return;
       const spec = floaterMap[f.tileType];
       try {
         const gltf = await loadGltf(spec.file);
@@ -1861,7 +1952,7 @@ export class PartyBoard3D {
       } catch (e) {
         mark(spec.file, false);
       }
-    }
+    }));
 
     this.artStatus.fallback = this.artStatus.failed.length > 0;
     this.artStatus.ready = true;
