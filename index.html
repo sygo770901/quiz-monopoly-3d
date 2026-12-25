@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=25">
+<link rel="stylesheet" href="style.css?v=26">
 <script type="importmap">
 {
   "imports": {
@@ -409,15 +409,22 @@
 <!-- ===== 結算畫面 ===== -->
 <section id="scr-result" class="screen screen-scroll hidden">
   <div class="lobby-wrap">
+    <div class="res-confetti" id="res-confetti" aria-hidden="true"></div>
     <div class="card result-hero">
       <div class="result-trophy">🏆</div>
       <div class="result-label" id="res-reason">本局結束</div>
       <h1 id="res-winner">冠軍</h1>
       <p class="sub" id="res-sub"></p>
+      <div class="res-podium" id="res-podium"></div>
     </div>
 
-    <div class="card">
-      <h2>最終排名</h2>
+    <div class="card res-awards-card" id="res-awards-card">
+      <h2>🎉 本局搞笑稱號</h2>
+      <div id="res-awards" class="awards-grid"></div>
+    </div>
+
+    <div class="card" id="res-rank-card">
+      <h2>其他名次（第 4 名以後）</h2>
       <div id="res-rank" class="rank-list"></div>
     </div>
 
@@ -432,12 +439,12 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
-<script src="bank.js?v=25"></script>
-<script src="tw-bank.js?v=25"></script>
-<script src="tw-fun-bank.js?v=25"></script>
-<script src="sfx.js?v=25"></script>
-<script src="minority-bank.js?v=25"></script>
-<script type="module" src="board3d.js?v=25"></script>
-<script type="module" src="game.js?v=25"></script>
+<script src="bank.js?v=26"></script>
+<script src="tw-bank.js?v=26"></script>
+<script src="tw-fun-bank.js?v=26"></script>
+<script src="sfx.js?v=26"></script>
+<script src="minority-bank.js?v=26"></script>
+<script type="module" src="board3d.js?v=26"></script>
+<script type="module" src="game.js?v=26"></script>
 </body>
 </html>

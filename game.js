@@ -1119,7 +1119,8 @@ function hostStartGame() {
       id: h.id, name: h.name, av: sh.icon, shape: sh.id, color: co.id, colorHex: co.hex, isBot: false,
       pos: 0, score: 0, laps: 0, turnsDone: 0,
       items: [randItem()], shield: false, doubleNext: false, goldenDouble: false, fiftyFifty: false, frozen: false, forcedCat: null,
-      right: 0, itemsUsed: 0, streak: 0
+      right: 0, itemsUsed: 0, streak: 0,
+      wrong: 0, bestStreak: 0, fastestBuzzMs: null, minesHit: 0, slotSpins: 0, slotNet: 0
     };
   }).concat(S.bots.map((b) => {
     const sh = shapeOf(b.shape);
@@ -1128,7 +1129,8 @@ function hostStartGame() {
       id: b.id, name: b.name, av: sh.icon, shape: sh.id, color: co.id, colorHex: co.hex, isBot: true,
       pos: 0, score: 0, laps: 0, turnsDone: 0,
       items: [randItem()], shield: false, doubleNext: false, goldenDouble: false, fiftyFifty: false, frozen: false, forcedCat: null,
-      right: 0, itemsUsed: 0, streak: 0
+      right: 0, itemsUsed: 0, streak: 0,
+      wrong: 0, bestStreak: 0, fastestBuzzMs: null, minesHit: 0, slotSpins: 0, slotNet: 0
     };
   }));
   setBanner("🎉 遊戲開始！輪到 " + S.roster[0].name + " 擲骰子！");
@@ -1675,6 +1677,7 @@ function hostResolveLanding(playerId, tileIdx, chainDepth, skipMine) {
       p.score -= loss;
       setBanner("💥 " + p.name + " 踩到 " + mine.ownerName + " 埋的地雷！扣 " + loss + " 分！");
     }
+    if (!blocked && loss > 0) p.minesHit = (p.minesHit || 0) + 1;
     S.lastBlast = { seq: S.blastSeq, tileIdx, victimId: p.id, victimName: p.name, ownerName: mine.ownerName, blocked, loss, beforeScore, afterScore: p.score };
     pushState();
     setHostTimer(MINE_BLAST_MS, () => {
@@ -1789,6 +1792,8 @@ function applySlotOutcome(p, kind) {
     delta = 50;
     p.score += 50;
   }
+  p.slotSpins = (p.slotSpins || 0) + 1;
+  p.slotNet = (p.slotNet || 0) + delta;
   const info = describeSlotOutcome(kind, { score: before }, itemId);
   return { kind, delta, itemId, before, after: p.score, title: info.title, detail: info.detail, jackpot: !!info.jackpot, bomb: !!info.bomb };
 }
@@ -3245,6 +3250,10 @@ function hostBuzz(playerId, rt, seq, round) {
       buzzPending.sort((a, b) => a.rt - b.rt);
       const winner = buzzPending[0];
       buzzPending = [];
+      const wp = rosterP(winner.id);
+      if (wp && Number.isFinite(winner.rt) && winner.rt > 0 && winner.rt < 9000) {
+        if (!wp.fastestBuzzMs || winner.rt < wp.fastestBuzzMs) wp.fastestBuzzMs = Math.round(winner.rt);
+      }
       clearBotTimers();
       stopHostTimer();
       S.q.phase = "answer";
@@ -3301,6 +3310,7 @@ function hostAnswer(playerId, opt, seq, round) {
       if (correct) {
         winner.right++;
         winner.streak = (winner.streak || 0) + 1;
+        winner.bestStreak = Math.max(winner.bestStreak || 0, winner.streak);
         if (loser && (loser.streak || 0) >= 3) {
           loser.streak = 0;
           bountyTotal += 100;
@@ -3310,6 +3320,7 @@ function hostAnswer(playerId, opt, seq, round) {
       }
     }
     if (!correct && loser) loser.streak = 0;
+    if (!correct && p) p.wrong = (p.wrong || 0) + 1;
 
     // 場外下注結算：猜中者 +80 分，猜錯不扣分
     const betWinners = [];
@@ -3343,6 +3354,7 @@ function hostAnswer(playerId, opt, seq, round) {
 
   if (correct && p) {
     p.streak = (p.streak || 0) + 1;
+    p.bestStreak = Math.max(p.bestStreak || 0, p.streak);
     const isFever = p.streak >= 3;
     let pts = q.basePts;
     if (isFever) pts = Math.round(pts * 1.5);
@@ -3402,6 +3414,7 @@ function hostAnswer(playerId, opt, seq, round) {
   // 答錯或超時：連勝歸零
   const brokeFever = !!(p && (p.streak || 0) >= 3);
   if (p) p.streak = 0;
+  if (p) p.wrong = (p.wrong || 0) + 1;
   const breakNote = brokeFever ? (" ❄️ 連勝中斷！") : "";
 
   if (q.mode === "SOLO") {
@@ -5511,6 +5524,88 @@ function positionEmoteBubbles() {
   }
 }
 
+/* ---------- v26 結算頒獎典禮：搞笑稱號 ---------- */
+const AWARD_DEFS = [
+  { key: "buzz", icon: "⚡", title: "閃電手速王", dir: "min",
+    val: (p) => (Number.isFinite(p.fastestBuzzMs) ? p.fastestBuzzMs : null),
+    ok: (p) => Number.isFinite(p.fastestBuzzMs) && p.fastestBuzzMs > 0,
+    text: (p) => "最快搶答 " + (p.fastestBuzzMs / 1000).toFixed(2) + " 秒" },
+  { key: "streak", icon: "🔥", title: "連勝大魔王", dir: "max",
+    val: (p) => p.bestStreak || 0, ok: (p) => (p.bestStreak || 0) >= 2,
+    text: (p) => "最高連勝 " + (p.bestStreak || 0) + " 題" },
+  { key: "wrong", icon: "💀", title: "手比腦快獎", dir: "max",
+    val: (p) => p.wrong || 0, ok: (p) => (p.wrong || 0) >= 1,
+    text: (p) => "搶答失誤 " + (p.wrong || 0) + " 次" },
+  { key: "items", icon: "😈", title: "全場搞事王", dir: "max",
+    val: (p) => p.itemsUsed || 0, ok: (p) => (p.itemsUsed || 0) >= 1,
+    text: (p) => "狂用道具 " + (p.itemsUsed || 0) + " 次" },
+  { key: "mines", icon: "💣", title: "人體掃雷機", dir: "max",
+    val: (p) => p.minesHit || 0, ok: (p) => (p.minesHit || 0) >= 1,
+    text: (p) => "踩中地雷 " + (p.minesHit || 0) + " 次" },
+  { key: "slot", icon: "🎰", title: "起點賭神", dir: "max",
+    val: (p) => p.slotNet || 0, ok: (p) => (p.slotNet || 0) >= 150 && (p.slotSpins || 0) >= 1,
+    text: (p) => "拉霸淨賺 +" + (p.slotNet || 0).toLocaleString() + " 分" },
+  { key: "laps", icon: "🏃", title: "繞圈馬拉松", dir: "max", fallback: true,
+    val: (p) => p.laps || 0, ok: (p) => (p.laps || 0) >= 1,
+    text: (p) => "繞場 " + (p.laps || 0) + " 圈" }
+];
+
+// 回傳最多 4 個本局真實發生的搞笑稱號；每個獎給成績最佳者，同分時優先給還沒拿過獎、名次較後面的人
+function computeMatchAwards(sorted) {
+  const rankOf = new Map(sorted.map((p, i) => [p.id, i]));
+  const count = new Map();
+  const result = [];
+  const assign = (def) => {
+    const cands = sorted.filter(def.ok);
+    if (!cands.length) return;
+    const vals = cands.map(def.val);
+    const best = def.dir === "min" ? Math.min.apply(null, vals) : Math.max.apply(null, vals);
+    // 只從「最佳成績（含同分）」的人裡挑：優先還沒拿過獎的人，再優先名次較後面的人
+    const bestCands = cands.filter((p) => def.val(p) === best);
+    const pool = bestCands.slice().sort((a, b) => {
+      const fa = count.get(a.id) || 0, fb = count.get(b.id) || 0;
+      return (fa - fb) || (rankOf.get(b.id) - rankOf.get(a.id));
+    });
+    const win = pool[0];
+    count.set(win.id, (count.get(win.id) || 0) + 1);
+    result.push({ key: def.key, icon: def.icon, title: def.title, player: win, stat: def.text(win) });
+  };
+  AWARD_DEFS.filter((d) => !d.fallback).forEach((d) => { if (result.length < 4) assign(d); });
+  if (result.length < 3) assign(AWARD_DEFS.find((d) => d.fallback));
+  return result;
+}
+
+function awardBadgesHtml(list) {
+  if (!list || !list.length) return "";
+  return '<span class="award-badges">' + list.map((a) =>
+    '<span class="award-badge">' + a.icon + " " + esc(a.title) + "</span>").join("") + "</span>";
+}
+
+let resConfettiKey = "";
+function spawnResultConfetti(key) {
+  const box = $("res-confetti");
+  if (!box || resConfettiKey === key) return;
+  resConfettiKey = key;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    box.innerHTML = "";
+    return;
+  }
+  const colors = ["#ef4444", "#f59e0b", "#22c55e", "#0ea5e9", "#a855f7", "#f472b6", "#fde047"];
+  let html = "";
+  for (let i = 0; i < 28; i++) {
+    const left = (Math.random() * 100).toFixed(1);
+    const delay = (Math.random() * 1.2).toFixed(2);
+    const dur = (3.2 + Math.random() * 1.8).toFixed(2);
+    const drift = Math.round((Math.random() - 0.5) * 120);
+    const w = 6 + Math.round(Math.random() * 5);
+    const h = Math.round(w * (Math.random() < 0.4 ? 1 : 1.6));
+    html += '<i style="left:' + left + "%;background:" + colors[i % colors.length] +
+      ";width:" + w + "px;height:" + h + "px;animation-delay:" + delay + "s;animation-duration:" + dur +
+      "s;--drift:" + drift + 'px"></i>';
+  }
+  box.innerHTML = html;
+}
+
 function renderResult() {
   const sorted = S.roster.slice().sort((a, b) => b.score - a.score || b.right - a.right);
   const champ = sorted[0];
@@ -5518,13 +5613,57 @@ function renderResult() {
   $("res-winner").textContent = champ ? ("冠軍：" + champ.av + " " + champ.name) : "本局結束";
   $("res-sub").textContent = champ ? ("最終得分 " + champ.score.toLocaleString() + " 分 · 繞圈 " + champ.laps + " 次") : "";
 
+  const awards = computeMatchAwards(sorted);
+  const byPlayer = new Map();
+  awards.forEach((a) => {
+    if (!byPlayer.has(a.player.id)) byPlayer.set(a.player.id, []);
+    byPlayer.get(a.player.id).push(a);
+  });
+
+  // 1. 前三名頒獎台（視覺順序：第 2 名左、第 1 名中、第 3 名右）
   const medals = ["🥇", "🥈", "🥉"];
-  $("res-rank").innerHTML = sorted.map((p, i) => {
-    return '<div class="rank-row' + (i === 0 ? " first" : "") + '">' +
-      '<div class="rank-medal">' + (medals[i] || "#" + (i + 1)) + "</div>" +
-      '<div class="rank-info"><div class="rank-name">' + esc(p.av + " " + p.name) + '</div>' +
-      '<div class="rank-stats">答對 ' + p.right + " 題 · 繞圈 " + p.laps + " 次 · 道具 " + p.itemsUsed + " 次</div></div>" +
-      '<div class="rank-score">' + p.score.toLocaleString() + "</div></div>";
+  const podium = $("res-podium");
+  const slots = [];
+  if (sorted[1]) slots.push(1);
+  if (sorted[0]) slots.push(0);
+  if (sorted[2]) slots.push(2);
+  podium.classList.toggle("two", sorted.length === 2);
+  podium.innerHTML = slots.map((i) => {
+    const p = sorted[i];
+    return '<div class="podium-slot place-' + (i + 1) + '">' +
+      '<div class="podium-medal">' + medals[i] + "</div>" +
+      '<div class="podium-av">' + esc(p.av || "") + "</div>" +
+      '<div class="podium-name">' + esc(p.name) + "</div>" +
+      '<div class="podium-score">' + (p.score || 0).toLocaleString() + "<small> 分</small></div>" +
+      '<div class="podium-stat">答對 ' + (p.right || 0) + " 題</div>" +
+      awardBadgesHtml(byPlayer.get(p.id)) +
+      '<div class="podium-stand"><span>' + (i + 1) + "</span></div>" +
+      "</div>";
+  }).join("");
+
+  spawnResultConfetti(sorted.map((p) => p.id + ":" + p.score).join("|") + "|" + (S.endReason || ""));
+
+  // 2. 搞笑稱號牆
+  const awardsCard = $("res-awards-card");
+  awardsCard.classList.toggle("hidden", awards.length === 0);
+  $("res-awards").innerHTML = awards.map((a) =>
+    '<div class="award-card award-' + a.key + '">' +
+      '<div class="award-icon">' + a.icon + "</div>" +
+      '<div class="award-body">' +
+        '<div class="award-title">' + esc(a.title) + "</div>" +
+        '<div class="award-who">' + esc((a.player.av || "") + " " + a.player.name) + "</div>" +
+        '<div class="award-stat">' + esc(a.stat) + "</div>" +
+      "</div></div>").join("");
+
+  // 3. 第 4 名以後
+  const rest = sorted.slice(3);
+  $("res-rank-card").classList.toggle("hidden", sorted.length <= 3);
+  $("res-rank").innerHTML = rest.map((p, k) => {
+    return '<div class="rank-row">' +
+      '<div class="rank-medal">#' + (k + 4) + "</div>" +
+      '<div class="rank-info"><div class="rank-name">' + esc((p.av || "") + " " + p.name) + awardBadgesHtml(byPlayer.get(p.id)) + "</div>" +
+      '<div class="rank-stats">答對 ' + (p.right || 0) + " 題 · 繞圈 " + (p.laps || 0) + " 次 · 道具 " + (p.itemsUsed || 0) + " 次</div></div>" +
+      '<div class="rank-score">' + (p.score || 0).toLocaleString() + "</div></div>";
   }).join("");
 
   $("btn-again").classList.toggle("hidden", !isHost());
@@ -6622,6 +6761,17 @@ if (DEBUG) {
       clearBotTimers();
       p.pos = to;
       hostResolveLanding(p.id, to, 0);
+      return true;
+    },
+    // 僅 debug=1：直接帶入模擬結算資料，方便截圖檢查頒獎畫面
+    previewResult: (roster, reason) => {
+      if (!DEBUG || !isHost() || !S) return false;
+      S.roster = JSON.parse(JSON.stringify(roster || []));
+      S.status = "result";
+      S.phase = "result";
+      S.q = null;
+      S.endReason = reason || "本局結束";
+      pushState();
       return true;
     },
     setStreak: (playerId, n) => {
