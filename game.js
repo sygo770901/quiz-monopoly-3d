@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape } from "./board3d.js?v=19";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape } from "./board3d.js?v=20";
 
 /* =========================================================
    大富翁搶答競速 3D — 完整多人連線與遊戲主引擎
@@ -2723,6 +2723,20 @@ function quizModeOf() {
   return "mix";
 }
 
+function quizModeHintText() {
+  const mode = quizModeOf();
+  const diff = (S && S.settings && S.settings.difficulty) || "easy";
+  if (mode === "tw_fun") return "只抽台灣趣味 1,500 題";
+  if (mode === "classic") {
+    if (diff === "mix") return "台灣日常＋精選百科";
+    if (diff === "hard") return "原本百科挑戰 3,000 題";
+    return "原本台灣日常 3,000 題";
+  }
+  if (diff === "mix") return "台灣趣味＋日常與百科（新題優先）";
+  if (diff === "hard") return "台灣趣味＋百科挑戰（新題優先）";
+  return "台灣趣味＋台灣日常（新題優先）";
+}
+
 function isFunQuestionIdx(i) { return i >= TW_FUN_START && i < TW_START; }
 function isTwQuestionIdx(i) { return i >= TW_START && i < BANK_START; }
 function isBankQuestionIdx(i) { return i >= BANK_START; }
@@ -4117,6 +4131,8 @@ function renderWaitingRoom() {
     b.classList.toggle("active", b.getAttribute("data-val") === quizMode);
     b.disabled = !isHost();
   });
+  const quizHint = $("quizmode-hint");
+  if (quizHint) quizHint.textContent = quizModeHintText();
 
   const diff = (S.settings && S.settings.difficulty) || "easy";
   $("opt-difficulty").querySelectorAll(".seg-btn").forEach((b) => {
