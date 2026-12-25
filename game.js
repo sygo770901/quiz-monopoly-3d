@@ -82,7 +82,7 @@ function shapeOf(id) { return SHAPE_BY_ID[resolvePawnShape(id)] || PAWN_SHAPES[0
 const CHAR_SKILLS = {
   cat:     { name: "靈巧閃避", desc: "踩到地雷、盲盒陷阱或聖誕炸彈時，扣分減半。" },
   dog:     { name: "尋寶嗅覺", desc: "每次踩到紅利格，額外多撿 +40 分。" },
-  penguin: { name: "雪地快手", desc: "全場搶答搶贏並答對時，額外 +30 分。" },
+  penguin: { name: "雪地快手", desc: "全場搶答或隨機分類搶贏並答對時，額外 +30 分。" },
   polar:   { name: "厚皮護體", desc: "開局自帶 1 張護盾，免費擋掉第一次偷分或劫富。" },
   bunny:   { name: "幸運彈跳", desc: "棋盤擲骰擲出 6 點時，額外 +60 分。" },
   fox:     { name: "狡猾老千", desc: "用偷分卡或劫富卡成功時，額外多撈 +40 分。" },
@@ -170,17 +170,17 @@ const TILES = [
   { type: "START",     short: "起點",     icon: "🏁", color: "#f59e0b", badge: "🎰拉霸" },
   { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "7合1" },
   { type: "ITEM",      short: "道具",     icon: "🎁", color: "#8b5cf6", badge: "抽卡" },
-  { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#7c3aed", badge: "9大類" },
+  { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#7c3aed", badge: "抽分類" },
   { type: "SOLO",      short: "獨享",     icon: "🎯", color: "#0ea5e9", badge: "個人" },
   { type: "CHANCE",    short: "命運",     icon: "🎴", color: "#f97316", badge: "事件" },
   { type: "DUEL",      short: "單挑PK",   icon: "⚔️", color: "#e11d48", badge: "1v1" },
   { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "7合1" },
   { type: "MINE_TILE", short: "佈雷站",   icon: "💥", color: "#475569", badge: "埋雷" },
-  { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#ec4899", badge: "9大類" },
+  { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#ec4899", badge: "抽分類" },
   // Side 1: #10..#19
   { type: "ITEM",      short: "補給站",   icon: "🎁", color: "#7c3aed", badge: "角落" },
   { type: "CHANCE",    short: "命運",     icon: "🎴", color: "#f97316", badge: "事件" },
-  { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#4f46e5", badge: "9大類" },
+  { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#4f46e5", badge: "抽分類" },
   { type: "BOMB",      short: "炸彈接力", icon: "💣", color: "#dc2626", badge: "6秒" },
   { type: "TRUST",     short: "信任大考驗", icon: "🤝", color: "#0d9488", badge: "合作" },
   { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "7合1" },
@@ -190,18 +190,18 @@ const TILES = [
   { type: "ITEM",      short: "道具",     icon: "🎁", color: "#8b5cf6", badge: "抽卡" },
   // Side 2: #20..#29
   { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#db2777", badge: "7合1" },
-  { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#d97706", badge: "9大類" },
+  { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#d97706", badge: "抽分類" },
   { type: "CHANCE",    short: "命運",     icon: "🎴", color: "#f97316", badge: "事件" },
   { type: "SOLO",      short: "獨享",     icon: "🎯", color: "#0ea5e9", badge: "個人" },
   { type: "BOMB",      short: "炸彈接力", icon: "💣", color: "#dc2626", badge: "6秒" },
   { type: "ITEM",      short: "道具",     icon: "🎁", color: "#8b5cf6", badge: "抽卡" },
   { type: "DUEL",      short: "單挑PK",   icon: "⚔️", color: "#e11d48", badge: "1v1" },
-  { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#0284c7", badge: "9大類" },
+  { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#0284c7", badge: "抽分類" },
   { type: "MINE_TILE", short: "佈雷站",   icon: "💥", color: "#475569", badge: "埋雷" },
   { type: "TRUST",     short: "信任大考驗", icon: "🤝", color: "#0d9488", badge: "合作" },
   // Side 3: #30..#39
   { type: "CHANCE",    short: "命運路口", icon: "🎴", color: "#ea580c", badge: "角落" },
-  { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#0891b2", badge: "9大類" },
+  { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#0891b2", badge: "抽分類" },
   { type: "ITEM",      short: "道具",     icon: "🎁", color: "#8b5cf6", badge: "抽卡" },
   { type: "SOLO",      short: "獨享",     icon: "🎯", color: "#0ea5e9", badge: "個人" },
   { type: "BOMB",      short: "炸彈接力", icon: "💣", color: "#dc2626", badge: "6秒" },
@@ -2155,7 +2155,7 @@ function hostConfirmDuel(playerId, opponentId, stake, catIdx) {
   S.phase = "duel_bet";
   S.duel.dur = DUEL_BET_MS;
   S.duel.remain = DUEL_BET_MS;
-  setBanner("🎲 場外下注！" + nameOf(playerId) + " vs " + opp.name + "（押注 " + validStake + " 分），旁觀者 5 秒內免費猜誰贏！");
+  setBanner("🎲 場外下注！" + nameOf(playerId) + " vs " + opp.name + "（押注 " + validStake + " 分），旁觀者可免費猜誰贏，搶答中直到勝負揭曉前都能押！");
   setHostTimer(DUEL_BET_MS, hostStartDuelQuiz);
   pushState();
 
@@ -2670,7 +2670,7 @@ function scheduleBotBombAnswerIfNeeded(playerId) {
 }
 
 
-/* ---------- v12 🎪 小遊戲格 3 合 1 引擎 ---------- */
+/* ---------- v30 🎪 小遊戲格 7 合 1 引擎 ---------- */
 const MEM_ICONS = ["🍕", "🐱", "🚀", "🎸", "🍩", "🐼", "⚽", "👑", "🌈", "🌵"];
 const RPS_META = {
   scissors: { id: "scissors", icon: "✌️", label: "剪刀" },
@@ -4329,7 +4329,7 @@ function hostEnd(reason) {
   pushState();
 }
 
-/* ---------- v15: 少數派二選一（命運格全場秘密投票） ---------- */
+/* ---------- v15: 少數派二選一（小遊戲格全場秘密投票） ---------- */
 function pickMinorityQuestion() {
   const bank = MINORITY_QUESTIONS;
   if (!bank.length) return { q: "今晚要不要吃宵夜？", a: "吃！", b: "忍住不吃" };
@@ -5040,7 +5040,12 @@ function tileNext(t) {
   if (t.type === "START") return "歡樂拉霸機！";
   if (t.type === "BUZZ") return "準備搶答！";
   if (t.type === "SOLO") return "只有他能作答！";
-  if (t.type === "CATEGORY") return "從 9 大分類隨機抽一類，全場搶答！";
+  if (t.type === "CATEGORY") {
+    if (!S) return "依目前題庫隨機抽一類，全場搶答！";
+    const mode = quizModeOf();
+    const count = mode === "tw_fun" ? 6 : (mode === "classic" ? 9 : 15);
+    return "從 " + count + " 大分類隨機抽一類，全場搶答！";
+  }
   if (t.type === "ITEM") return "抽一張道具！";
   if (t.type === "DUEL") return "點名對手單挑押注！";
   if (t.type === "BOMB") return "6 秒接力快問快答！";
