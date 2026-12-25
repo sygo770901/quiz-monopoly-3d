@@ -44,10 +44,12 @@ const MINORITY_VOTE_MS = 5000;
 const MINORITY_REVEAL_MS = 3000;
 const MINORITY_WIN_PTS = 150;
 const MINORITY_DUEL_PTS = 80;
+const SLOT_SHOWCASE_MS = 900;
 const SLOT_READY_MS = 8000;
 const SLOT_BOT_MS = 1000;
 const SLOT_SPIN_MS = 2500;
 const SLOT_RESULT_MS = 1800;
+const SLOT_EXIT_MS = 600;
 const SLOT_SYMBOLS = ["diamond", "coin", "gift", "bomb", "star"];
 const SLOT_NON_BOMB = ["diamond", "coin", "gift", "star"];
 const SLOT_ICON = { diamond: "💎", coin: "🪙", gift: "🎁", bomb: "💣", star: "⭐" };
@@ -1724,18 +1726,29 @@ function hostStartSlot(playerId, pendingTilePos, chainDepth) {
     playerId: p.id,
     playerName: p.name,
     playerAv: p.av,
-    status: "ready",
+    status: "showcase",
     reels: ["star", "coin", "gift"],
     outcome: null,
     pendingTilePos: pendingTilePos,
     chainDepth: chainDepth || 0,
-    dur: SLOT_READY_MS,
-    remain: SLOT_READY_MS
+    dur: SLOT_SHOWCASE_MS,
+    remain: SLOT_SHOWCASE_MS
   };
-  setBanner("🎰 " + p.name + " 經過起點，歡樂拉霸機啟動！");
-  setHostTimer(SLOT_READY_MS, () => hostPullSlot(p.id, true));
+  setBanner("🎰 " + p.name + " 經過起點，歡樂拉霸機彈出！");
+  setHostTimer(SLOT_SHOWCASE_MS, hostBeginSlotReady);
   pushState();
-  if (p.isBot) {
+}
+
+function hostBeginSlotReady() {
+  if (!isHost() || !S || S.status !== "playing" || S.phase !== "slot" || !S.slot || S.slot.status !== "showcase") return;
+  const p = rosterP(S.slot.playerId);
+  S.slot.status = "ready";
+  S.slot.dur = SLOT_READY_MS;
+  S.slot.remain = SLOT_READY_MS;
+  setBanner("🎰 " + (p ? p.name : "玩家") + " 請拉桿開獎！");
+  setHostTimer(SLOT_READY_MS, () => hostPullSlot(S.slot && S.slot.playerId, true));
+  pushState();
+  if (p && p.isBot) {
     addBotTimer(SLOT_BOT_MS, () => {
       if (S && S.status === "playing" && S.phase === "slot" && S.slot && S.slot.status === "ready" && S.slot.playerId === p.id) {
         hostPullSlot(p.id, false);
@@ -1780,7 +1793,16 @@ function hostRevealSlot() {
   const deltaTxt = (outcome.delta > 0 ? "+" : "") + outcome.delta + " 分";
   setBanner("🎰 " + p.name + " 拉霸結果：" + outcome.title + "（" + deltaTxt + "）");
   pushState();
-  setHostTimer(SLOT_RESULT_MS, hostFinishSlot);
+  setHostTimer(SLOT_RESULT_MS, hostBeginSlotExit);
+}
+
+function hostBeginSlotExit() {
+  if (!isHost() || !S || S.status !== "playing" || S.phase !== "slot" || !S.slot || S.slot.status !== "done") return;
+  S.slot.status = "exit";
+  S.slot.dur = SLOT_EXIT_MS;
+  S.slot.remain = SLOT_EXIT_MS;
+  pushState();
+  setHostTimer(SLOT_EXIT_MS, hostFinishSlot);
 }
 
 function hostFinishSlot() {
@@ -4068,14 +4090,22 @@ function handleClientEffects() {
     const sk = S.slot.seq + ":" + S.slot.status;
     if (sk !== L.lastSlotKey) {
       L.lastSlotKey = sk;
-      if (S.slot.status === "ready" && window.QM_SFX.item) window.QM_SFX.item();
+      if (S.slot.status === "showcase" && board3d && board3d.showSlotShowcase) {
+        board3d.showSlotShowcase(S.slot.playerId);
+        if (window.QM_SFX.item) window.QM_SFX.item();
+      } else if ((S.slot.status === "ready" || S.slot.status === "spinning" || S.slot.status === "done") && board3d && board3d.holdSlotHover) {
+        board3d.holdSlotHover(S.slot.playerId);
+        if (S.slot.status === "ready" && window.QM_SFX.item) window.QM_SFX.item();
+      }
       if (S.slot.status === "done") {
         if (S.slot.outcome && S.slot.outcome.bomb && window.QM_SFX.slotBomb) window.QM_SFX.slotBomb();
         else if (S.slot.outcome && S.slot.outcome.jackpot && window.QM_SFX.slotJackpot) window.QM_SFX.slotJackpot();
         else if (window.QM_SFX.good) window.QM_SFX.good();
       }
+      if (S.slot.status === "exit" && board3d && board3d.hideSlotShowcase) board3d.hideSlotShowcase();
     }
   } else {
+    if (L.lastSlotKey && board3d && board3d.hideSlotShowcase) board3d.hideSlotShowcase();
     L.lastSlotKey = "";
   }
   L.lastBannerSeq = S.bannerSeq || 0;
@@ -4496,6 +4526,7 @@ function renderGameHUD() {
     else if (S.phase === "blindbox_open") statusEl.textContent = "🎁 盲盒開箱揭曉中！";
     else if (S.phase === "minority_vote") statusEl.textContent = "⚖️ 少數派二選一秘密投票中！";
     else if (S.phase === "minority_reveal") statusEl.textContent = "⚖️ 少數派開票揭曉中！";
+    else if (S.phase === "slot" && S.slot && S.slot.status === "showcase") statusEl.textContent = "🎰 起點彈出歡樂拉霸機！";
     else if (S.phase === "slot") statusEl.textContent = "🎰 經過起點・歡樂拉霸機！";
   }
 
@@ -5975,9 +6006,10 @@ function renderSlotModal() {
   if (!modal) return;
   const slot = S && S.slot;
   const isSlot = !!(slot && S.phase === "slot");
-  if (!isSlot || modalHeld()) {
+  const hideForBeat = !!(slot && (slot.status === "showcase" || slot.status === "exit"));
+  if (!isSlot || modalHeld() || hideForBeat) {
     modal.classList.add("hidden");
-    if (isSlot && modalHeld()) {
+    if (isSlot && (modalHeld() || hideForBeat)) {
       clearTimeout(L.holdTimer);
       L.holdTimer = setTimeout(() => render(), Math.max(120, L.holdModalUntil - Date.now() + 30));
     }

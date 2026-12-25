@@ -710,7 +710,6 @@ export class PartyBoard3D {
     this._initScene();
     this._buildTabletop();
     this._buildTiles();
-    this._buildStartPlaza();
     this._buildSlotMachine();
     this._buildCenterLandmarks();
     this._buildClouds();
@@ -1004,56 +1003,14 @@ export class PartyBoard3D {
     this.scene.add(g);
   }
 
-  _buildStartPlaza() {
-    const start = tileGridPos(0);
-    const plaza = new THREE.Group();
-    // 只往 #0 外側角落延伸，不改 #1..#39 格距，也不碰到 #1 / #39
-    plaza.position.set(start.x - 1.42, 0, start.z + 1.42);
-
-    const wood = new THREE.Mesh(
-      new THREE.BoxGeometry(3.22, 0.46, 3.22),
-      new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.55, metalness: 0.08 })
-    );
-    wood.position.y = -0.10;
-    wood.receiveShadow = true;
-    wood.castShadow = true;
-    plaza.add(wood);
-
-    const gold = new THREE.Mesh(
-      new THREE.BoxGeometry(3.02, 0.16, 3.02),
-      new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.30, metalness: 0.55 })
-    );
-    gold.position.y = 0.12;
-    gold.receiveShadow = true;
-    plaza.add(gold);
-
-    const cream = new THREE.Mesh(
-      new THREE.BoxGeometry(2.78, 0.12, 2.78),
-      new THREE.MeshStandardMaterial({ color: 0xfff7ed, roughness: 0.58, metalness: 0.03 })
-    );
-    cream.position.y = 0.22;
-    cream.receiveShadow = true;
-    plaza.add(cream);
-
-    const snow = new THREE.Mesh(
-      new THREE.BoxGeometry(2.52, 0.05, 2.52),
-      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.86 })
-    );
-    snow.position.y = 0.29;
-    snow.receiveShadow = true;
-    plaza.add(snow);
-
-    this.scene.add(plaza);
-    this.startPlaza = plaza;
-  }
-
   _buildSlotMachine() {
     const start = tileGridPos(0);
     const group = new THREE.Group();
-    // 縮小後的拉霸機坐在加大起點廣場外側角落，棋子仍可站在拱門下的 #0
-    group.position.set(start.x - 2.22, 0.18, start.z + 2.08);
+    // 平時隱藏；經過起點時再從棋子頭頂彈出
+    group.position.set(start.x, 1.85, start.z);
     group.rotation.y = 0.78;
-    group.scale.setScalar(0.60);
+    group.scale.setScalar(0.001);
+    group.visible = false;
 
     const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.38, metalness: 0.12 });
     const creamMat = new THREE.MeshStandardMaterial({ color: 0xfff7ed, roughness: 0.46, metalness: 0.04 });
@@ -1188,9 +1145,98 @@ export class PartyBoard3D {
       leverT: 0,
       leverMode: "idle",
       spinStartedAt: 0,
-      spinning: false
+      spinning: false,
+      mode: "hidden",
+      displayScale: 0.68,
+      headY: 1.85,
+      hoverY: 3.25,
+      popT: 0,
+      hideT: 0,
+      baseYaw: 0.78
     };
     this._applySlotReelAngles();
+  }
+
+  getPawnHeadY(playerId) {
+    const rec = playerId ? this.pawns.get(playerId) : null;
+    if (rec) return rec.group.position.y + 1.42;
+    return BOARD_Y + 0.19 + 1.42;
+  }
+
+  focusStartSlot() {
+    this.slotCamPrev = {
+      followActive: this.followActive,
+      manualPause: this.manualPause
+    };
+    this.followActive = false;
+    this.manualPause = true;
+    const start = tileGridPos(0);
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
+    const portrait = (w / Math.max(1, h)) < 0.85;
+    this.target.set(start.x, portrait ? 1.85 : 1.70, start.z);
+    this.yaw = portrait ? 0.62 : 0.48;
+    this.pitch = portrait ? 0.78 : 0.70;
+    this.radius = portrait ? 10.4 : 8.6;
+    this._updateCamera();
+  }
+
+  restoreSlotCamera() {
+    const prev = this.slotCamPrev;
+    this.slotCamPrev = null;
+    if (!prev) return;
+    this.followActive = prev.followActive;
+    this.manualPause = prev.manualPause;
+    if (!this.followActive) this._applyOverviewInstant();
+    this._emitFollowChange();
+  }
+
+  showSlotShowcase(playerId) {
+    const sm = this.slotMachine;
+    if (!sm) return;
+    const start = tileGridPos(0);
+    const headY = this.getPawnHeadY(playerId);
+    sm.mode = "pop";
+    sm.popT = 0;
+    sm.headY = headY;
+    sm.hoverY = headY + 1.4;
+    sm.baseYaw = 0.78;
+    sm.group.visible = true;
+    sm.group.position.set(start.x, headY, start.z);
+    sm.group.rotation.y = sm.baseYaw;
+    sm.group.scale.setScalar(0.05);
+    this.focusStartSlot();
+  }
+
+  holdSlotHover(playerId) {
+    const sm = this.slotMachine;
+    if (!sm) return;
+    if (sm.mode === "pop" || sm.mode === "hover") return;
+    const start = tileGridPos(0);
+    const headY = this.getPawnHeadY(playerId);
+    sm.mode = "hover";
+    sm.headY = headY;
+    sm.hoverY = headY + 1.4;
+    sm.group.visible = true;
+    sm.group.position.set(start.x, sm.hoverY, start.z);
+    sm.group.rotation.y = sm.baseYaw;
+    sm.group.scale.setScalar(sm.displayScale);
+    this.focusStartSlot();
+  }
+
+  hideSlotShowcase() {
+    const sm = this.slotMachine;
+    if (!sm || sm.mode === "hidden" || sm.mode === "hide") return;
+    sm.mode = "hide";
+    sm.hideT = 0;
+    sm.hideFromY = sm.group.position.y;
+    sm.hideFromScale = sm.group.scale.x;
+    sm.hideFromYaw = sm.group.rotation.y;
+  }
+
+  isSlotShowcaseVisible() {
+    const sm = this.slotMachine;
+    return !!(sm && sm.group.visible && sm.mode !== "hidden");
   }
 
   _slotAngleForSymbol(symbolId) {
@@ -1232,16 +1278,7 @@ export class PartyBoard3D {
   }
 
   lookAtStartSlot() {
-    this.followActive = false;
-    this.manualPause = true;
-    const w = this.canvas.clientWidth || window.innerWidth;
-    const h = this.canvas.clientHeight || window.innerHeight;
-    const portrait = (w / Math.max(1, h)) < 0.85;
-    this.target.set(portrait ? -12.95 : -12.45, portrait ? 0.62 : 0.70, portrait ? 12.55 : 12.15);
-    this.yaw = portrait ? 0.70 : 0.58;
-    this.pitch = portrait ? 0.74 : 0.68;
-    this.radius = portrait ? 11.2 : 8.1;
-    this._updateCamera();
+    this.focusStartSlot();
   }
 
   getSlotMachineLayout() {
@@ -1252,16 +1289,63 @@ export class PartyBoard3D {
       y: sm.group.position.y,
       z: sm.group.position.z,
       scale: sm.group.scale.x,
-      plaza: !!this.startPlaza,
+      visible: !!sm.group.visible,
+      mode: sm.mode,
+      plaza: false,
       spinning: !!sm.spinning,
       reels: sm.reels.map((r) => r.angle)
     };
+  }
+
+  _easeOutBack(t) {
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
   }
 
   _updateSlotMachine(dt, t) {
     const sm = this.slotMachine;
     if (!sm) return;
     const now = performance.now();
+    const start = tileGridPos(0);
+
+    if (sm.mode === "pop") {
+      sm.popT += dt;
+      const u = Math.min(1, sm.popT / 0.55);
+      const e = this._easeOutBack(u);
+      sm.group.visible = true;
+      sm.group.position.set(start.x, sm.headY + (sm.hoverY - sm.headY) * e, start.z);
+      sm.group.rotation.y = sm.baseYaw + u * Math.PI * 2;
+      const sc = 0.05 + (sm.displayScale - 0.05) * e;
+      sm.group.scale.setScalar(Math.max(0.05, sc));
+      if (sm.popT >= 0.90) {
+        sm.mode = "hover";
+        sm.group.rotation.y = sm.baseYaw;
+        sm.group.scale.setScalar(sm.displayScale);
+        sm.group.position.set(start.x, sm.hoverY, start.z);
+      }
+    } else if (sm.mode === "hover") {
+      sm.group.visible = true;
+      sm.group.position.set(start.x, sm.hoverY + Math.sin(t * 2.4) * 0.08, start.z);
+      sm.group.rotation.y = sm.baseYaw;
+      sm.group.scale.setScalar(sm.displayScale);
+    } else if (sm.mode === "hide") {
+      sm.hideT += dt;
+      const u = Math.min(1, sm.hideT / 0.55);
+      const k = 1 - u;
+      sm.group.position.set(start.x, sm.headY + (sm.hideFromY - sm.headY) * k, start.z);
+      sm.group.rotation.y = sm.hideFromYaw + u * Math.PI * 2;
+      sm.group.scale.setScalar(Math.max(0.001, sm.hideFromScale * k));
+      if (u >= 1) {
+        sm.mode = "hidden";
+        sm.group.visible = false;
+        sm.group.scale.setScalar(0.001);
+        this.restoreSlotCamera();
+      }
+    } else if (sm.mode === "hidden") {
+      sm.group.visible = false;
+    }
+
     sm.bulbs.forEach((bulb, i) => {
       const wave = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 5.4 + i * 0.85));
       bulb.material.emissiveIntensity = 0.28 + wave * 1.25;
