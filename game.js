@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape } from "./board3d.js?v=21";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape } from "./board3d.js?v=22";
 
 /* =========================================================
    大富翁搶答競速 3D — 完整多人連線與遊戲主引擎
@@ -4160,6 +4160,8 @@ function renderWaitingRoom() {
 
   const rTxt = S.settings.maxRounds > 0 ? "每人 " + S.settings.maxRounds + " 輪" : "輪數不限";
   const tTxt = S.settings.targetScore > 0 ? "先達 " + S.settings.targetScore.toLocaleString() + " 分" : "分數不限";
+  const quizHint = $("quizmode-hint");
+  if (quizHint) quizHint.textContent = quizModeHintText();
   $("settings-summary").textContent = "結算：" + rTxt + "，或 " + tTxt + "。";
 
   const joiners = humans.filter((h) => h.id !== S.hostId);
@@ -4167,7 +4169,6 @@ function renderWaitingRoom() {
   const startBtn = $("btn-start-game");
   const readyBtn = $("btn-ready");
 
-  const bankHint = quizModeHintText();
   if (isHost()) {
     startBtn.classList.remove("hidden");
     readyBtn.classList.add("hidden");
@@ -4175,18 +4176,23 @@ function renderWaitingRoom() {
       startBtn.disabled = true;
       const readyCount = joiners.length - unready.length;
       startBtn.textContent = "⏳ 等待玩家準備 (" + readyCount + "/" + joiners.length + ")";
+      $("wait-host-hint").textContent = "⏳ 等待 " + unready.length + " 位玩家按「準備」（" + unready.map((h) => h.name).join("、") + "）";
     } else {
       startBtn.disabled = false;
       startBtn.textContent = "🚀 開始遊戲！";
+      $("wait-host-hint").textContent = joiners.length > 0
+        ? "✅ 所有玩家都已準備完成，可以開局囉！"
+        : "可直接開局（也可以加電腦對手或分享連結邀朋友）";
     }
-    $("wait-host-hint").textContent = bankHint;
   } else {
     startBtn.classList.add("hidden");
     readyBtn.classList.remove("hidden");
     const myReady = !!readyMap[myId];
     readyBtn.classList.toggle("is-ready", myReady);
     readyBtn.textContent = myReady ? "✅ 已準備（點此取消）" : "✅ 我準備好了！";
-    $("wait-host-hint").textContent = bankHint;
+    $("wait-host-hint").textContent = myReady
+      ? "你已準備完成！等待房主按下「開始遊戲」…"
+      : "選好棋子後，請按下上方「✅ 我準備好了！」";
   }
 }
 
