@@ -4404,7 +4404,7 @@ function showSprintAnnounce(ms) {
     $("scr-game").appendChild(el);
   }
   el.className = "sprint-announce";
-  el.innerHTML = '<div class="sa-icon">🔥</div><div class="sa-text"><b>最後衝刺！</b><span>所有答題與小遊戲得分 ×1.5！</span></div><div class="sa-icon">🔥</div>';
+  el.innerHTML = '<div class="sa-title">🔥 最後衝刺！ 🔥</div><div class="sa-sub">所有答題與小遊戲得分 ×1.5！</div>';
   void el.offsetWidth;
   el.classList.add("run");
   clearTimeout(sprintFadeTimer);
