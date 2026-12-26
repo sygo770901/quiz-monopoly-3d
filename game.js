@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=36";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=37";
 
 /* =========================================================
    動物大富翁問答派對 — 完整多人連線與遊戲主引擎

@@ -2027,8 +2027,9 @@ input:focus { border-color: var(--primary); }
 }
 
 /* ===== v11 自選類別 Modal & 1v1 單挑類別列 & 指定出題卡 ===== */
+/* v37：加寬讓台灣趣味長分類名（含 emoji）在電腦 3 欄時維持同一行 */
 .catpick-card {
-  max-width: 480px;
+  max-width: 560px;
   max-height: 88dvh;
   overflow-y: auto;
 }
@@ -2064,31 +2065,63 @@ input:focus { border-color: var(--primary); }
   max-height: 88dvh;
   overflow-y: auto;
 }
+/* v37：分類按鈕改寬版，長的台灣趣味分類名完整顯示、可自然換行 */
+.duel-card {
+  max-width: 560px;
+}
+/* 綜合 15 類時，電腦畫面也能直接看到底部「發起單挑」按鈕（更高時仍可捲動） */
+@media (min-width: 641px) {
+  .duel-card { max-height: 94dvh; }
+}
 .duel-cat-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 5px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
 }
 .duel-cat-grid .duel-choice {
-  padding: 6px 4px;
-  font-size: 12px;
-  border-radius: 10px;
-  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.3;
+  border-radius: 12px;
+  text-align: center;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+/* 「🎲 隨機」獨立一排，下面的分類剛好排滿整排 */
+.duel-cat-grid .duel-choice[data-dcat="-1"] {
+  grid-column: 1 / -1;
+  min-height: 38px;
 }
 .im-cat-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: 8px;
   margin-top: 8px;
 }
 .im-cat-btn {
-  padding: 8px 6px;
-  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 12px;
   border: 2px solid #e2e8f0;
   background: #f8fafc;
   color: #1e293b;
   font-size: 13px;
   font-weight: 800;
+  line-height: 1.3;
+  text-align: center;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 .im-cat-btn.active {
@@ -2243,8 +2276,13 @@ input:focus { border-color: var(--primary); }
 .heckle-toast.fade { opacity: 0; transform: translateY(-8px); }
 
 @media (max-width: 640px) {
-  .duel-cat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .duel-cat-grid .duel-choice { font-size: 11.5px; padding: 5px 4px; }
+  .duel-cat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .duel-cat-grid .duel-choice { font-size: 12.5px; padding: 8px 8px; }
+  .im-cat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .im-cat-btn { font-size: 12.5px; padding: 8px 8px; }
+  .catpick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .catpick-btn { font-size: 13px; padding: 10px 8px; }
+  .catpick-btn[data-group="fun"] { font-size: 12.5px; padding: 9px 8px; }
   .heckle-bar { gap: 4px; padding: 5px 8px; }
   .heckle-btn { font-size: 12px; padding: 5px 9px; }
   .heckle-fly { font-size: 32px; }
@@ -4057,13 +4095,13 @@ input:focus { border-color: var(--primary); }
   line-height: 1.25;
 }
 .catpick-btn[data-group="fun"] {
-  font-size: 12px;
-  padding: 9px 4px;
+  font-size: 13px;
+  padding: 9px 8px;
 }
 @media (max-width: 430px) {
-  .catpick-grid { gap: 6px; }
-  .catpick-btn { font-size: 12px; padding: 8px 3px; }
-  .catpick-btn[data-group="fun"] { font-size: 11px; }
+  .catpick-grid { gap: 8px; }
+  .catpick-btn { font-size: 12.5px; padding: 9px 8px; }
+  .catpick-btn[data-group="fun"] { font-size: 12.5px; }
 }
 
 .duel-live-bets {
