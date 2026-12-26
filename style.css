@@ -4072,3 +4072,205 @@ input:focus { border-color: var(--primary); }
 .duel-live-bets .duel-bet-grid {
   margin-top: 4px;
 }
+
+/* ===== v33：規則圖鑑／戰況紀錄／離開確認 ===== */
+.v33-backdrop { z-index: 80; }
+.v33-card {
+  width: min(94vw, 520px);
+  max-height: min(86dvh, 680px);
+  display: flex;
+  flex-direction: column;
+  background: #fffdf8;
+  border-radius: 22px;
+  padding: 16px 16px 12px;
+  box-shadow: 0 18px 50px rgba(15, 23, 42, 0.35);
+  border: 2px solid #fde68a;
+  box-sizing: border-box;
+  color: #1e293b;
+}
+.v33-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.v33-head h3 { margin: 0; font-size: 19px; font-weight: 900; }
+.v33-close {
+  width: 34px; height: 34px; border-radius: 50%;
+  border: 1.5px solid #e2e8f0; background: #fff; font-size: 16px; font-weight: 800;
+  color: #475569; cursor: pointer; flex: 0 0 auto;
+}
+.v33-tabs { display: flex; gap: 6px; margin: 12px 0 8px; }
+.v33-tab {
+  flex: 1 1 0; min-width: 0;
+  border: 1.5px solid #fcd34d; background: #fffbeb; color: #92400e;
+  border-radius: 999px; padding: 7px 4px; font-size: 13.5px; font-weight: 800; cursor: pointer;
+  white-space: nowrap;
+}
+.v33-tab.active { background: linear-gradient(135deg, #f97316, #ea580c); color: #fff; border-color: #fff; }
+.v33-body { overflow-y: auto; -webkit-overflow-scrolling: touch; flex: 1 1 auto; min-height: 0; padding-right: 2px; }
+.v33-foot, .v33-sub { margin: 8px 0 0; font-size: 12px; color: #64748b; font-weight: 600; text-align: center; }
+.v33-sub { margin: 4px 0 8px; }
+.guide-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.guide-item {
+  display: flex; gap: 10px; align-items: flex-start;
+  background: #fff; border: 1.5px solid #f1e6cf; border-radius: 14px; padding: 9px 11px;
+}
+.guide-ico {
+  flex: 0 0 auto; width: 36px; height: 36px; border-radius: 12px;
+  display: grid; place-items: center; font-size: 20px; background: #fef3c7;
+}
+.guide-txt { flex: 1 1 auto; min-width: 0; }
+.guide-name { font-weight: 900; font-size: 14.5px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.guide-tag {
+  font-size: 11px; font-weight: 800; color: #fff; background: #0ea5e9;
+  border-radius: 999px; padding: 1px 7px; white-space: nowrap;
+}
+.guide-tag.gold { background: #d97706; }
+.guide-desc { font-size: 13px; line-height: 1.55; color: #334155; margin-top: 2px; word-break: keep-all; overflow-wrap: break-word; }
+.guide-when { font-size: 12px; color: #b45309; font-weight: 700; margin-top: 3px; }
+.guide-note { font-size: 12.5px; color: #475569; background: #f8fafc; border-radius: 10px; padding: 7px 10px; margin: 0 0 8px; line-height: 1.5; }
+
+.battle-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.battle-log li {
+  display: flex; gap: 8px; align-items: flex-start;
+  background: #fff; border: 1.5px solid #f1e6cf; border-radius: 12px; padding: 7px 10px;
+  font-size: 13px; line-height: 1.5;
+}
+.battle-log li.bl-rank { border-color: #fbbf24; background: #fffbeb; }
+.bl-round {
+  flex: 0 0 auto; font-size: 11px; font-weight: 800; color: #fff; background: #64748b;
+  border-radius: 999px; padding: 2px 7px; margin-top: 1px; white-space: nowrap;
+}
+.bl-msg { flex: 1 1 auto; min-width: 0; word-break: keep-all; overflow-wrap: break-word; }
+.battle-log .bl-empty { justify-content: center; color: #64748b; border-style: dashed; }
+
+.v33-confirm { width: min(90vw, 360px); text-align: center; padding: 20px 18px 16px; }
+.leave-emoji { font-size: 38px; line-height: 1; }
+.v33-confirm h3 { margin: 8px 0 0; font-size: 18px; font-weight: 900; }
+.v33-actions { display: flex; gap: 10px; margin-top: 14px; }
+.v33-actions .btn { flex: 1; }
+.leave-danger { color: #b91c1c !important; border-color: #fecaca !important; }
+
+/* ===== v33：聲音設定面板 ===== */
+.audio-popover {
+  position: fixed;
+  z-index: 85;
+  width: 250px;
+  max-width: calc(100vw - 16px);
+  background: rgba(255, 253, 248, 0.98);
+  border: 2px solid #fde68a;
+  border-radius: 18px;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.28);
+  padding: 12px;
+  box-sizing: border-box;
+  color: #1e293b;
+}
+.ap-title { font-weight: 900; font-size: 15px; margin-bottom: 8px; }
+.ap-row { background: #fff; border: 1.5px solid #f1e6cf; border-radius: 12px; padding: 8px 10px; margin-bottom: 8px; }
+.ap-row-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ap-label { font-weight: 800; font-size: 13.5px; }
+.ap-switch {
+  position: relative; width: 44px; height: 24px; border-radius: 999px; border: none;
+  background: #cbd5e1; cursor: pointer; padding: 0; transition: background 0.15s; flex: 0 0 auto;
+}
+.ap-switch[aria-checked="true"] { background: #22c55e; }
+.ap-knob {
+  position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.25); transition: transform 0.15s;
+}
+.ap-switch[aria-checked="true"] .ap-knob { transform: translateX(20px); }
+.ap-slider-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.ap-slider-row input[type="range"] { flex: 1 1 auto; min-width: 0; accent-color: #f97316; height: 24px; }
+.ap-slider-row.is-off { opacity: 0.45; }
+.ap-val { flex: 0 0 40px; text-align: right; font-size: 12px; font-weight: 800; color: #475569; }
+.ap-all { width: 100%; }
+
+/* ===== v33：輪到你提醒 ===== */
+.turn-edge {
+  position: absolute; inset: 0; pointer-events: none; z-index: 11;
+  opacity: 0; transition: opacity 0.25s;
+  box-shadow: inset 0 0 0 4px rgba(251, 191, 36, 0.85), inset 0 0 46px 10px rgba(251, 146, 60, 0.45);
+}
+#scr-game.my-turn-pulse .turn-edge { opacity: 1; animation: turnEdgePulse 1.6s ease-in-out infinite; }
+@keyframes turnEdgePulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+#btn-roll.turn-attention { animation: pulseRoll 1.8s infinite, turnBtnGlow 1.1s ease-in-out infinite; }
+@keyframes turnBtnGlow {
+  0%, 100% { box-shadow: 0 8px 24px rgba(239, 68, 68, 0.42), 0 0 0 0 rgba(253, 224, 71, 0.8); }
+  50% { box-shadow: 0 8px 24px rgba(239, 68, 68, 0.42), 0 0 0 9px rgba(253, 224, 71, 0); }
+}
+
+/* ===== v33：頭頂跳分 ===== */
+.score-fx-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 13; }
+.score-pop {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  font-family: "Baloo 2", "Noto Sans TC", sans-serif;
+  font-weight: 800;
+  font-size: 26px;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  -webkit-text-stroke: 3px #fff;
+  paint-order: stroke fill;
+  text-shadow: 0 3px 8px rgba(15, 23, 42, 0.25);
+  animation: scorePop 1.4s ease-out forwards;
+}
+.score-pop.plus { color: #16a34a; }
+.score-pop.plus.big { color: #d97706; font-size: 30px; }
+.score-pop.minus { color: #f43f5e; }
+@keyframes scorePop {
+  0% { opacity: 0; transform: translate(-50%, -70%) scale(0.5); }
+  18% { opacity: 1; transform: translate(-50%, -110%) scale(1.18); }
+  32% { transform: translate(-50%, -120%) scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -190%) scale(0.95); }
+}
+
+/* ===== v33：超車提示 ===== */
+.rank-toast-wrap {
+  position: fixed; top: max(96px, calc(env(safe-area-inset-top) + 90px)); left: 50%;
+  transform: translateX(-50%); z-index: 75; pointer-events: none;
+  display: flex; flex-direction: column; gap: 6px; align-items: center;
+  width: max-content; max-width: calc(100vw - 24px);
+}
+.rank-toast {
+  background: linear-gradient(135deg, #f59e0b, #f97316);
+  color: #fff; font-weight: 900; font-size: 15px;
+  padding: 8px 16px; border-radius: 999px; border: 2px solid #fff;
+  box-shadow: 0 8px 22px rgba(234, 88, 12, 0.4);
+  animation: rankToast 2.6s ease forwards;
+  text-align: center; word-break: keep-all;
+}
+@keyframes rankToast {
+  0% { opacity: 0; transform: translateY(-14px) scale(0.9); }
+  10% { opacity: 1; transform: translateY(0) scale(1.04); }
+  16% { transform: translateY(0) scale(1); }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-8px); }
+}
+.hp-pill.rank-up {
+  animation: rankPill 1.2s ease-in-out 2;
+  border-color: #f59e0b !important;
+}
+@keyframes rankPill {
+  0%, 100% { box-shadow: 0 3px 10px rgba(15, 23, 42, 0.1); }
+  50% { box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.75), 0 0 18px rgba(245, 158, 11, 0.8); transform: translateY(-2px) scale(1.05); }
+}
+
+@media (max-width: 430px) {
+  .hud-tools { gap: 3px; }
+  .hud-tools .icon-btn { width: 29px; height: 29px; font-size: 13px; }
+  .hud-follow-btn { padding: 4px 6px; font-size: 10.5px; }
+  .hud-top-row .hud-pill { padding: 4px 7px; font-size: 10.5px; }
+  .hud-top-row { gap: 4px; }
+  .score-pop { font-size: 22px; }
+  .score-pop.plus.big { font-size: 25px; }
+  .rank-toast { font-size: 13.5px; padding: 7px 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #scr-game.my-turn-pulse .turn-edge, #btn-roll.turn-attention, .hp-pill.rank-up { animation: none; }
+}
+/* v33：手機上出現「最後衝刺」徽章時，上方工具列空間不夠就自動換到第二行，不擠出畫面 */
+@media (max-width: 560px) {
+  .hud-top-row { flex-wrap: wrap; row-gap: 4px; }
+  .hud-tools { margin-left: auto; }
+}

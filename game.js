@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=25";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=33";
 
 /* =========================================================
    動物大富翁問答派對 — 完整多人連線與遊戲主引擎
@@ -382,7 +382,14 @@ function showScreen(name) {
 }
 
 function syncMuteBtn() {
-  $("btn-mute").textContent = window.QM_SFX.isMuted() ? "🔇" : "🔊";
+  const a = window.QM_SFX.getAudioSettings ? window.QM_SFX.getAudioSettings() : null;
+  let icon = window.QM_SFX.isMuted() ? "🔇" : "🔊";
+  if (a && icon !== "🔇") {
+    const bgmOff = !a.bgmOn || a.bgmVol === 0;
+    const sfxOff = !a.sfxOn || a.sfxVol === 0;
+    if (bgmOff || sfxOff || a.bgmVol < 50 || a.sfxVol < 50) icon = "🔈";
+  }
+  $("btn-mute").textContent = icon;
 }
 function unlockGameAudio() {
   if (window.QM_SFX && window.QM_SFX.unlock) window.QM_SFX.unlock();
@@ -390,10 +397,10 @@ function unlockGameAudio() {
 ["pointerdown", "touchstart", "keydown"].forEach((ev) => {
   document.addEventListener(ev, unlockGameAudio, { passive: true });
 });
-$("btn-mute").addEventListener("click", () => {
+$("btn-mute").addEventListener("click", (e) => {
+  e.stopPropagation();
   unlockGameAudio();
-  window.QM_SFX.toggleMute();
-  syncMuteBtn();
+  toggleAudioPopover();
 });
 syncMuteBtn();
 
@@ -694,6 +701,11 @@ function enterRoom(code, asHost) {
 }
 
 function leaveRoom(silent) {
+  if (typeof v33Reset === "function") {
+    v33Reset();
+    V33.myTurn = false;
+    setMyTurnCue(false, false);
+  }
   stopHostTimer();
   clearBotTimers();
   if (R && R.ch) {
@@ -5418,7 +5430,7 @@ function renderGameHUD() {
     const forcedTag = (p.forcedCat != null && CATS[p.forcedCat]) ? '<span class="hp-forced">🎯' + esc(CATS[p.forcedCat].name) + '</span>' : "";
     const skId = skillOf(p);
     const skTitle = skId ? (' title="' + esc(shapeOf(skId).icon + " " + CHAR_SKILLS[skId].name + "：" + CHAR_SKILLS[skId].desc) + '"') : "";
-    return '<div class="hp-pill pchip' + (isAct ? " active" : "") + (isFever ? " fever" : "") + '"' + skTitle + '>' +
+    return '<div class="hp-pill pchip' + (isAct ? " active" : "") + (isFever ? " fever" : "") + (rankUpPid === p.id && Date.now() < rankUpUntil ? " rank-up" : "") + '" data-pid="' + esc(p.id) + '"' + skTitle + '>' +
       '<span class="hp-dot" style="background:' + c + '">' + esc(p.av) + "</span>" +
       '<div class="hp-info"><span class="hp-name">' + esc(p.name) + '</span><span class="hp-score">' + p.score + "</span></div>" +
       feverTag +
@@ -5506,6 +5518,7 @@ function renderGameHUD() {
   renderMinorityModal();
   renderSlotModal();
   renderHeckleBar();
+  v33AfterRender(myTurnReady);
 }
 
 function renderQuizModal() {
@@ -7721,7 +7734,7 @@ $("btn-code-join").addEventListener("click", () => {
 $("code-in").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btn-code-join").click(); });
 
 $("btn-leave-room").addEventListener("click", () => leaveRoom(false));
-$("btn-leave-game").addEventListener("click", () => leaveRoom(false));
+$("btn-leave-game").addEventListener("click", () => openV33Modal("modal-leave-confirm"));
 $("btn-leave-result").addEventListener("click", () => leaveRoom(false));
 
 $("btn-copy-link").addEventListener("click", async () => {
@@ -8232,3 +8245,465 @@ function scheduleBoardModelPreload() {
   setTimeout(kick, 400);
 }
 scheduleBoardModelPreload();
+
+/* =========================================================
+   v33：規則圖鑑、戰況紀錄、離開確認、聲音面板、輪到你提醒、跳分與超車提示
+   ========================================================= */
+let rankUpPid = null;
+let rankUpUntil = 0;
+const V33 = {
+  log: [],
+  lastBannerSeq: 0,
+  lastBanner: "",
+  scores: null,
+  ranks: null,
+  gameActive: false,
+  myTurn: false,
+  popStagger: 0,
+  lastPopAt: 0,
+  guideTab: "tiles"
+};
+
+function v33RoundLabel() {
+  if (!S || !S.roster || !S.roster.length) return "";
+  const maxR = S.settings && S.settings.maxRounds;
+  const minTurns = Math.min(...S.roster.map((r) => r.turnsDone || 0)) + 1;
+  return maxR > 0 ? "第 " + Math.min(minTurns, maxR) + " 輪" : "第 " + minTurns + " 輪";
+}
+
+function v33Log(msg, kind) {
+  msg = String(msg || "").trim();
+  if (!msg) return;
+  const last = V33.log[0];
+  if (last && last.msg === msg) return; // 避免同一句重複洗版
+  V33.log.unshift({ round: v33RoundLabel(), msg, kind: kind || "" });
+  if (V33.log.length > 25) V33.log.length = 25;
+  const modal = $("modal-log");
+  if (modal && !modal.classList.contains("hidden")) renderBattleLog();
+}
+
+function renderBattleLog() {
+  const list = $("battle-log-list");
+  if (!list) return;
+  if (!V33.log.length) {
+    list.innerHTML = '<li class="bl-empty">還沒有戰況，開始玩之後這裡會記下重要事件！</li>';
+    return;
+  }
+  list.innerHTML = V33.log.map((e) =>
+    '<li class="' + (e.kind === "rank" ? "bl-rank" : "") + '">' +
+    (e.round ? '<span class="bl-round">' + esc(e.round) + "</span>" : "") +
+    '<span class="bl-msg">' + esc(e.msg) + "</span></li>"
+  ).join("");
+}
+
+/* ---------- 規則圖鑑內容（直接讀遊戲目前的格子、道具、技能資料） ---------- */
+const TILE_GUIDE_DESC = {
+  START: "經過或停在起點時，會玩一次歡樂拉霸機，有機會加分、拿道具，拉到炸彈三連會扣分。",
+  MINIGAME: "隨機挑戰 7 種派對小遊戲之一（擲骰比大小、記憶翻牌、猜拳、少數派、獨一無二最小數、誰最可能、聖誕九宮格），表現好就得分。",
+  ITEM: "抽 1 張道具卡。道具袋最多放 3 張，滿了會自動換成 +80 分。",
+  CATEGORY: "從目前題庫隨機抽一個分類，全場搶答，搶到並答對可得 180 分。",
+  SOLO: "只有踩到的人能作答，可以自己挑題目分類，答對得 150 分。",
+  CHANCE: "抽一張命運卡：可能拿到紅包、全員加分、前進、後退、偷第一名的分、被罰款或拿到道具。",
+  DUEL: "點名一位對手 1 對 1 搶答並押注，其他玩家可以在場外下注。",
+  BOMB: "限時炸彈接力快問快答，炸彈在大家之間傳遞，爆炸時拿著炸彈的人會扣分。",
+  TRUST: "找一位隊友合作答題，答對後兩人秘密選「平分」或「獨吞」，看看彼此信不信任！",
+  MINE_TILE: "停在這裡會埋下一顆地雷，之後踩到的人扣 150 分。",
+  BONUS: "直接領取 +120 分紅利。"
+};
+const ITEM_GUIDE_WHEN = {
+  double: "輪到你擲骰前，或答題進行中都能用。",
+  steal: "輪到你擲骰前使用，並選一位對手。",
+  rob_leader: "輪到你擲骰前使用。",
+  remote_dice: "輪到你擲骰前使用，直接挑想要的點數。",
+  shield: "輪到你擲骰前使用，先套好比較安心。",
+  freeze: "輪到你擲骰前使用，並選一位對手。",
+  fifty_fifty: "輪到你擲骰前，或輪到你作答時都能用。",
+  teleport: "輪到你擲骰前使用。",
+  swap_score: "輪到你擲骰前使用，並選一位對手。",
+  landmine: "輪到你擲骰前使用，埋在你目前站的格子。",
+  assign_cat: "輪到你擲骰前使用，選對手和題目類別。",
+  heist_top: "輪到你擲骰前使用。",
+  golden_double: "輪到你擲骰前，或答題進行中都能用。"
+};
+
+function renderGuide() {
+  const body = $("guide-body");
+  if (!body) return;
+  document.querySelectorAll("#modal-guide [data-guide-tab]").forEach((b) => {
+    const on = b.getAttribute("data-guide-tab") === V33.guideTab;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  let html = "";
+  if (V33.guideTab === "tiles") {
+    const seen = [];
+    TILES.forEach((t) => { if (!seen.some((x) => x.type === t.type)) seen.push(t); });
+    const order = ["START", "SOLO", "CATEGORY", "ITEM", "BONUS", "CHANCE", "DUEL", "MINIGAME", "BOMB", "TRUST", "MINE_TILE"];
+    seen.sort((a, b) => {
+      const ia = order.indexOf(a.type), ib = order.indexOf(b.type);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    });
+    html = '<ul class="guide-list">' + seen.map((t) => {
+      const count = TILES.filter((x) => x.type === t.type).length;
+      const label = tileLabel(t).replace(/^\S+\s*/, "");
+      return '<li class="guide-item" data-tile="' + esc(t.type) + '"><span class="guide-ico">' + t.icon + "</span>" +
+        '<div class="guide-txt"><div class="guide-name">' + esc(label) + '<span class="guide-tag">棋盤上 ' + count + " 格</span></div>" +
+        '<div class="guide-desc">' + esc(TILE_GUIDE_DESC[t.type] || tileNext(t)) + "</div></div></li>";
+    }).join("") + "</ul>" +
+      '<p class="guide-note" style="margin-top:8px">💥 另外，玩家可以用「地雷卡」或佈雷站在格子上埋地雷，踩到的人扣 150 分。🎁 神秘盲盒競標會在固定輪數出現，全場一起喊價。</p>';
+  } else if (V33.guideTab === "items") {
+    html = '<p class="guide-note">道具在「輪到你、還沒擲骰」時可以從下方道具列使用；標示答題中可用的，在題目出現時也能按。</p>' +
+      '<ul class="guide-list">' + ITEM_IDS.map((id) => {
+        const it = ITEMS[id];
+        return '<li class="guide-item" data-item="' + esc(id) + '"><span class="guide-ico">' + it.icon + "</span>" +
+          '<div class="guide-txt"><div class="guide-name">' + esc(it.name) + (it.blindBoxOnly ? '<span class="guide-tag gold">盲盒限定</span>' : "") + "</div>" +
+          '<div class="guide-desc">' + esc(it.desc) + "</div>" +
+          '<div class="guide-when">🕒 ' + esc(ITEM_GUIDE_WHEN[id] || "輪到你擲骰前使用。") + "</div></div></li>";
+      }).join("") + "</ul>";
+  } else {
+    const on = skillsOn();
+    html = '<p class="guide-note">' + (on ? "角色技能會自動發動，不用按任何按鈕。" : "這一局的角色技能已關閉，以下僅供參考。") + "</p>" +
+      '<ul class="guide-list">' + PAWN_SHAPES.map((sh) => {
+        const sk = CHAR_SKILLS[sh.id];
+        if (!sk) return "";
+        return '<li class="guide-item" data-skill="' + esc(sh.id) + '"><span class="guide-ico">' + sh.icon + "</span>" +
+          '<div class="guide-txt"><div class="guide-name">' + esc(sh.name) + '<span class="guide-tag">' + esc(sk.name) + "</span></div>" +
+          '<div class="guide-desc">' + esc(sk.desc) + "</div></div></li>";
+      }).join("") + "</ul>";
+  }
+  body.innerHTML = html;
+  body.scrollTop = 0;
+}
+
+/* ---------- 彈窗開關 ---------- */
+function openV33Modal(id) {
+  closeAudioPopover();
+  ["modal-guide", "modal-log", "modal-leave-confirm"].forEach((m) => {
+    const el = $(m);
+    if (el) el.classList.toggle("hidden", m !== id);
+  });
+  if (id === "modal-guide") renderGuide();
+  if (id === "modal-log") renderBattleLog();
+  if (id === "modal-leave-confirm") {
+    const c = $("leave-cancel");
+    if (c) c.focus({ preventScroll: true });
+  }
+}
+function closeV33Modals() {
+  ["modal-guide", "modal-log", "modal-leave-confirm"].forEach((m) => {
+    const el = $(m);
+    if (el) el.classList.add("hidden");
+  });
+}
+function v33AnyModalOpen() {
+  return ["modal-guide", "modal-log", "modal-leave-confirm"].some((m) => {
+    const el = $(m);
+    return el && !el.classList.contains("hidden");
+  });
+}
+
+$("btn-rules-guide").addEventListener("click", () => openV33Modal("modal-guide"));
+$("btn-battle-log").addEventListener("click", () => openV33Modal("modal-log"));
+$("guide-close").addEventListener("click", closeV33Modals);
+$("log-close").addEventListener("click", closeV33Modals);
+$("leave-cancel").addEventListener("click", closeV33Modals);
+$("leave-ok").addEventListener("click", () => {
+  closeV33Modals();
+  leaveRoom(false);
+});
+["modal-guide", "modal-log", "modal-leave-confirm"].forEach((m) => {
+  $(m).addEventListener("click", (e) => { if (e.target === $(m)) closeV33Modals(); });
+});
+document.querySelectorAll("#modal-guide [data-guide-tab]").forEach((b) => {
+  b.addEventListener("click", () => {
+    V33.guideTab = b.getAttribute("data-guide-tab");
+    renderGuide();
+  });
+});
+
+/* ---------- 聲音設定面板 ---------- */
+function syncAudioPopover() {
+  if (!window.QM_SFX.getAudioSettings) return;
+  const a = window.QM_SFX.getAudioSettings();
+  const setSw = (id, on) => {
+    const el = $(id);
+    el.setAttribute("aria-checked", on ? "true" : "false");
+  };
+  setSw("ap-bgm-toggle", a.bgmOn);
+  setSw("ap-sfx-toggle", a.sfxOn);
+  $("ap-bgm-vol").value = String(a.bgmVol);
+  $("ap-sfx-vol").value = String(a.sfxVol);
+  $("ap-bgm-val").textContent = a.bgmVol + "%";
+  $("ap-sfx-val").textContent = a.sfxVol + "%";
+  $("ap-bgm-vol").parentElement.classList.toggle("is-off", !a.bgmOn);
+  $("ap-sfx-vol").parentElement.classList.toggle("is-off", !a.sfxOn);
+  const allMuted = window.QM_SFX.isMuted();
+  $("ap-mute-all").textContent = allMuted ? "🔊 恢復聲音" : "🔇 一鍵靜音";
+  syncMuteBtn();
+}
+function positionAudioPopover() {
+  const pop = $("audio-popover");
+  const btn = $("btn-mute");
+  if (!pop || !btn) return;
+  const r = btn.getBoundingClientRect();
+  const pw = pop.offsetWidth || 250;
+  const ph = pop.offsetHeight || 220;
+  let left = r.right - pw;
+  left = Math.max(8, Math.min(left, window.innerWidth - pw - 8));
+  let top = r.bottom + 8;
+  if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 8);
+  pop.style.left = Math.round(left) + "px";
+  pop.style.top = Math.round(top) + "px";
+}
+function toggleAudioPopover() {
+  const pop = $("audio-popover");
+  if (pop.classList.contains("hidden")) {
+    syncAudioPopover();
+    pop.classList.remove("hidden");
+    positionAudioPopover();
+    $("btn-mute").setAttribute("aria-expanded", "true");
+  } else {
+    closeAudioPopover();
+  }
+}
+function closeAudioPopover() {
+  const pop = $("audio-popover");
+  if (!pop || pop.classList.contains("hidden")) return;
+  pop.classList.add("hidden");
+  $("btn-mute").setAttribute("aria-expanded", "false");
+}
+$("audio-popover").addEventListener("click", (e) => e.stopPropagation());
+$("audio-popover").addEventListener("pointerdown", (e) => e.stopPropagation());
+document.addEventListener("pointerdown", (e) => {
+  const pop = $("audio-popover");
+  if (!pop || pop.classList.contains("hidden")) return;
+  if (pop.contains(e.target) || $("btn-mute").contains(e.target)) return;
+  closeAudioPopover();
+});
+window.addEventListener("resize", () => positionAudioPopover());
+$("ap-bgm-toggle").addEventListener("click", () => {
+  unlockGameAudio();
+  const a = window.QM_SFX.getAudioSettings();
+  window.QM_SFX.setAudioSettings({ bgmOn: !a.bgmOn });
+  syncAudioPopover();
+});
+$("ap-sfx-toggle").addEventListener("click", () => {
+  const a = window.QM_SFX.getAudioSettings();
+  window.QM_SFX.setAudioSettings({ sfxOn: !a.sfxOn });
+  syncAudioPopover();
+  if (!a.sfxOn && window.QM_SFX.emote) window.QM_SFX.emote();
+});
+$("ap-bgm-vol").addEventListener("input", (e) => {
+  unlockGameAudio();
+  window.QM_SFX.setAudioSettings({ bgmVol: Number(e.target.value) });
+  syncAudioPopover();
+});
+$("ap-sfx-vol").addEventListener("input", (e) => {
+  window.QM_SFX.setAudioSettings({ sfxVol: Number(e.target.value) });
+  syncAudioPopover();
+});
+$("ap-sfx-vol").addEventListener("change", () => {
+  if (window.QM_SFX.emote) window.QM_SFX.emote();
+});
+$("ap-mute-all").addEventListener("click", () => {
+  unlockGameAudio();
+  window.QM_SFX.setAllMuted(!window.QM_SFX.isMuted());
+  syncAudioPopover();
+});
+syncMuteBtn();
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (v33AnyModalOpen()) {
+    closeV33Modals();
+    e.stopPropagation();
+  }
+  closeAudioPopover();
+});
+
+/* ---------- 輪到你提醒 ---------- */
+function setMyTurnCue(on, announce) {
+  const scr = $("scr-game");
+  const roll = $("btn-roll");
+  scr.classList.toggle("my-turn-pulse", !!on);
+  roll.classList.toggle("turn-attention", !!on);
+  if (on && announce && window.QM_SFX.yourTurn) window.QM_SFX.yourTurn();
+}
+
+/* ---------- 頭頂跳分 ---------- */
+function spawnScorePop(pid, delta) {
+  const layer = $("score-fx-layer");
+  if (!layer || !delta) return;
+  const w = layer.clientWidth || window.innerWidth;
+  const h = layer.clientHeight || window.innerHeight;
+  let x = w * 0.5, y = h * 0.4;
+  let placed = false;
+  const pt = board3d && board3d.getPawnScreenPos ? board3d.getPawnScreenPos(pid) : (board3d && board3d.projectPawnScreen ? board3d.projectPawnScreen(pid) : null);
+  if (pt && pt.visible) {
+    x = pt.x;
+    y = pt.y;
+    placed = true;
+  }
+  if (!placed) {
+    const pill = $("hud-players").querySelector('[data-pid="' + (window.CSS && CSS.escape ? CSS.escape(pid) : pid) + '"]');
+    if (pill) {
+      const lr = layer.getBoundingClientRect();
+      const pr = pill.getBoundingClientRect();
+      x = pr.left - lr.left + pr.width / 2;
+      y = pr.bottom - lr.top + 34;
+    }
+  }
+  const hudBottom = $("hud-players").getBoundingClientRect().bottom - layer.getBoundingClientRect().top;
+  x = Math.max(36, Math.min(w - 36, x));
+  y = Math.max(hudBottom + 40, Math.min(h - 120, y));
+  const now = Date.now();
+  if (now - V33.lastPopAt < 500) V33.popStagger++;
+  else V33.popStagger = 0;
+  V33.lastPopAt = now;
+  const el = document.createElement("div");
+  el.className = "score-pop " + (delta > 0 ? "plus" : "minus") + (delta >= 200 ? " big" : "");
+  el.dataset.pid = pid;
+  el.dataset.delta = String(delta);
+  el.textContent = (delta > 0 ? "+" : "-") + Math.abs(delta).toLocaleString();
+  el.style.left = Math.round(x + (V33.popStagger % 2 ? 26 : 0) * (V33.popStagger ? 1 : 0)) + "px";
+  el.style.top = Math.round(y) + "px";
+  el.style.animationDelay = (V33.popStagger * 0.14) + "s";
+  if (V33.popStagger) el.style.opacity = "0";
+  layer.appendChild(el);
+  setTimeout(() => el.remove(), 1500 + V33.popStagger * 140);
+}
+
+/* ---------- 名次計算 ---------- */
+function v33Ranks(roster) {
+  const sorted = roster.slice().sort((a, b) => b.score - a.score);
+  const ranks = {};
+  let rank = 0;
+  sorted.forEach((p, i) => {
+    if (i === 0 || p.score < sorted[i - 1].score) rank = i + 1;
+    ranks[p.id] = rank;
+  });
+  return ranks;
+}
+function showRankToast(text) {
+  const wrap = $("rank-toast-wrap");
+  if (!wrap) return;
+  const el = document.createElement("div");
+  el.className = "rank-toast";
+  el.textContent = text;
+  wrap.appendChild(el);
+  while (wrap.children.length > 2) wrap.firstElementChild.remove();
+  setTimeout(() => el.remove(), 2700);
+}
+function highlightRankPill(pid) {
+  rankUpPid = pid;
+  rankUpUntil = Date.now() + 2500;
+  const apply = () => {
+    const pill = $("hud-players").querySelector('[data-pid="' + (window.CSS && CSS.escape ? CSS.escape(pid) : pid) + '"]');
+    if (pill) pill.classList.add("rank-up");
+  };
+  apply();
+  setTimeout(() => {
+    if (Date.now() >= rankUpUntil) {
+      rankUpPid = null;
+      document.querySelectorAll("#hud-players .rank-up").forEach((el) => el.classList.remove("rank-up"));
+    }
+  }, 2600);
+}
+
+/* ---------- 每次畫面更新後檢查 ---------- */
+function v33AfterRender(myTurnReady) {
+  if (!S) return;
+  if (S.status !== "playing") {
+    if (S.status === "result" && V33.gameActive) v33TrackScores(false);
+    if (S.status === "lobby") v33Reset();
+    if (V33.myTurn) { V33.myTurn = false; setMyTurnCue(false, false); }
+    return;
+  }
+  if (!V33.gameActive) {
+    v33Reset();
+    V33.gameActive = true;
+    v33Log("🎲 遊戲開始！祝大家玩得開心～");
+  }
+
+  // 戰況紀錄：事件條每更新一次記一筆
+  const bs = S.bannerSeq || 0;
+  if (bs !== V33.lastBannerSeq) {
+    V33.lastBannerSeq = bs;
+    if (S.banner) v33Log(S.banner);
+  }
+
+  v33TrackScores(true);
+
+  // 輪到你擲骰
+  const on = !!myTurnReady;
+  if (on !== V33.myTurn) {
+    V33.myTurn = on;
+    setMyTurnCue(on, on);
+  } else if (!on) {
+    $("scr-game").classList.remove("my-turn-pulse");
+    $("btn-roll").classList.remove("turn-attention");
+  }
+}
+
+function v33Reset() {
+  V33.log = [];
+  V33.lastBannerSeq = S ? (S.bannerSeq || 0) : 0;
+  V33.scores = null;
+  V33.ranks = null;
+  V33.gameActive = false;
+  rankUpPid = null;
+  const layer = $("score-fx-layer");
+  if (layer) layer.innerHTML = "";
+  const wrap = $("rank-toast-wrap");
+  if (wrap) wrap.innerHTML = "";
+  closeV33Modals();
+  closeAudioPopover();
+}
+
+function v33TrackScores(fx) {
+  const roster = S.roster || [];
+  const prev = V33.scores;
+  const prevRanks = V33.ranks;
+  const cur = {};
+  roster.forEach((p) => { cur[p.id] = p.score || 0; });
+  const ranks = v33Ranks(roster);
+  V33.scores = cur;
+  V33.ranks = ranks;
+  if (!prev) return; // 第一次看到這局，只記錄基準
+
+  const changes = [];
+  roster.forEach((p) => {
+    if (!(p.id in prev)) return;
+    const d = cur[p.id] - prev[p.id];
+    if (d !== 0) changes.push({ p, d });
+  });
+  if (!changes.length) return;
+  if (fx) changes.forEach((c) => spawnScorePop(c.p.id, c.d));
+
+  const anyPositive = roster.some((p) => (p.score || 0) > 0);
+  if (!anyPositive || !prevRanks) return;
+
+  // 升上第 1 名
+  const newLeaders = roster.filter((p) => ranks[p.id] === 1 && prevRanks[p.id] > 1 && cur[p.id] > (prev[p.id] || 0) - 0 && (changes.some((c) => c.p.id === p.id) || roster.some((o) => prevRanks[o.id] === 1 && cur[o.id] < (prev[o.id] || 0))));
+  if (newLeaders.length) {
+    newLeaders.forEach((p) => {
+      const icon = shapeOf(p.shape).icon;
+      const text = "⬆️ " + icon + " " + p.name + " 升至第 1 名！";
+      if (fx) {
+        showRankToast(text);
+        highlightRankPill(p.id);
+      }
+      v33Log(text, "rank");
+    });
+    return;
+  }
+  // 其他名次超車（分數變動夠明顯才記）
+  roster.forEach((p) => {
+    const before = prevRanks[p.id];
+    const after = ranks[p.id];
+    if (before == null || after >= before) return;
+    const swing = Math.abs(cur[p.id] - (prev[p.id] || 0));
+    if (swing < 50 && !changes.some((c) => c.p.id !== p.id && c.d < 0)) return;
+    v33Log("⬆️ " + shapeOf(p.shape).icon + " " + p.name + " 超車升至第 " + after + " 名！", "rank");
+  });
+}

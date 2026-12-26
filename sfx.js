@@ -2,10 +2,44 @@
 /* 輕快綜藝合成音效（Web Audio API，零外部音檔） */
 (function () {
   var ctx = null;
-  var muted = localStorage.getItem("qm3d-mute") === "1";
+  /* ===== v33：背景音樂與遊戲音效分開控制（qm3d-audio-v1） ===== */
+  var AUDIO_KEY = "qm3d-audio-v1";
+  var audio = { bgmOn: true, bgmVol: 100, sfxOn: true, sfxVol: 100 };
+  (function loadAudio() {
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(AUDIO_KEY) || "null"); } catch (e) { saved = null; }
+    if (saved && typeof saved === "object") {
+      if (typeof saved.bgmOn === "boolean") audio.bgmOn = saved.bgmOn;
+      if (typeof saved.sfxOn === "boolean") audio.sfxOn = saved.sfxOn;
+      if (isFinite(saved.bgmVol)) audio.bgmVol = clampVol(saved.bgmVol);
+      if (isFinite(saved.sfxVol)) audio.sfxVol = clampVol(saved.sfxVol);
+    } else if (localStorage.getItem("qm3d-mute") === "1") {
+      // 沿用舊版「全部靜音」設定
+      audio.bgmOn = false;
+      audio.sfxOn = false;
+    }
+  })();
+  function clampVol(v) { v = Math.round(Number(v) || 0); return Math.max(0, Math.min(100, v)); }
+  function saveAudio() {
+    try { localStorage.setItem(AUDIO_KEY, JSON.stringify(audio)); } catch (e) {}
+    try { localStorage.setItem("qm3d-mute", isMutedAll() ? "1" : "0"); } catch (e) {}
+  }
+  function bgmAudible() { return audio.bgmOn && audio.bgmVol > 0; }
+  function sfxAudible() { return audio.sfxOn && audio.sfxVol > 0; }
+  function isMutedAll() { return !bgmAudible() && !sfxAudible(); }
+  var muted = false; // 舊變數保留：實際判斷改用 bgmAudible / sfxAudible
+  var sfxGain = null;
+  function ensureSfxBus(c) {
+    if (!sfxGain) {
+      sfxGain = c.createGain();
+      sfxGain.connect(c.destination);
+    }
+    sfxGain.gain.value = sfxAudible() ? audio.sfxVol / 100 : 0;
+    return sfxGain;
+  }
 
   function ensureCtx() {
-    if (muted) return null;
+    if (!sfxAudible()) return null;
     try {
       if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
       if (ctx.state === "suspended") ctx.resume();
@@ -28,7 +62,7 @@
     g.gain.setValueAtTime(v, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(g);
-    g.connect(c.destination);
+    g.connect(ensureSfxBus(c));
     o.start(t);
     o.stop(t + dur + 0.02);
   }
@@ -52,7 +86,7 @@
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     src.connect(flt);
     flt.connect(g);
-    g.connect(c.destination);
+    g.connect(ensureSfxBus(c));
     src.start(t);
   }
 
@@ -162,7 +196,7 @@
   var BGM_STEPS = scoreLength();
 
   function scheduleBgm() {
-    if (!bgmPlaying || !ctx || muted || document.hidden) return;
+    if (!bgmPlaying || !ctx || !bgmAudible() || document.hidden) return;
     var horizon = ctx.currentTime + 0.16;
     while (bgmNextTime < horizon) {
       var ev = scoreEventAt(bgmStep);
@@ -190,12 +224,14 @@
     if (resetGain) setBgmGain(0);
   }
 
+  function bgmTargetGain() { return bgmAudible() ? BGM_VOL * (audio.bgmVol / 100) : 0; }
+
   function startBgm() {
-    if (muted || document.hidden || !bgmUnlocked) return;
+    if (!bgmAudible() || document.hidden || !bgmUnlocked) return;
     var c = ensureCtx();
     if (!c) return;
     ensureBgmGraph(c);
-    setBgmGain(BGM_VOL);
+    setBgmGain(bgmTargetGain());
     if (bgmTimer) {
       bgmPlaying = true;
       return;
@@ -217,27 +253,71 @@
 
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) stopBgm(true);
-    else if (!muted && bgmUnlocked) startBgm();
+    else if (bgmAudible() && bgmUnlocked) startBgm();
   });
 
-  window.QM_SFX = {
-    isMuted: function () { return muted; },
-    toggleMute: function () {
-      muted = !muted;
-      localStorage.setItem("qm3d-mute", muted ? "1" : "0");
-      if (muted) stopBgm(true);
-      else {
-        unlockAudio();
-        startBgm();
+  var beforeMute = null;
+  function applyAudio() {
+    if (sfxGain) sfxGain.gain.value = sfxAudible() ? audio.sfxVol / 100 : 0;
+    if (!bgmAudible()) {
+      stopBgm(true);
+    } else if (bgmUnlocked && !document.hidden) {
+      if (bgmPlaying) setBgmGain(bgmTargetGain());
+      else startBgm();
+    }
+  }
+  function setAllMuted(m) {
+    if (m) {
+      if (!isMutedAll()) beforeMute = { bgmOn: audio.bgmOn, sfxOn: audio.sfxOn, bgmVol: audio.bgmVol, sfxVol: audio.sfxVol };
+      audio.bgmOn = false;
+      audio.sfxOn = false;
+    } else {
+      if (beforeMute) {
+        audio.bgmOn = beforeMute.bgmOn;
+        audio.sfxOn = beforeMute.sfxOn;
+        if (beforeMute.bgmVol > 0) audio.bgmVol = beforeMute.bgmVol;
+        if (beforeMute.sfxVol > 0) audio.sfxVol = beforeMute.sfxVol;
+        beforeMute = null;
       }
-      return muted;
+      if (!audio.bgmOn && !audio.sfxOn) { audio.bgmOn = true; audio.sfxOn = true; }
+      if (audio.bgmOn && audio.bgmVol === 0) audio.bgmVol = 100;
+      if (audio.sfxOn && audio.sfxVol === 0) audio.sfxVol = 100;
+    }
+    saveAudio();
+    if (!m) unlockAudio();
+    applyAudio();
+  }
+
+  window.QM_SFX = {
+    isMuted: function () { return isMutedAll(); },
+    toggleMute: function () {
+      setAllMuted(!isMutedAll());
+      return isMutedAll();
     },
+    getAudioSettings: function () {
+      return { bgmOn: audio.bgmOn, bgmVol: audio.bgmVol, sfxOn: audio.sfxOn, sfxVol: audio.sfxVol };
+    },
+    setAudioSettings: function (patch) {
+      patch = patch || {};
+      if (typeof patch.bgmOn === "boolean") audio.bgmOn = patch.bgmOn;
+      if (typeof patch.sfxOn === "boolean") audio.sfxOn = patch.sfxOn;
+      if (patch.bgmVol != null && isFinite(patch.bgmVol)) audio.bgmVol = clampVol(patch.bgmVol);
+      if (patch.sfxVol != null && isFinite(patch.sfxVol)) audio.sfxVol = clampVol(patch.sfxVol);
+      saveAudio();
+      applyAudio();
+      return this.getAudioSettings();
+    },
+    setAllMuted: function (m) { setAllMuted(m); return isMutedAll(); },
+    sfxGainValue: function () { return sfxGain ? sfxGain.gain.value : (sfxAudible() ? audio.sfxVol / 100 : 0); },
     unlock: unlockAudio,
     startBgm: startBgm,
     bgmState: function () {
       return {
-        playing: !!bgmPlaying && !muted && !document.hidden,
-        muted: muted,
+        playing: !!bgmPlaying && bgmAudible() && !document.hidden,
+        muted: isMutedAll(),
+        bgmAudible: bgmAudible(),
+        sfxAudible: sfxAudible(),
+        sfxGain: sfxGain ? sfxGain.gain.value : null,
         unlocked: bgmUnlocked,
         scheduler: bgmTimer ? 1 : 0,
         gain: bgmGain ? bgmGain.gain.value : 0,
@@ -474,6 +554,13 @@
       tone(1046, 0.16, "triangle", 0.38, 0.14);
       tone(1318, 0.34, "sine", 0.5, 0.15);
       tone(1568, 0.3, "triangle", 0.62, 0.1);
+    },
+    yourTurn: function () {
+      // 清脆的上行鈴聲，提醒「輪到你擲骰了」
+      tone(784, 0.16, "sine", 0, 0.16);
+      tone(1046, 0.16, "sine", 0.13, 0.16);
+      tone(1318, 0.34, "triangle", 0.26, 0.15);
+      tone(1568, 0.42, "sine", 0.27, 0.08);
     },
     slotBomb: function () {
       tone(420, 0.1, "sawtooth", 0, 0.12, 260);
