@@ -4276,34 +4276,8 @@ input:focus { border-color: var(--primary); }
 }
 
 /* =========================================================
-   v34：點格說明、前方 1～6 格預覽、道具時機提示、效果說明、斷線重連
+   v34：點格說明、道具時機提示、效果說明、斷線重連
    ========================================================= */
-.step-badge-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 4;
-  overflow: hidden;
-}
-.step-badge {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  min-width: 30px;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(255, 247, 214, 0.96);
-  border: 2px solid #f59e0b;
-  color: #9a3412;
-  font-weight: 800;
-  font-size: 13px;
-  line-height: 1.25;
-  text-align: center;
-  box-shadow: 0 2px 8px rgba(180, 83, 9, 0.35), 0 0 12px rgba(251, 191, 36, 0.7);
-  white-space: nowrap;
-}
-.step-badge .sb-mine { margin-left: 2px; font-size: 12px; }
-.step-badge.mined { border-color: #dc2626; background: rgba(254, 226, 226, 0.97); color: #991b1b; }
-
 .tile-inspect-card {
   position: absolute;
   z-index: 30;
@@ -4446,11 +4420,19 @@ input:focus { border-color: var(--primary); }
 .reconnect-banner .btn { flex: 0 0 auto; white-space: nowrap; }
 
 @media (max-width: 480px) {
-  .step-badge { min-width: 26px; font-size: 12px; padding: 1px 6px; }
   .tile-inspect-card { font-size: 13px; }
   .item-prompt { font-size: 13px; bottom: 128px; }
   .item-effect-toast { font-size: 14px; top: 26%; }
   .reconnect-banner { font-size: 13px; }
 }
 
+/* v35：時機道具提示改成每張卡一列（功能說明＋使用按鈕） */
+.item-prompt.in-modal { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 10px; }
+.item-prompt .ip-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.item-prompt .ip-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.item-prompt .ip-desc { flex: 1 1 auto; min-width: 0; text-align: left; font-weight: 600; }
+@media (max-width: 480px) {
+  .item-prompt.in-modal { padding: 6px 8px; gap: 5px; }
+  .item-prompt .ip-use { padding: 6px 10px; font-size: 13px; }
+}
 .item-prompt .ip-skip { border: none; background: transparent; color: #92400e; font-size: 14px; cursor: pointer; padding: 4px 6px; }
