@@ -995,6 +995,7 @@ export class PartyBoard3D {
       mesh.rotation.y = tileOutwardYaw(idx);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
+      mesh.userData.tileIdx = idx;
       this.scene.add(mesh);
       this.tileMeshes[idx] = mesh;
 
@@ -2878,7 +2879,13 @@ export class PartyBoard3D {
     };
     el.addEventListener("pointerdown", (e) => {
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (this.pointers.size === 1) this.isDragging = true;
+      if (this.pointers.size === 1) {
+        this.isDragging = true;
+        // v34：記錄按下位置，放開時判斷是「點一下」還是「拖曳轉視角」
+        this._tapStart = { x: e.clientX, y: e.clientY, moved: 0, multi: false, id: e.pointerId };
+      } else if (this._tapStart) {
+        this._tapStart.multi = true;
+      }
       el.setPointerCapture(e.pointerId);
     });
     el.addEventListener("pointermove", (e) => {
@@ -2887,6 +2894,9 @@ export class PartyBoard3D {
       const dx = e.clientX - prev.x;
       const dy = e.clientY - prev.y;
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this._tapStart) {
+        this._tapStart.moved = Math.max(this._tapStart.moved, Math.hypot(e.clientX - this._tapStart.x, e.clientY - this._tapStart.y));
+      }
 
       if (this.pointers.size === 1 && this.isDragging) {
         if (Math.hypot(dx, dy) > 1.5) pauseFollowOnManual();
@@ -2905,9 +2915,22 @@ export class PartyBoard3D {
       }
     });
     const endPtr = (e) => {
+      const tap = this._tapStart;
+      const isUp = e.type === "pointerup";
       this.pointers.delete(e.pointerId);
       if (this.pointers.size < 2) this.lastPinchDist = 0;
       if (this.pointers.size === 0) this.isDragging = false;
+      if (tap && tap.id === e.pointerId) {
+        this._tapStart = null;
+        if (isUp && !tap.multi && tap.moved < 6 && typeof this.onTileTap === "function") {
+          const idx = this.pickTile(e.clientX, e.clientY);
+          if (idx >= 0) {
+            try { this.onTileTap(idx, e.clientX, e.clientY); } catch (err) { console.warn(err); }
+          } else if (typeof this.onEmptyTap === "function") {
+            try { this.onEmptyTap(); } catch (err) {}
+          }
+        }
+      }
     };
     el.addEventListener("pointerup", endPtr);
     el.addEventListener("pointercancel", endPtr);
@@ -3076,6 +3099,102 @@ export class PartyBoard3D {
     }
 
     this.renderer.render(this.scene, this.camera);
+    if (typeof this.onFrame === "function") {
+      try { this.onFrame(); } catch (err) {}
+    }
+  }
+
+  // v34：把螢幕座標轉成點到的格子編號（沒點到格子回傳 -1）
+  pickTile(clientX, clientY) {
+    if (!this.camera || !this.tileMeshes || !this.tileMeshes.length) return -1;
+    const rect = this.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return -1;
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1
+    );
+    if (!this._raycaster) this._raycaster = new THREE.Raycaster();
+    this._raycaster.setFromCamera(ndc, this.camera);
+    const hits = this._raycaster.intersectObjects(this.tileMeshes, false);
+    if (hits.length) {
+      const idx = hits[0].object.userData.tileIdx;
+      if (typeof idx === "number") return idx;
+    }
+    // 點到格子上方的小裝飾或棋子時，改用棋盤平面交點找最近的格子
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(BOARD_Y + 0.19));
+    const pt = new THREE.Vector3();
+    if (!this._raycaster.ray.intersectPlane(plane, pt)) return -1;
+    let best = -1, bestD = Infinity;
+    for (let i = 0; i < this.tileMeshes.length; i++) {
+      const g = tileGridPos(i);
+      const d = Math.hypot(pt.x - g.x, pt.z - g.z);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return bestD <= 1.25 ? best : -1;
+  }
+
+  // v34：擲骰前預覽前方 1～6 格的暖色光框
+  setStepPreview(indices) {
+    if (!this.stepPreviewMeshes) {
+      this.stepPreviewMeshes = [];
+      const geo = new THREE.RingGeometry(1.0, 1.22, 4);
+      for (let i = 0; i < 6; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+          color: i === 5 ? 0xfb923c : 0xfbbf24,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.9,
+          depthWrite: false
+        });
+        const m = new THREE.Mesh(geo, mat);
+        m.rotation.x = -Math.PI / 2;
+        m.visible = false;
+        m.renderOrder = 3;
+        this.scene.add(m);
+        const glow = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.0, 2.0),
+          new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.32, depthWrite: false })
+        );
+        glow.rotation.x = -Math.PI / 2;
+        glow.position.y = -0.005;
+        m.add(glow);
+        this.stepPreviewMeshes.push(m);
+      }
+    }
+    const list = Array.isArray(indices) ? indices.slice(0, 6) : [];
+    this.stepPreviewMeshes.forEach((m, i) => {
+      if (i < list.length) {
+        const idx = list[i];
+        const p = tileGridPos(idx);
+        m.position.set(p.x, BOARD_Y + 0.215, p.z);
+        m.rotation.z = Math.PI / 4 + tileOutwardYaw(idx);
+        m.visible = true;
+      } else {
+        m.visible = false;
+      }
+    });
+    this.stepPreviewList = list;
+  }
+
+  getStepPreview() {
+    return (this.stepPreviewList || []).slice();
+  }
+
+  // v34：格子中心的螢幕座標（給步數徽章用）
+  getTileScreenPos(tileIdx) {
+    const g = tileGridPos(tileIdx);
+    const v = new THREE.Vector3(g.x, BOARD_Y + 0.25, g.z);
+    v.project(this.camera);
+    const rect = this.canvas.getBoundingClientRect();
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
+    return {
+      x: (v.x * 0.5 + 0.5) * w,
+      y: (-v.y * 0.5 + 0.5) * h,
+      left: rect.left,
+      top: rect.top,
+      visible: v.z < 1 && v.z > -1
+    };
   }
 
   dispose() {
