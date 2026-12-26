@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=35";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=36";
 
 /* =========================================================
    動物大富翁問答派對 — 完整多人連線與遊戲主引擎
@@ -434,11 +434,6 @@ $("btn-cam-follow").addEventListener("click", () => {
   syncFollowBtn();
 });
 
-$("btn-cam-reset").addEventListener("click", () => {
-  if (!board3d) return;
-  board3d.resetCamera();
-  syncFollowBtn();
-});
 
 /* ---------- 大廳 Presence ---------- */
 $("nick").value = localStorage.getItem("qm3d-name") || "";
@@ -701,6 +696,7 @@ function enterRoom(code, asHost) {
   ch.on("broadcast", { event: "intent" }, (m) => { if (isHost()) onIntent(m.payload); });
   ch.on("broadcast", { event: "hello" }, (m) => { if (isHost()) v34OnHello(m && m.payload); });
   ch.on("broadcast", { event: "emote" }, (m) => onRemoteEmote(m.payload));
+  ch.on("broadcast", { event: "chat" }, (m) => onRemoteChat(m.payload));
   ch.on("broadcast", { event: "heckle" }, (m) => onRemoteHeckle(m.payload));
   ch.on("broadcast", { event: "bye" }, (m) => { if (isHost()) v34OnBye(m.payload); });
 
@@ -6451,7 +6447,51 @@ function initEmoteUI() {
   pop.innerHTML = EMOTES.map((e) =>
     '<button type="button" class="emote-btn" data-em="' + e.id + '">' + e.icon + " " + esc(e.text) + "</button>"
   ).join("");
-  pop.querySelectorAll(".emote-btn").forEach((btn) => {
+  // v36：自訂訊息
+  const customBtn = document.createElement("button");
+  customBtn.type = "button";
+  customBtn.className = "emote-btn emote-custom-btn";
+  customBtn.id = "btn-emote-custom";
+  customBtn.textContent = "⌨️ 自訂訊息";
+  pop.appendChild(customBtn);
+  const row = document.createElement("div");
+  row.className = "emote-custom-row hidden";
+  row.id = "emote-custom-row";
+  const input = document.createElement("input");
+  input.type = "text";
+  input.id = "emote-custom-input";
+  input.className = "emote-custom-input";
+  input.maxLength = CUSTOM_CHAT_MAX;
+  input.placeholder = "輸入想說的話…";
+  input.autocomplete = "off";
+  input.setAttribute("enterkeyhint", "send");
+  input.setAttribute("aria-label", "自訂訊息");
+  const sendBtn = document.createElement("button");
+  sendBtn.type = "button";
+  sendBtn.id = "btn-emote-custom-send";
+  sendBtn.className = "emote-custom-send";
+  sendBtn.textContent = "送出";
+  row.appendChild(input);
+  row.appendChild(sendBtn);
+  pop.appendChild(row);
+  const submitCustom = () => {
+    if (sendCustomChat(input.value)) {
+      input.value = "";
+      row.classList.add("hidden");
+      pop.classList.add("hidden");
+    }
+  };
+  customBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    row.classList.toggle("hidden");
+    if (!row.classList.contains("hidden")) setTimeout(() => input.focus(), 30);
+  });
+  sendBtn.addEventListener("click", submitCustom);
+  input.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); submitCustom(); }
+  });
+  pop.querySelectorAll(".emote-btn[data-em]").forEach((btn) => {
     btn.addEventListener("click", () => {
       sendEmote(btn.getAttribute("data-em"));
       pop.classList.add("hidden");
@@ -6459,7 +6499,48 @@ function initEmoteUI() {
   });
   $("btn-emote-toggle").addEventListener("click", () => {
     pop.classList.toggle("hidden");
+    if (pop.classList.contains("hidden")) row.classList.add("hidden");
   });
+}
+
+const CUSTOM_CHAT_MAX = 48;
+function cleanCustomChat(text) {
+  return String(text == null ? "" : text).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, CUSTOM_CHAT_MAX);
+}
+
+function sendCustomChat(text) {
+  const msg = cleanCustomChat(text);
+  if (!msg) { toast("先輸入想說的話再送出喔！"); return false; }
+  if (!R || !R.ch || !S || S.status !== "playing") return false;
+  const now = Date.now();
+  if (now - L.lastEmoteAt < EMOTE_COOLDOWN_MS) {
+    toast("訊息冷卻中，稍等一下再發！");
+    return false;
+  }
+  L.lastEmoteAt = now;
+  const fab = $("btn-emote-toggle");
+  if (fab) {
+    fab.classList.add("cooling");
+    setTimeout(() => fab.classList.remove("cooling"), EMOTE_COOLDOWN_MS);
+  }
+  spawnEmoteBubble(myId, null, msg);
+  pushEmoteFeed(myId, null, msg);
+  if (window.QM_SFX.emote) window.QM_SFX.emote();
+  R.ch.send({ type: "broadcast", event: "chat", payload: { from: myId, text: msg } });
+  return true;
+}
+
+function onRemoteChat(payload) {
+  if (!payload || !payload.from || typeof payload.text !== "string") return;
+  const msg = cleanCustomChat(payload.text);
+  if (!msg) return;
+  if (!rosterP(payload.from)) return;
+  const now = Date.now();
+  if (now - (L.emoteCooldowns[payload.from] || 0) < 1800) return;
+  L.emoteCooldowns[payload.from] = now;
+  spawnEmoteBubble(payload.from, null, msg);
+  pushEmoteFeed(payload.from, null, msg);
+  if (window.QM_SFX.emote) window.QM_SFX.emote();
 }
 
 function sendEmote(emoteId) {
@@ -6494,8 +6575,8 @@ function onRemoteEmote(payload) {
 }
 
 /* v10: 左上角表情訊息列（約 3.2 秒後淡出；不限制同時顯示則數） */
-function pushEmoteFeed(playerId, emoteId) {
-  const em = EMOTE_BY_ID[emoteId];
+function pushEmoteFeed(playerId, emoteId, customText) {
+  const em = customText ? { icon: "💬", text: customText } : EMOTE_BY_ID[emoteId];
   if (!em) return;
   let feed = document.getElementById("emote-feed");
   if (!feed) {
@@ -6510,7 +6591,19 @@ function pushEmoteFeed(playerId, emoteId) {
   item.className = "emote-feed-item";
   item.dataset.pid = playerId;
   if (p && p.colorHex) item.style.setProperty("--pc", p.colorHex);
-  item.innerHTML = '<span class="ef-who">' + esc(p ? p.av : "") + " " + esc(p ? p.name : nameOf(playerId)) + '：</span><span class="ef-msg">' + em.icon + " " + esc(em.text) + "</span>";
+  if (customText) {
+    const who = document.createElement("span");
+    who.className = "ef-who";
+    who.textContent = (p ? p.av : "") + " " + (p ? p.name : nameOf(playerId)) + "：";
+    const ms = document.createElement("span");
+    ms.className = "ef-msg";
+    ms.textContent = em.icon + " " + customText;
+    item.appendChild(who);
+    item.appendChild(ms);
+    item.classList.add("emote-feed-custom");
+  } else {
+    item.innerHTML = '<span class="ef-who">' + esc(p ? p.av : "") + " " + esc(p ? p.name : nameOf(playerId)) + '：</span><span class="ef-msg">' + em.icon + " " + esc(em.text) + "</span>";
+  }
   feed.appendChild(item);
   setTimeout(() => {
     item.classList.add("fade");
@@ -6518,9 +6611,9 @@ function pushEmoteFeed(playerId, emoteId) {
   }, 3200);
 }
 
-function spawnEmoteBubble(playerId, emoteId) {
+function spawnEmoteBubble(playerId, emoteId, customText) {
   const layer = $("emote-layer");
-  const em = EMOTE_BY_ID[emoteId];
+  const em = customText ? { icon: "💬", text: customText } : EMOTE_BY_ID[emoteId];
   if (!layer || !em) return;
   const prev = L.activeEmotes.get(playerId);
   if (prev) {
@@ -6530,8 +6623,20 @@ function spawnEmoteBubble(playerId, emoteId) {
   const el = document.createElement("div");
   el.className = "emote-bubble";
   el.dataset.pid = playerId;
-  el.dataset.emote = emoteId;
-  el.innerHTML = '<span>' + em.icon + " " + esc(em.text) + '</span><span class="eb-who">' + esc(nameOf(playerId)) + "</span>";
+  el.dataset.emote = customText ? "custom" : emoteId;
+  if (customText) el.classList.add("emote-bubble-custom");
+  if (customText) {
+    // v36：自訂訊息一律用 textContent，任何 HTML 都只會當純文字顯示
+    const ms = document.createElement("span");
+    ms.textContent = em.icon + " " + customText;
+    const ws = document.createElement("span");
+    ws.className = "eb-who";
+    ws.textContent = nameOf(playerId);
+    el.appendChild(ms);
+    el.appendChild(ws);
+  } else {
+    el.innerHTML = '<span>' + em.icon + " " + esc(em.text) + '</span><span class="eb-who">' + esc(nameOf(playerId)) + "</span>";
+  }
   layer.appendChild(el);
   const timer = setTimeout(() => {
     el.remove();
@@ -9222,6 +9327,7 @@ function v34RebuildChannel() {
   ch.on("broadcast", { event: "intent" }, (m) => { if (isHost()) onIntent(m.payload); });
   ch.on("broadcast", { event: "hello" }, (m) => { if (isHost()) v34OnHello(m && m.payload); });
   ch.on("broadcast", { event: "emote" }, (m) => onRemoteEmote(m.payload));
+  ch.on("broadcast", { event: "chat" }, (m) => onRemoteChat(m.payload));
   ch.on("broadcast", { event: "heckle" }, (m) => onRemoteHeckle(m.payload));
   ch.on("broadcast", { event: "bye" }, (m) => { if (isHost()) v34OnBye(m.payload); });
   const name = myName() || (v34LoadSession() || {}).name || "玩家";

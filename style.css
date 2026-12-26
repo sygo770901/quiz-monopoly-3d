@@ -4436,3 +4436,74 @@ input:focus { border-color: var(--primary); }
   .item-prompt .ip-use { padding: 6px 10px; font-size: 13px; }
 }
 .item-prompt .ip-skip { border: none; background: transparent; color: #92400e; font-size: 14px; cursor: pointer; padding: 4px 6px; }
+
+/* ===== v36：擲骰按鈕加大＋輪到你時呼吸發光 ===== */
+.btn-roll {
+  min-height: 86px;
+  padding: 14px 22px;
+  border-radius: 22px;
+  font-size: 27px;
+  letter-spacing: 2px;
+}
+#btn-roll.turn-attention {
+  animation: pulseRoll 1.8s infinite, rollBreathe 1.7s ease-in-out infinite;
+}
+#btn-roll:disabled,
+#btn-roll.hidden { animation: none; }
+@keyframes rollBreathe {
+  0%, 100% {
+    box-shadow: 0 8px 24px rgba(239, 68, 68, 0.42), 0 0 0 3px rgba(253, 224, 71, 0.55), 0 0 14px 4px rgba(251, 191, 36, 0.45);
+  }
+  50% {
+    box-shadow: 0 10px 30px rgba(239, 68, 68, 0.55), 0 0 0 7px rgba(253, 224, 71, 0.95), 0 0 34px 14px rgba(251, 191, 36, 0.85);
+  }
+}
+@media (max-width: 560px) {
+  .btn-roll { min-height: 88px; font-size: 26px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #btn-roll.turn-attention { animation: none; box-shadow: 0 8px 24px rgba(239, 68, 68, 0.42), 0 0 0 5px rgba(253, 224, 71, 0.85), 0 0 24px 8px rgba(251, 191, 36, 0.7); }
+}
+
+/* ===== v36：💬 選單內的自訂訊息 ===== */
+.emote-custom-btn {
+  grid-column: 1 / -1;
+  background: rgba(251, 191, 36, 0.22);
+  border-color: rgba(253, 224, 71, 0.55);
+}
+.emote-custom-row {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: min(300px, calc(100vw - 44px));
+}
+.emote-custom-row.hidden { display: none; }
+.emote-custom-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 40px;
+  border-radius: 11px;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  background: #fff;
+  color: #1e293b;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  padding: 0 10px;
+}
+.emote-custom-send {
+  flex: 0 0 auto;
+  height: 40px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  color: #fff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.emote-bubble-custom { max-width: min(260px, 70vw); white-space: normal; word-break: break-word; text-align: center; }
+.emote-feed-custom .ef-msg { white-space: normal; word-break: break-word; }
