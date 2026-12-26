@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=33";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=34";
 
 /* =========================================================
    動物大富翁問答派對 — 完整多人連線與遊戲主引擎
@@ -329,6 +329,29 @@ function underdogLabel(id) {
 
 let appliedPrefShape = false;
 let myId = sessionStorage.getItem("qm3d-id");
+// v34：重新整理頁面時，如果網址房號和保存的連線紀錄相同，就沿用原本的角色 id
+const V34_SESSION_KEY = "qm3d-session-v1";
+const V34_SESSION_TTL = 2 * 60 * 60 * 1000;
+function v34LoadSession() {
+  try {
+    const raw = localStorage.getItem(V34_SESSION_KEY);
+    if (!raw) return null;
+    const o = JSON.parse(raw);
+    if (!o || !o.roomCode || !o.playerId || !o.savedAt) return null;
+    if (Date.now() - Number(o.savedAt) > V34_SESSION_TTL) { localStorage.removeItem(V34_SESSION_KEY); return null; }
+    return o;
+  } catch (e) { return null; }
+}
+let v34ResumeSession = null;
+try {
+  const rp = (new URLSearchParams(location.search).get("room") || "").trim().toUpperCase();
+  const sv = v34LoadSession();
+  if (rp && sv && String(sv.roomCode).toUpperCase() === rp) {
+    v34ResumeSession = sv;
+    myId = sv.playerId;
+    sessionStorage.setItem("qm3d-id", myId);
+  }
+} catch (e) {}
 if (!myId) {
   myId = Math.random().toString(36).slice(2, 10);
   sessionStorage.setItem("qm3d-id", myId);
@@ -359,6 +382,7 @@ function syncFollowBtn() {
 function ensureBoard3D() {
   if (!board3d) {
     board3d = new PartyBoard3D($("board-canvas"), TILES, { onFollowChange: syncFollowBtn });
+    if (typeof v34BindBoardTaps === "function") v34BindBoardTaps();
   } else {
     board3d.resize();
   }
@@ -649,10 +673,16 @@ function nameOf(id) {
 
 function enterRoom(code, asHost) {
   leaveRoom(true);
+  RC.intentional = false;
+  RC.sawOtherHuman = false;
+  v34StopReconnect(true);
   appliedPrefShape = false;
   const name = myName();
   R = { code, ch: null, present: {}, joinedAt: Date.now(), seenHost: false, asHost, gotState: false, ready: false };
   S = asHost ? freshState() : null;
+  if (asHost && v34ResumeSession && v34ResumeSession.isHost && String(v34ResumeSession.roomCode).toUpperCase() === code) {
+    v34RestoreHostSnapshot(code);
+  }
   if (!asHost) leaveLobby();
 
   const keep = [];
@@ -663,34 +693,41 @@ function enterRoom(code, asHost) {
     config: { presence: { key: myId }, broadcast: { self: false } }
   });
   R.ch = ch;
+  R.gen = (R.gen || 0) + 1;
+  const myGen = R.gen;
+  R.chanState = "joining";
   ch.on("presence", { event: "sync" }, onPresence);
   ch.on("broadcast", { event: "state" }, (m) => onState(m.payload));
   ch.on("broadcast", { event: "intent" }, (m) => { if (isHost()) onIntent(m.payload); });
-  ch.on("broadcast", { event: "hello" }, () => { if (isHost()) pushState(); });
+  ch.on("broadcast", { event: "hello" }, (m) => { if (isHost()) v34OnHello(m && m.payload); });
   ch.on("broadcast", { event: "emote" }, (m) => onRemoteEmote(m.payload));
   ch.on("broadcast", { event: "heckle" }, (m) => onRemoteHeckle(m.payload));
+  ch.on("broadcast", { event: "bye" }, (m) => { if (isHost()) v34OnBye(m.payload); });
 
   ch.subscribe((st) => {
-    if (!R || R.ch !== ch) return;
+    if (!R || R.ch !== ch || R.gen !== myGen) return;
+    R.chanState = st;
     if (st === "SUBSCRIBED") {
+      v34OnSubscribed();
       ch.track({ id: myId, name, av: myAvatar, joinedAt: R.joinedAt });
       if (isHost()) {
         pushState();
         publishLobby();
       } else {
-        ch.send({ type: "broadcast", event: "hello", payload: { from: myId } });
+        ch.send({ type: "broadcast", event: "hello", payload: { from: myId, rejoin: !!R.rejoining } });
         setTimeout(() => {
-          if (R && R.ch === ch && !R.gotState) {
+          if (R && R.ch === ch && !R.gotState && !R.rejoining) {
             const c = R.code;
             leaveRoom();
             toast("找不到房間 " + c + "，可能已經解散了。");
           }
         }, 6500);
       }
-    } else if (st === "CHANNEL_ERROR" || st === "TIMED_OUT") {
-      toast("連線不穩，重新連線中…");
+    } else if (st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED") {
+      v34OnChannelDown(st);
     }
   });
+  v34SaveSession();
 
   $("room-code").textContent = code;
   $("hud-code").textContent = code;
@@ -701,6 +738,11 @@ function enterRoom(code, asHost) {
 }
 
 function leaveRoom(silent) {
+  if (!silent) {
+    v34SendBye();
+    v34ClearSession();
+    v34StopReconnect(true);
+  }
   if (typeof v33Reset === "function") {
     v33Reset();
     V33.myTurn = false;
@@ -757,15 +799,37 @@ function onPresence() {
     }
   }
   if (S && p[S.hostId]) R.seenHost = true;
-  if (S && !isHost() && R.seenHost && !p[S.hostId]) migrateHost();
+  if (S && !isHost() && R.seenHost && !p[S.hostId]) {
+    // v34：房主可能只是手機切出去一下，先等一段時間再換人當房主
+    if (S.status === "playing" && !v34LeftOnPurpose.has(S.hostId)) v34ScheduleHostMigration();
+    else migrateHost();
+  }
+  if (S && p[S.hostId] && v34HostGoneTimer) { clearTimeout(v34HostGoneTimer); v34HostGoneTimer = null; }
   if (isHost()) hostOnPresence(prev, p);
 
   Object.keys(p).forEach((id) => {
     if (!prev[id] && id !== myId && R.ready) toast((p[id].name || "玩家") + " 加入了房間");
   });
   Object.keys(prev).forEach((id) => {
-    if (!p[id] && id !== myId) toast((prev[id].name || "玩家") + " 離開了房間");
+    if (!p[id] && id !== myId) {
+      const inGame = S && S.status === "playing" && S.roster.some((r) => r.id === id && !r.isBot);
+      if (inGame && !v34LeftOnPurpose.has(id)) toast("📡 " + (prev[id].name || "玩家") + " 暫時斷線，等待重新連線…");
+      else toast((prev[id].name || "玩家") + " 離開了房間");
+    }
   });
+  if (S && S.status === "playing") {
+    Object.keys(prev).forEach((id) => {
+      if (!p[id] && S.roster.some((r) => r.id === id && !r.isBot) && !v34Offline[id]) {
+        v34Offline[id] = { since: Date.now(), name: prev[id].name || "玩家" };
+      }
+    });
+    S.roster.forEach((r) => {
+      if (!r.isBot && p[r.id] && v34Offline[r.id]) {
+        delete v34Offline[r.id];
+        if (r.id !== myId) toast("🔄 " + r.name + " 重新連線回來了！");
+      }
+    });
+  }
   R.ready = true;
   publishLobby();
   render();
@@ -867,6 +931,13 @@ function clearBotTimers() {
 function setBanner(msg) {
   S.banner = msg;
   S.bannerSeq++;
+}
+
+// v34：道具使用／被動生效時，記錄一筆白話效果說明（所有玩家同步看到）
+function noteItemFx(itemId, text, subjectId) {
+  if (!S) return;
+  S.itemFxSeq = (S.itemFxSeq || 0) + 1;
+  S.lastItemFx = { seq: S.itemFxSeq, itemId, text, subjectId: subjectId || null };
 }
 
 function pushState() {
@@ -997,10 +1068,21 @@ function hostOnPresence(prev, p) {
   if (S.status === "playing") {
     const before = S.roster.length;
     const curId = currentTurnPlayer()?.id;
-    const leavingPlayers = S.roster.filter((r) => !r.isBot && !p[r.id]).map((leaving) => ({
+    const nowTs = Date.now();
+    S.roster.forEach((r) => {
+      if (!r.isBot && !p[r.id] && !v34Offline[r.id]) v34Offline[r.id] = { since: nowTs, name: r.name };
+      if (p[r.id]) delete v34Offline[r.id];
+    });
+    const leavingPlayers = S.roster.filter((r) => {
+      if (r.isBot || p[r.id]) return false;
+      if (v34LeftOnPurpose.has(r.id)) return true;
+      const off = v34Offline[r.id];
+      return !off || nowTs - off.since >= V34_OFFLINE_GRACE_MS;
+    }).map((leaving) => ({
       id: leaving.id,
       name: leaving && leaving.name ? leaving.name : "玩家"
     }));
+    v34ScheduleOfflineSweep();
 
     leavingPlayers.forEach((leaving) => {
       const playerId = leaving.id;
@@ -1013,7 +1095,8 @@ function hostOnPresence(prev, p) {
       }
     });
 
-    S.roster = S.roster.filter((r) => r.isBot || !!p[r.id]);
+    const leavingIds = new Set(leavingPlayers.map((x) => x.id));
+    S.roster = S.roster.filter((r) => r.isBot || !!p[r.id] || !leavingIds.has(r.id));
     if (S.roster.length !== before) {
       if (!S.roster.length) {
         hostEnd("所有玩家已離開");
@@ -1356,6 +1439,7 @@ function hostUseItem(playerId, idx, targetId, val) {
 
   if (itemId === "landmine") {
     S.mines[p.pos] = { ownerId: p.id, ownerName: p.name };
+    noteItemFx("landmine", "💣 地雷卡生效！" + p.name + " 在 #" + p.pos + " 埋了一顆地雷，之後踩到的人會扣 150 分", p.id);
     setBanner("💣 " + p.name + " 在 #" + p.pos + " 埋下了一顆 3D 地雷！");
     pushState();
     return;
@@ -1363,6 +1447,7 @@ function hostUseItem(playerId, idx, targetId, val) {
 
   if (itemId === "double") {
     p.doubleNext = true;
+    noteItemFx("double", "✨ 雙倍卡生效！" + p.name + " 下一題答對的得分會變成 2 倍", p.id);
     setBanner("✨ " + p.name + " 啟用【雙倍卡】！下一題答對得分 ×2！");
     pushState();
     return;
@@ -1370,6 +1455,7 @@ function hostUseItem(playerId, idx, targetId, val) {
 
   if (itemId === "shield") {
     p.shield = true;
+    noteItemFx("shield", "🛡️ 防護罩生效！" + p.name + " 已套上護盾，會擋掉下一次扣分或攻擊", p.id);
     setBanner("🛡️ " + p.name + " 套上了【防護罩】！");
     pushState();
     return;
@@ -1377,6 +1463,7 @@ function hostUseItem(playerId, idx, targetId, val) {
 
   if (itemId === "fifty_fifty") {
     p.fiftyFifty = true;
+    noteItemFx("fifty_fifty", "✂️ 刪選項卡生效！" + p.name + " 下一題作答時會自動刪掉 2 個錯誤選項", p.id);
     setBanner("✂️ " + p.name + " 啟用【刪選項卡】！下一題自動刪去 2 個錯選項！");
     pushState();
     return;
@@ -1419,6 +1506,7 @@ function hostUseItem(playerId, idx, targetId, val) {
 
   if (itemId === "golden_double") {
     p.goldenDouble = true;
+    noteItemFx("golden_double", "⚡ 黃金倍增券生效！" + p.name + " 下一次答題得分 ×2，還多拿 +100 分紅包", p.id);
     setBanner("⚡ " + p.name + " 啟用【黃金倍增券】！下一次答題得分 ×2，再送 +100 分紅包！");
     pushState();
     return;
@@ -1445,6 +1533,7 @@ function hostUseItem(playerId, idx, targetId, val) {
 
   if (itemId === "remote_dice") {
     const d = Math.max(1, Math.min(6, Number(val) || 1));
+    noteItemFx("remote_dice", "🎯 遙控骰子生效！" + p.name + " 指定骰出 " + d + " 點，前進 " + d + " 格", p.id);
     hostRoll(p.id, d);
     return;
   }
@@ -1467,6 +1556,7 @@ function hostUseItem(playerId, idx, targetId, val) {
     }
     S.animSeq++;
     S.anim = { seq: S.animSeq, type: "teleport", playerId: p.id, from, to, lap: to === 0 };
+    noteItemFx("teleport", "🌀 傳送卡生效！" + p.name + " 被隨機傳送到 #" + to + "「" + TILES[to].short + "」，並觸發那一格的效果", p.id);
     setBanner("🌀 " + p.name + " 隨機傳送到 #" + to + "「" + TILES[to].short + "」！" + extra);
     pushState();
     setHostTimer(2700, () => {
@@ -1483,6 +1573,7 @@ function hostTryTargetedAttack(p, t, itemId, val) {
   if (t.shield) {
     t.shield = false;
     S.shieldBlockSeq = (S.shieldBlockSeq || 0) + 1;
+    noteItemFx("shield", "🛡️ 防護罩生效！幫 " + t.name + " 擋掉了 " + p.name + " 的" + item.name + "！", t.id);
     setBanner("🛡️ " + t.name + " 的防護罩擋掉了 " + p.name + " 的" + item.name + "！");
     pushState();
     return;
@@ -1531,6 +1622,7 @@ function hostExecuteAttack(p, t, itemId, val) {
     const amt = Math.min(150, t.score);
     t.score -= amt;
     p.score += amt;
+    noteItemFx("steal", "🦝 偷分卡生效！" + p.name + " 從 " + t.name + " 身上偷走 " + amt + " 分", p.id);
     setBanner("🦝 " + p.name + " 對 " + t.name + " 使用偷分卡，偷走 " + amt + " 分！");
     foxBonus(p, t, amt);
     pushState();
@@ -1540,6 +1632,7 @@ function hostExecuteAttack(p, t, itemId, val) {
     const amt = Math.min(want, t.score);
     t.score -= amt;
     p.score += amt;
+    noteItemFx("rob_leader", "👑 劫富卡生效！" + p.name + " 從 " + t.name + " 身上搶走 " + amt + " 分", p.id);
     setBanner("👑 " + p.name + " 使用劫富卡，從 " + t.name + " 搶走 " + amt + " 分！");
     foxBonus(p, t, amt);
     pushState();
@@ -1549,23 +1642,27 @@ function hostExecuteAttack(p, t, itemId, val) {
     const amt = Math.min(want, t.score);
     t.score -= amt;
     p.score += amt;
+    noteItemFx("heist_top", "👑 財神劫富生效！" + p.name + " 從 " + t.name + " 身上吸取 " + amt + " 分", p.id);
     setBanner("👑 " + p.name + " 發動【財神劫富】，從 " + t.name + " 吸取 " + amt + " 分！");
     pushState();
     checkImmediateScoreEnd();
   } else if (itemId === "freeze") {
     t.frozen = true;
+    noteItemFx("freeze", "❄️ 凍結卡生效！" + t.name + " 在下一題全場搶答時，搶答鈕會晚 3 秒才能按", t.id);
     setBanner("❄️ " + p.name + " 凍結了 " + t.name + "！下一題全場搶答將晚 3 秒解鎖！");
     pushState();
   } else if (itemId === "swap_score") {
     const tmp = p.score;
     p.score = t.score;
     t.score = tmp;
+    noteItemFx("swap_score", "🔄 分數互換卡生效！" + p.name + " 和 " + t.name + " 的總分互換了", p.id);
     setBanner("🔄 " + p.name + " 與 " + t.name + " 互換總分！");
     pushState();
     checkImmediateScoreEnd();
   } else if (itemId === "assign_cat") {
     const cIdx = (val != null && Number(val) >= 0 && Number(val) < CATS.length) ? Number(val) : 0;
     t.forcedCat = cIdx;
+    noteItemFx("assign_cat", "🎯 指定出題卡生效！" + t.name + " 下一題一定會考【" + CATS[cIdx].name + "】", t.id);
     setBanner("🎯 " + p.name + " 對 " + t.name + " 使用【指定出題卡】！下一題必考【" + CATS[cIdx].name + "】！");
     pushState();
   }
@@ -1585,6 +1682,7 @@ function hostResolveShieldCounter(playerId, useShield) {
     t.items.splice(t.items.indexOf("shield"), 1);
     t.itemsUsed++;
     S.shieldBlockSeq = (S.shieldBlockSeq || 0) + 1;
+    noteItemFx("shield", "🛡️ 防護罩生效！幫 " + t.name + " 擋掉了 " + (p ? p.name : "對手") + " 的【" + c.itemName + "】！", t.id);
     setBanner("🛡️ " + t.name + " 即時發動防護罩，擋掉了 " + (p ? p.name : "對手") + " 的【" + c.itemName + "】！");
     pushState();
   } else {
@@ -1612,6 +1710,7 @@ function hostUseLiveItem(playerId, itemId) {
       const wrongIndices = [0, 1, 2, 3].filter((i) => S.q.perm[i] !== 0);
       S.q.eliminated = shuffle(wrongIndices).slice(0, 2);
       S.liveItemSeq = (S.liveItemSeq || 0) + 1;
+      noteItemFx("fifty_fifty", "✂️ 刪選項卡生效！幫 " + p.name + " 刪掉了 2 個錯誤選項", p.id);
       S.lastLiveItem = { seq: S.liveItemSeq, playerId, itemId, text: "✂️ " + p.name + " 臨場使用【刪選項卡】，刪去 2 個錯選項！" };
       setBanner(S.lastLiveItem.text);
       pushState();
@@ -1623,6 +1722,7 @@ function hostUseLiveItem(playerId, itemId) {
       const wrongIndices = [0, 1, 2, 3].filter((i) => S.bomb.perm[i] !== 0);
       S.bomb.eliminated = shuffle(wrongIndices).slice(0, 2);
       S.liveItemSeq = (S.liveItemSeq || 0) + 1;
+      noteItemFx("fifty_fifty", "✂️ 刪選項卡生效！幫 " + p.name + " 刪掉了 2 個錯誤選項", p.id);
       S.lastLiveItem = { seq: S.liveItemSeq, playerId, itemId, text: "✂️ " + p.name + " 在炸彈接力使用【刪選項卡】！" };
       setBanner(S.lastLiveItem.text);
       pushState();
@@ -1637,6 +1737,7 @@ function hostUseLiveItem(playerId, itemId) {
         if (!S.trust.eliminated) S.trust.eliminated = {};
         S.trust.eliminated[playerId] = shuffle(wrongIndices).slice(0, 2);
         S.liveItemSeq = (S.liveItemSeq || 0) + 1;
+        noteItemFx("fifty_fifty", "✂️ 刪選項卡生效！幫 " + p.name + " 刪掉了 2 個錯誤選項", p.id);
         S.lastLiveItem = { seq: S.liveItemSeq, playerId, itemId, text: "✂️ " + p.name + " 在信任大考驗使用【刪選項卡】！" };
         setBanner(S.lastLiveItem.text);
         pushState();
@@ -1655,6 +1756,7 @@ function hostUseLiveItem(playerId, itemId) {
         p.itemsUsed++;
         p.doubleNext = true;
         S.liveItemSeq = (S.liveItemSeq || 0) + 1;
+        noteItemFx("double", "✨ 雙倍卡生效！" + p.name + " 這題答對的得分會變成 2 倍", p.id);
         S.lastLiveItem = { seq: S.liveItemSeq, playerId, itemId, text: "✨ " + p.name + " 臨場啟用【雙倍卡】！這題答對得分 ×2！" };
         setBanner(S.lastLiveItem.text);
         pushState();
@@ -1672,6 +1774,7 @@ function hostUseLiveItem(playerId, itemId) {
         p.itemsUsed++;
         p.goldenDouble = true;
         S.liveItemSeq = (S.liveItemSeq || 0) + 1;
+        noteItemFx("golden_double", "⚡ 黃金倍增券生效！" + p.name + " 這題答對得分 ×2，還多拿 +100 分紅包", p.id);
         S.lastLiveItem = { seq: S.liveItemSeq, playerId, itemId, text: "⚡ " + p.name + " 臨場啟用【黃金倍增券】！這題答對得分 ×2 再 +100！" };
         setBanner(S.lastLiveItem.text);
         pushState();
@@ -1838,6 +1941,7 @@ function hostResolveLanding(playerId, tileIdx, chainDepth, skipMine) {
     let loss = 0;
     if (blocked) {
       p.shield = false;
+      noteItemFx("shield", "🛡️ 防護罩生效！幫 " + p.name + " 擋掉這次地雷扣分！", p.id);
       setBanner("🛡️ " + p.name + " 的防護罩擋掉了 " + mine.ownerName + " 埋的地雷！");
     } else {
       loss = Math.min(p.score, 150);
@@ -2318,6 +2422,7 @@ function hostBombAnswer(playerId, opt) {
     p.shield = false;
     b.blocked = true;
     b.loss = 0;
+    noteItemFx("shield", "🛡️ 防護罩生效！幫 " + p.name + " 擋掉這次炸彈扣分！", p.id);
     setBanner("🛡️ " + p.name + " 的防護罩擋掉了炸彈爆炸！");
   } else if (p) {
     const loss = Math.min(p.score, 200);
@@ -3521,6 +3626,7 @@ function hostMgXmasFinish(expectedSeq) {
     } else if (r.shield) {
       r.shield = false;
       S.shieldBlockSeq = (S.shieldBlockSeq || 0) + 1;
+      noteItemFx("shield", "🛡️ 防護罩生效！幫 " + r.name + " 擋掉這次聖誕炸彈扣分！", r.id);
       extraNotes.push("🛡️ " + r.name + " 的防護罩擋下了聖誕炸彈！");
       results[r.id] = { cell, outcome: "shield", delta: 0, note: "🛡️ 防護罩擋下炸彈！" };
     } else {
@@ -3587,6 +3693,7 @@ function hostTriggerChance(p, chainDepth) {
       const t = opp[0];
       if (t.shield) {
         t.shield = false;
+        noteItemFx("shield", "🛡️ 防護罩生效！幫 " + t.name + " 擋掉這次偷襲扣分！", t.id);
         desc = t.name + " 的防護罩擋掉了偷襲！";
         delta = "已抵擋 🛡️";
       } else {
@@ -3604,6 +3711,7 @@ function hostTriggerChance(p, chainDepth) {
   } else if (card.id === "fine") {
     if (p.shield) {
       p.shield = false;
+      noteItemFx("shield", "🛡️ 防護罩生效！幫 " + p.name + " 擋掉這次罰款扣分！", p.id);
       desc = p.name + " 的防護罩擋掉了罰款！";
       delta = "護盾抵擋 🛡️";
     } else {
@@ -5519,6 +5627,7 @@ function renderGameHUD() {
   renderSlotModal();
   renderHeckleBar();
   v33AfterRender(myTurnReady);
+  if (typeof v34AfterRender === "function") v34AfterRender();
 }
 
 function renderQuizModal() {
@@ -7534,6 +7643,7 @@ function renderSlotModal() {
 }
 
 function openItemModal(idx) {
+  if (typeof closeTileInspect === "function") closeTileInspect();
   const me = rosterP(myId);
   if (!me || idx < 0 || idx >= me.items.length) return;
   const item = ITEMS[me.items[idx]];
@@ -7887,6 +7997,20 @@ if (/^[A-Z0-9]{4,5}$/.test(joinRoomParam)) {
   $("btn-direct-join").addEventListener("click", () => {
     if (needName()) enterRoom(joinRoomParam, false);
   });
+  // v34：重新整理時自動回到原本的房間與角色
+  if (v34ResumeSession && String(v34ResumeSession.roomCode).toUpperCase() === joinRoomParam) {
+    if (v34ResumeSession.name && !$("nick").value) $("nick").value = v34ResumeSession.name;
+    if (v34ResumeSession.name && !myName()) $("nick").value = v34ResumeSession.name;
+    setTimeout(() => {
+      if (R) return;
+      if (!myName() && v34ResumeSession.name) $("nick").value = v34ResumeSession.name;
+      if (!needName()) return;
+      const asHost = !!v34ResumeSession.isHost;
+      enterRoom(joinRoomParam, asHost);
+      if (!asHost && R) R.rejoining = true;
+      toast("🔄 正在回到原本的房間與角色…");
+    }, 400);
+  }
 }
 
 /* ---------- Debug 測試介面 (?debug=1) ---------- */
@@ -8211,7 +8335,14 @@ if (DEBUG) {
       return true;
     },
     lookAtStartSlot: () => { if (board3d && board3d.lookAtStartSlot) board3d.lookAtStartSlot(); },
-    getSlotMachineLayout: () => (board3d && board3d.getSlotMachineLayout ? board3d.getSlotMachineLayout() : null)
+    getSlotMachineLayout: () => (board3d && board3d.getSlotMachineLayout ? board3d.getSlotMachineLayout() : null),
+    getTileScreenPos: (idx) => (board3d && board3d.getTileScreenPos ? board3d.getTileScreenPos(idx) : null),
+    getStepPreview: () => (board3d && board3d.getStepPreview ? board3d.getStepPreview() : []),
+    pickTile: (x, y) => (board3d && board3d.pickTile ? board3d.pickTile(x, y) : -1),
+    getSession: () => v34LoadSession(),
+    simulateDisconnect: () => v34DebugDisconnect(),
+    reconnectInfo: () => ({ active: RC.active, attempt: RC.attempt, joined: v34ChannelJoined(), multi: v34IsMultiplayer(), myId, offline: Object.assign({}, v34Offline) }),
+    itemClasses: () => ({ active: V34_ACTIVE_ITEMS.slice(), situational: V34_SITUATIONAL_ITEMS.slice() })
   };
 }
 
@@ -8378,6 +8509,7 @@ function renderGuide() {
 /* ---------- 彈窗開關 ---------- */
 function openV33Modal(id) {
   closeAudioPopover();
+  if (typeof closeTileInspect === "function") closeTileInspect();
   ["modal-guide", "modal-log", "modal-leave-confirm"].forEach((m) => {
     const el = $(m);
     if (el) el.classList.toggle("hidden", m !== id);
@@ -8706,4 +8838,554 @@ function v33TrackScores(fx) {
     if (swing < 50 && !changes.some((c) => c.p.id !== p.id && c.d < 0)) return;
     v33Log("⬆️ " + shapeOf(p.shape).icon + " " + p.name + " 超車升至第 " + after + " 名！", "rank");
   });
+}
+
+/* =========================================================
+   v34：點格說明＋前方 1～6 格預覽、斷線自動重連、道具時機提示＋效果說明
+   ========================================================= */
+
+/* ---------- #5 棋盤點格說明 ---------- */
+const V34 = {
+  inspectIdx: -1,
+  inspectOpenedAt: 0,
+  previewKey: "",
+  previewList: [],
+  itemFxSeq: 0,
+  promptDismissed: "",
+  promptKey: ""
+};
+
+function v34TileDesc(t) {
+  if (!t) return "";
+  if (TILE_GUIDE_DESC[t.type]) return TILE_GUIDE_DESC[t.type];
+  if (t.type === "BUZZ") return t.pts >= 250 ? "全場搶答，搶到並答對可得 " + t.pts + " 分！" : "全場搶答，搶到並答對就得分。";
+  return "停在這裡會觸發這一格的事件。";
+}
+
+function v34TileName(t) {
+  if (!t) return "";
+  return tileLabel(t).replace(/^\S+\s*/, "") || t.short;
+}
+
+function openTileInspect(idx, clientX, clientY) {
+  const card = $("tile-inspect-card");
+  const t = TILES[idx];
+  if (!card || !t || !S || S.status !== "playing") return;
+  V34.inspectIdx = idx;
+  V34.inspectOpenedAt = Date.now();
+  $("tic-num").textContent = "#" + idx;
+  $("tic-icon").textContent = t.icon || "";
+  $("tic-name").textContent = v34TileName(t);
+  $("tic-desc").textContent = v34TileDesc(t);
+  const mined = !!(S.mines && S.mines[idx]);
+  $("tic-mine").classList.toggle("hidden", !mined);
+  card.classList.remove("hidden");
+  card.dataset.tile = String(idx);
+  // 放在點擊位置附近，並確保不超出畫面
+  const box = $("board-container").getBoundingClientRect();
+  const cw = card.offsetWidth || 260;
+  const ch = card.offsetHeight || 120;
+  let x = (clientX == null ? box.width / 2 : clientX - box.left) + 12;
+  let y = (clientY == null ? box.height / 2 : clientY - box.top) + 12;
+  if (x + cw > box.width - 8) x = (clientX == null ? box.width / 2 : clientX - box.left) - cw - 12;
+  if (y + ch > box.height - 8) y = (clientY == null ? box.height / 2 : clientY - box.top) - ch - 12;
+  x = Math.max(8, Math.min(box.width - cw - 8, x));
+  y = Math.max(8, Math.min(box.height - ch - 8, y));
+  card.style.left = Math.round(x) + "px";
+  card.style.top = Math.round(y) + "px";
+}
+
+function closeTileInspect() {
+  const card = $("tile-inspect-card");
+  if (card) card.classList.add("hidden");
+  V34.inspectIdx = -1;
+}
+
+function v34BindBoardTaps() {
+  if (!board3d || board3d._v34TapBound) return;
+  board3d._v34TapBound = true;
+  board3d.onTileTap = (idx, x, y) => openTileInspect(idx, x, y);
+  board3d.onEmptyTap = () => closeTileInspect();
+  board3d.onFrame = () => v34PositionStepBadges();
+}
+
+$("tile-inspect-close").addEventListener("click", (e) => { e.stopPropagation(); closeTileInspect(); });
+document.addEventListener("pointerdown", (e) => {
+  const card = $("tile-inspect-card");
+  if (!card || card.classList.contains("hidden")) return;
+  if (card.contains(e.target)) return;
+  if (e.target && e.target.id === "board-canvas") return; // 點棋盤由棋盤自己判斷要換一格或關閉
+  closeTileInspect();
+}, true);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeTileInspect();
+});
+
+/* ---------- #5 擲骰前預覽前方 1～6 格 ---------- */
+function v34RemoteDiceOpen() {
+  const m = $("modal-item");
+  return !!(m && !m.classList.contains("hidden") && m.querySelector(".dice-pick-btn"));
+}
+
+function v34PreviewPlayer() {
+  if (!S || S.status !== "playing" || curScreen !== "game") return null;
+  const me = rosterP(myId);
+  if (!me) return null;
+  const cur = currentTurnPlayer();
+  const myTurnReady = !!(cur && cur.id === myId && S.phase === "turn_ready");
+  if (!myTurnReady) return null;
+  return me;
+}
+
+function v34UpdateStepPreview() {
+  const layer = $("step-badge-layer");
+  if (!layer || !board3d || !board3d.setStepPreview) return;
+  const p = v34PreviewPlayer();
+  if (!p) {
+    if (V34.previewKey) {
+      V34.previewKey = "";
+      V34.previewList = [];
+      board3d.setStepPreview([]);
+      layer.innerHTML = "";
+      layer.classList.add("hidden");
+    }
+    return;
+  }
+  const list = [];
+  for (let k = 1; k <= 6; k++) list.push((p.pos + k) % TILES.length);
+  const mines = S.mines || {};
+  const key = p.pos + "|" + list.map((i) => (mines[i] ? "m" : "-")).join("");
+  if (key === V34.previewKey) return;
+  V34.previewKey = key;
+  V34.previewList = list;
+  board3d.setStepPreview(list);
+  layer.innerHTML = list.map((idx, i) => {
+    const mined = !!mines[idx];
+    return '<div class="step-badge' + (mined ? " mined" : "") + '" data-step="' + (i + 1) + '" data-tile="' + idx + '">+' + (i + 1) +
+      (mined ? '<span class="sb-mine">💣</span>' : "") + "</div>";
+  }).join("");
+  layer.classList.remove("hidden");
+  v34PositionStepBadges();
+}
+
+function v34PositionStepBadges() {
+  const layer = $("step-badge-layer");
+  if (!layer || layer.classList.contains("hidden") || !board3d || !board3d.getTileScreenPos) return;
+  const badges = layer.children;
+  for (let i = 0; i < badges.length; i++) {
+    const b = badges[i];
+    const idx = Number(b.dataset.tile);
+    const pt = board3d.getTileScreenPos(idx);
+    if (!pt || !pt.visible) { b.style.display = "none"; continue; }
+    b.style.display = "";
+    b.style.left = Math.round(pt.x) + "px";
+    b.style.top = Math.round(pt.y) + "px";
+  }
+}
+
+/* ---------- #9 道具分類 ---------- */
+// 主動策略類：玩家自己決定何時從道具欄使用，不自動跳詢問
+const V34_ACTIVE_ITEMS = ["steal", "rob_leader", "remote_dice", "freeze", "teleport", "swap_score", "landmine", "assign_cat", "heist_top", "shield"];
+// 時機限定／反應類：只在特定當下用得到，當下自動跳一鍵提示
+const V34_SITUATIONAL_ITEMS = ["fifty_fifty", "double", "golden_double"];
+
+function v34SituationalAvailable() {
+  if (!S || S.status !== "playing") return { key: "", host: null, items: [] };
+  const me = rosterP(myId);
+  if (!me || !me.items || !me.items.length) return { key: "", host: null, items: [] };
+  const items = [];
+  let host = null;
+  let key = "";
+  if (S.phase === "quiz" && S.q && !$("modal-quiz").classList.contains("hidden")) {
+    const q = S.q;
+    if (q.phase === "reveal") return { key: "", host: null, items: [] };
+    const can50 = q.phase === "answer" && q.answering === myId && me.items.includes("fifty_fifty") && (!q.eliminated || !q.eliminated.length);
+    const canDblBuzz = q.phase === "buzz" && !(q.locked || []).includes(myId) &&
+      (q.mode !== "DUEL" || !q.duel || myId === q.duel.challengerId || myId === q.duel.opponentId);
+    const canDblAns = q.phase === "answer" && q.answering === myId;
+    if (can50) items.push("fifty_fifty");
+    if ((canDblBuzz || canDblAns) && me.items.includes("double") && !me.doubleNext) items.push("double");
+    if ((canDblBuzz || canDblAns) && me.items.includes("golden_double") && !me.goldenDouble) items.push("golden_double");
+    host = $("quiz-items");
+    key = "quiz:" + q.seq + ":" + (q.round || 1) + ":" + q.phase;
+  } else if (S.phase === "bomb_relay" && S.bomb && S.bomb.phase === "tick" && !$("modal-bomb").classList.contains("hidden")) {
+    const b = S.bomb;
+    const bElim = Array.isArray(b.eliminated) ? b.eliminated : [];
+    if (b.holderId === myId && me.items.includes("fifty_fifty") && !bElim.length) items.push("fifty_fifty");
+    host = $("bomb-items");
+    key = "bomb:" + (b.seq || 0) + ":" + (b.passSeq || b.holderId);
+  } else if (S.phase === "trust_quiz" && S.trust && !$("modal-trust").classList.contains("hidden")) {
+    const t = S.trust;
+    const myAns = t.answers ? t.answers[myId] : null;
+    const myElim = (t.eliminated && t.eliminated[myId]) || [];
+    if (isTrustMember(myId) && me.items.includes("fifty_fifty") && myAns == null && !myElim.length) items.push("fifty_fifty");
+    host = $("trust-items");
+    key = "trust:" + (t.seq || 0);
+  }
+  return { key, host, items };
+}
+
+function v34UpdateItemPrompt() {
+  const el = $("item-prompt");
+  if (!el) return;
+  const av = v34SituationalAvailable();
+  if (!av.items.length || !av.host) {
+    if (!el.classList.contains("hidden")) el.classList.add("hidden");
+    V34.promptKey = "";
+    return;
+  }
+  const key = av.key + "|" + av.items.join(",");
+  if (V34.promptDismissed === key) {
+    el.classList.add("hidden");
+    return;
+  }
+  if (V34.promptKey === key && !el.classList.contains("hidden") && el.parentElement === av.host.parentElement) return;
+  V34.promptKey = key;
+  const names = av.items.map((id) => "【" + ITEMS[id].icon + " " + ITEMS[id].name + "】").join("或");
+  el.innerHTML = '<span class="ip-text">✨ 現在可用' + esc(names) + '，要使用嗎？</span>' +
+    av.items.map((id) => '<button type="button" class="ip-use" data-prompt-item="' + id + '">一鍵使用' + (av.items.length > 1 ? " " + ITEMS[id].icon : "") + "</button>").join("") +
+    '<button type="button" class="ip-skip" data-prompt-skip="1" aria-label="先不用">✕</button>';
+  el.classList.add("in-modal");
+  el.classList.remove("hidden");
+  if (av.host.nextSibling !== el) av.host.parentElement.insertBefore(el, av.host.nextSibling);
+  el.querySelectorAll("[data-prompt-item]").forEach((b) => {
+    b.addEventListener("click", () => {
+      sendIntent({ type: "use_live_item", itemId: b.getAttribute("data-prompt-item") });
+      el.classList.add("hidden");
+    });
+  });
+  const skip = el.querySelector("[data-prompt-skip]");
+  if (skip) skip.addEventListener("click", () => { V34.promptDismissed = key; el.classList.add("hidden"); });
+}
+
+/* ---------- #9 使用後效果說明 ---------- */
+let v34ToastTimer = null;
+let v34ToastFadeTimer = null;
+function showItemEffectToast(text) {
+  const el = $("item-effect-toast");
+  if (!el || !text) return;
+  el.textContent = text;
+  el.classList.remove("hidden", "fade");
+  clearTimeout(v34ToastTimer);
+  clearTimeout(v34ToastFadeTimer);
+  v34ToastTimer = setTimeout(() => {
+    el.classList.add("fade");
+    v34ToastFadeTimer = setTimeout(() => el.classList.add("hidden"), 480);
+  }, 3000);
+}
+
+function v34CheckItemFx() {
+  if (!S) return;
+  const seq = S.itemFxSeq || 0;
+  if (S.status !== "playing") { V34.itemFxSeq = seq; return; }
+  if (seq === V34.itemFxSeq) return;
+  const first = V34.itemFxSeq === 0 && !V34.fxInit;
+  V34.fxInit = true;
+  V34.itemFxSeq = seq;
+  if (first && !S.lastItemFx) return;
+  const fx = S.lastItemFx;
+  if (!fx || !fx.text) return;
+  showItemEffectToast(fx.text);
+  if (typeof v33Log === "function") v33Log(fx.text, "item");
+}
+
+/* ---------- 每次畫面更新後 ---------- */
+setInterval(() => {
+  if (!S || S.status !== "playing" || !board3d) return;
+  try { v34BindBoardTaps(); v34UpdateStepPreview(); v34UpdateItemPrompt(); } catch (e) {}
+}, 250);
+
+function v34AfterRender() {
+  if (!S) return;
+  v34BindBoardTaps();
+  if (S.status !== "playing") {
+    closeTileInspect();
+  } else if (V34.inspectIdx >= 0) {
+    // 地雷狀態可能改變，重新整理地雷標示
+    const mined = !!(S.mines && S.mines[V34.inspectIdx]);
+    $("tic-mine").classList.toggle("hidden", !mined);
+  }
+  if (S.phase !== "turn_ready" && V34.inspectIdx >= 0) closeTileInspect();
+  v34UpdateStepPreview();
+  v34UpdateItemPrompt();
+  v34CheckItemFx();
+  v34SaveSession();
+}
+
+/* ---------- #6 斷線自動重連 ---------- */
+const V34_OFFLINE_GRACE_MS = 90 * 1000;
+const V34_HOST_GRACE_MS = 45 * 1000;
+const V34_SNAP_KEY = "qm3d-host-snap-v1";
+const V34_BACKOFF = [1000, 2000, 4000, 6000, 6000, 6000];
+const v34Offline = {};
+const v34LeftOnPurpose = new Set();
+let v34HostGoneTimer = null;
+let v34SweepTimer = null;
+const RC = { active: false, attempt: 0, timer: null, gaveUp: false, sawOtherHuman: false, intentional: false };
+
+function v34ShapeNow() {
+  try {
+    const me = S && S.roster ? S.roster.find((r) => r.id === myId) : null;
+    if (me && me.shape) return me.shape;
+    if (S && S.picks && S.picks[myId] && S.picks[myId].shape) return S.picks[myId].shape;
+    return localStorage.getItem("qm3d-shape") || "";
+  } catch (e) { return ""; }
+}
+
+function v34SaveSession() {
+  if (!R || !R.code || RC.intentional) return;
+  try {
+    const prev = v34LoadSession();
+    const hostFlag = S ? S.hostId === myId : !!(R.asHost || (prev && prev.isHost));
+    localStorage.setItem(V34_SESSION_KEY, JSON.stringify({
+      roomCode: R.code,
+      playerId: myId,
+      name: myName() || (prev && prev.name) || "",
+      shape: v34ShapeNow(),
+      isHost: hostFlag,
+      savedAt: Date.now()
+    }));
+    if (S && S.hostId === myId) {
+      localStorage.setItem(V34_SNAP_KEY, JSON.stringify({ roomCode: R.code, hostId: myId, savedAt: Date.now(), state: S }));
+    }
+  } catch (e) {}
+}
+
+function v34ClearSession() {
+  try { localStorage.removeItem(V34_SESSION_KEY); localStorage.removeItem(V34_SNAP_KEY); } catch (e) {}
+  v34ResumeSession = null;
+}
+
+function v34SendBye() {
+  if (!R || !R.ch) return;
+  RC.intentional = true;
+  try { R.ch.send({ type: "broadcast", event: "bye", payload: { from: myId } }); } catch (e) {}
+}
+
+function v34OnBye(payload) {
+  if (!payload || !payload.from) return;
+  v34LeftOnPurpose.add(payload.from);
+  if (v34Offline[payload.from]) v34Offline[payload.from].since = 0;
+  if (S && payload.from === S.hostId) return;
+  // 立刻依原本規則處理主動離開的人
+  setTimeout(() => { if (R && isHost()) { onPresence(); } }, 50);
+}
+
+function v34IsMultiplayer() {
+  if (!R) return false;
+  if (RC.sawOtherHuman) return true;
+  const present = R.present ? Object.keys(R.present).filter((id) => id !== myId) : [];
+  if (present.length) { RC.sawOtherHuman = true; return true; }
+  if (S && Array.isArray(S.roster) && S.roster.some((r) => !r.isBot && r.id !== myId)) { RC.sawOtherHuman = true; return true; }
+  if (S && S.status === "lobby" && S.hostId && S.hostId !== myId) { RC.sawOtherHuman = true; return true; }
+  if (!S && !R.asHost) return true; // 加入別人的房間
+  return false;
+}
+
+function v34ShowBanner(text, ok) {
+  const b = $("reconnect-banner");
+  if (!b) return;
+  $("reconnect-text").textContent = text;
+  b.classList.toggle("ok", !!ok);
+  $("reconnect-retry").classList.toggle("hidden", !!ok);
+  b.classList.remove("hidden");
+}
+function v34HideBanner() {
+  const b = $("reconnect-banner");
+  if (b) b.classList.add("hidden");
+}
+
+function v34ChannelJoined() {
+  if (!R || !R.ch) return false;
+  try { return R.ch.state === "joined"; } catch (e) { return R.chanState === "SUBSCRIBED"; }
+}
+
+function v34OnSubscribed() {
+  if (!RC.active) return;
+  RC.active = false;
+  RC.attempt = 0;
+  RC.gaveUp = false;
+  clearTimeout(RC.timer);
+  RC.timer = null;
+  if (R) R.rejoining = false;
+  if (v34IsMultiplayer() || !$("reconnect-banner").classList.contains("hidden")) {
+    v34ShowBanner("✅ 已重新連線，回到原本的角色！", true);
+    setTimeout(() => { if (!RC.active) v34HideBanner(); }, 2200);
+  }
+}
+
+function v34OnChannelDown(st) {
+  if (!R || RC.intentional) return;
+  if (!v34IsMultiplayer()) return; // 單人＋電腦對手不受影響
+  v34StartReconnect("down:" + st);
+}
+
+function v34StartReconnect(reason) {
+  if (!R || RC.intentional) return;
+  if (!v34IsMultiplayer()) return;
+  if (RC.active && RC.timer) return;
+  RC.active = true;
+  RC.gaveUp = false;
+  if (R) R.rejoining = true;
+  v34ShowBanner("🔄 連線中斷，正在自動重連回原本角色…", false);
+  v34ScheduleAttempt(0);
+}
+
+function v34ScheduleAttempt(delay) {
+  clearTimeout(RC.timer);
+  RC.timer = setTimeout(() => { RC.timer = null; v34AttemptReconnect(); }, delay);
+}
+
+function v34AttemptReconnect() {
+  if (!R || !RC.active) return;
+  if (v34ChannelJoined() && (isHost() || R.gotState)) { v34OnSubscribed(); return; }
+  if (RC.attempt >= V34_BACKOFF.length) {
+    RC.gaveUp = true;
+    v34ShowBanner("⚠️ 還沒連回房間，請按「立即重試」", false);
+    return;
+  }
+  const wait = V34_BACKOFF[RC.attempt];
+  RC.attempt++;
+  v34RebuildChannel();
+  v34ScheduleAttempt(wait + 4000); // 等這次連線結果，失敗才排下一次
+}
+
+function v34RebuildChannel() {
+  if (!R) return;
+  const code = R.code;
+  const old = R.ch;
+  if (old) {
+    try { sb.removeChannel(old); } catch (e) {}
+  }
+  const ch = sb.channel("qm3d-room-" + code, {
+    config: { presence: { key: myId }, broadcast: { self: false } }
+  });
+  R.ch = ch;
+  R.gen = (R.gen || 0) + 1;
+  const myGen = R.gen;
+  R.chanState = "joining";
+  ch.on("presence", { event: "sync" }, onPresence);
+  ch.on("broadcast", { event: "state" }, (m) => onState(m.payload));
+  ch.on("broadcast", { event: "intent" }, (m) => { if (isHost()) onIntent(m.payload); });
+  ch.on("broadcast", { event: "hello" }, (m) => { if (isHost()) v34OnHello(m && m.payload); });
+  ch.on("broadcast", { event: "emote" }, (m) => onRemoteEmote(m.payload));
+  ch.on("broadcast", { event: "heckle" }, (m) => onRemoteHeckle(m.payload));
+  ch.on("broadcast", { event: "bye" }, (m) => { if (isHost()) v34OnBye(m.payload); });
+  const name = myName() || (v34LoadSession() || {}).name || "玩家";
+  ch.subscribe((st) => {
+    if (!R || R.ch !== ch || R.gen !== myGen) return;
+    R.chanState = st;
+    if (st === "SUBSCRIBED") {
+      ch.track({ id: myId, name, av: myAvatar, joinedAt: R.joinedAt });
+      if (isHost()) {
+        pushState();
+        publishLobby();
+      } else {
+        ch.send({ type: "broadcast", event: "hello", payload: { from: myId, rejoin: true } });
+      }
+      v34OnSubscribed();
+    } else if (st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED") {
+      // 交給排程的下一次嘗試，不重複跳提示
+    }
+  });
+}
+
+function v34StopReconnect(hide) {
+  RC.active = false;
+  RC.attempt = 0;
+  RC.gaveUp = false;
+  clearTimeout(RC.timer);
+  RC.timer = null;
+  if (hide) v34HideBanner();
+}
+
+$("reconnect-retry").addEventListener("click", () => {
+  if (!R) return;
+  RC.active = true;
+  RC.attempt = 0;
+  RC.gaveUp = false;
+  v34ShowBanner("🔄 連線中斷，正在自動重連回原本角色…", false);
+  clearTimeout(RC.timer);
+  RC.timer = null;
+  v34AttemptReconnect();
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !R || RC.intentional) return;
+  if (!v34IsMultiplayer()) return;
+  if (!v34ChannelJoined()) {
+    v34StartReconnect("visible");
+  } else if (!isHost() && R.ch) {
+    try { R.ch.send({ type: "broadcast", event: "hello", payload: { from: myId, rejoin: true } }); } catch (e) {}
+  } else if (isHost()) {
+    pushState();
+  }
+});
+window.addEventListener("online", () => {
+  if (R && !RC.intentional && v34IsMultiplayer() && !v34ChannelJoined()) v34StartReconnect("online");
+});
+
+function v34OnHello(payload) {
+  if (!isHost() || !S) return;
+  const from = payload && payload.from;
+  if (from && S.status === "playing") {
+    const p = rosterP(from);
+    if (p && !p.isBot) {
+      delete v34Offline[from];
+      v34LeftOnPurpose.delete(from);
+    }
+  }
+  pushState();
+}
+
+function v34ScheduleOfflineSweep() {
+  if (v34SweepTimer || !isHost() || !S || S.status !== "playing") return;
+  const ids = Object.keys(v34Offline);
+  if (!ids.length) return;
+  v34SweepTimer = setTimeout(() => {
+    v34SweepTimer = null;
+    if (!R || !isHost() || !S || S.status !== "playing") return;
+    // 觸發一次在線檢查，超過寬限時間的人才會被移出
+    const prev = R.present;
+    onPresence();
+    R.present = R.present || prev;
+    if (Object.keys(v34Offline).length) v34ScheduleOfflineSweep();
+  }, 5000);
+}
+
+function v34ScheduleHostMigration() {
+  if (v34HostGoneTimer) return;
+  const hostId = S && S.hostId;
+  v34HostGoneTimer = setTimeout(() => {
+    v34HostGoneTimer = null;
+    if (!S || !R || isHost()) return;
+    if (R.present[S.hostId]) return;
+    if (S.hostId !== hostId) return;
+    migrateHost();
+  }, V34_HOST_GRACE_MS);
+}
+
+// 房主重新整理：如果保存的是房主身分，恢復上一份遊戲狀態
+function v34RestoreHostSnapshot(code) {
+  if (!v34ResumeSession || !v34ResumeSession.isHost || !S) return false;
+  try {
+    const raw = localStorage.getItem(V34_SNAP_KEY);
+    if (!raw) return false;
+    const snap = JSON.parse(raw);
+    if (!snap || snap.roomCode !== code || !snap.state) return false;
+    if (Date.now() - Number(snap.savedAt || 0) > V34_SESSION_TTL) return false;
+    if (snap.state.hostId !== myId) return false;
+    S = snap.state;
+    S.hostId = myId;
+    return true;
+  } catch (e) { return false; }
+}
+
+function v34DebugDisconnect() {
+  if (!DEBUG || !R || !R.ch) return false;
+  const ch = R.ch;
+  try { ch.unsubscribe(); } catch (e) {}
+  R.chanState = "CLOSED";
+  v34OnChannelDown("DEBUG");
+  return true;
 }
