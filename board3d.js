@@ -2505,6 +2505,22 @@ export class PartyBoard3D {
     });
   }
 
+  // v33：棋子頭頂的螢幕座標（給跳分動畫用）
+  getPawnScreenPos(playerId) {
+    const rec = this.pawns.get(playerId);
+    if (!rec) return { x: 0, y: 0, visible: false };
+    rec.group.updateWorldMatrix(true, false);
+    const v = rec.group.getWorldPosition(new THREE.Vector3());
+    v.y = Math.max(v.y, rec.group.position.y) + 2.05;
+    v.project(this.camera);
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
+    const x = (v.x * 0.5 + 0.5) * w;
+    const y = (-v.y * 0.5 + 0.5) * h;
+    const visible = v.z < 1 && v.z > -1 && x >= 0 && x <= w && y >= 0 && y <= h && rec.group.visible !== false;
+    return { x, y, visible };
+  }
+
   projectPawnScreen(playerId) {
     const rec = this.pawns.get(playerId);
     if (!rec) return null;

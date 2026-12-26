@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=32">
+<link rel="stylesheet" href="style.css?v=33">
 <script type="importmap">
 {
   "imports": {
@@ -68,7 +68,7 @@
     </header>
 
     <figure class="hero-cover">
-      <img src="assets/cover.jpg?v=32" width="1280" height="720" alt="動物大富翁問答派對封面：雪地派對棋盤、紅色骰子與深灰貓咪" />
+      <img src="assets/cover.jpg?v=33" width="1280" height="720" alt="動物大富翁問答派對封面：雪地派對棋盤、紅色骰子與深灰貓咪" />
     </figure>
 
     <div class="card lobby-me">
@@ -204,6 +204,7 @@
   <div id="board-container" class="board-container">
     <canvas id="board-canvas"></canvas>
     <div id="emote-layer" class="emote-layer" aria-hidden="true"></div>
+    <div id="score-fx-layer" class="score-fx-layer" aria-hidden="true"></div>
   </div>
 
   <!-- 頂部 HUD -->
@@ -215,7 +216,9 @@
         <span class="hud-code" id="hud-code">----</span>
         <button class="hud-follow-btn active" id="btn-cam-follow" type="button" title="切換鏡頭跟隨 / 全景">🎥 跟隨</button>
         <button class="icon-btn" id="btn-cam-reset" type="button" title="重置視角">🎯</button>
-        <button class="icon-btn" id="btn-mute" type="button" title="開關音效">🔊</button>
+        <button class="icon-btn" id="btn-rules-guide" type="button" title="規則圖鑑" aria-label="規則圖鑑" aria-haspopup="dialog">❓</button>
+        <button class="icon-btn" id="btn-battle-log" type="button" title="戰況紀錄" aria-label="戰況紀錄" aria-haspopup="dialog">📜</button>
+        <button class="icon-btn" id="btn-mute" type="button" title="聲音設定" aria-label="聲音設定" aria-haspopup="true" aria-expanded="false">🔊</button>
         <button class="icon-btn" id="btn-leave-game" type="button" title="離開房間">🚪</button>
       </div>
     </div>
@@ -456,7 +459,80 @@
   </div>
   <div class="heckle-stage" id="heckle-stage" aria-hidden="true"></div>
   <div class="heckle-toast-wrap" id="heckle-toast-wrap" aria-live="polite"></div>
+
+  <!-- ===== v33：規則圖鑑 ===== -->
+  <div class="modal-backdrop v33-backdrop hidden" id="modal-guide" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+    <div class="modal-card v33-card">
+      <div class="v33-head">
+        <h3 id="guide-title">❓ 規則圖鑑</h3>
+        <button type="button" class="v33-close" id="guide-close" aria-label="關閉規則圖鑑">✕</button>
+      </div>
+      <div class="v33-tabs" role="tablist">
+        <button type="button" class="v33-tab active" role="tab" data-guide-tab="tiles" aria-selected="true">格子說明</button>
+        <button type="button" class="v33-tab" role="tab" data-guide-tab="items" aria-selected="false">道具圖鑑</button>
+        <button type="button" class="v33-tab" role="tab" data-guide-tab="skills" aria-selected="false">動物技能</button>
+      </div>
+      <div class="v33-body" id="guide-body"></div>
+      <p class="v33-foot">看圖鑑不會暫停遊戲，輪到你時記得回來操作喔！</p>
+    </div>
+  </div>
+
+  <!-- ===== v33：戰況紀錄 ===== -->
+  <div class="modal-backdrop v33-backdrop hidden" id="modal-log" role="dialog" aria-modal="true" aria-labelledby="log-title">
+    <div class="modal-card v33-card">
+      <div class="v33-head">
+        <h3 id="log-title">📜 戰況紀錄</h3>
+        <button type="button" class="v33-close" id="log-close" aria-label="關閉戰況紀錄">✕</button>
+      </div>
+      <p class="v33-sub">最近 25 件事，最新的在最上面。</p>
+      <ol class="v33-body battle-log" id="battle-log-list"></ol>
+    </div>
+  </div>
+
+  <!-- ===== v33：離開房間確認 ===== -->
+  <div class="modal-backdrop v33-backdrop hidden" id="modal-leave-confirm" role="dialog" aria-modal="true" aria-labelledby="leave-title">
+    <div class="modal-card v33-card v33-confirm">
+      <div class="leave-emoji">🚪</div>
+      <h3 id="leave-title">確定要離開這場遊戲嗎？</h3>
+      <p class="v33-sub">離開後會回到大廳，這一局的分數和道具不會保留。</p>
+      <div class="v33-actions">
+        <button type="button" class="btn btn-primary" id="leave-cancel">繼續玩</button>
+        <button type="button" class="btn btn-ghost leave-danger" id="leave-ok">確定離開</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== v33：聲音設定面板 ===== -->
+  <div class="audio-popover hidden" id="audio-popover" role="dialog" aria-label="聲音設定">
+    <div class="ap-title">🔊 聲音設定</div>
+    <div class="ap-row">
+      <div class="ap-row-head">
+        <span class="ap-label">🎵 背景音樂</span>
+        <button type="button" class="ap-switch" id="ap-bgm-toggle" role="switch" aria-checked="true" aria-label="背景音樂開關"><span class="ap-knob"></span></button>
+      </div>
+      <div class="ap-slider-row">
+        <input type="range" min="0" max="100" step="1" id="ap-bgm-vol" aria-label="背景音樂音量">
+        <span class="ap-val" id="ap-bgm-val">100%</span>
+      </div>
+    </div>
+    <div class="ap-row">
+      <div class="ap-row-head">
+        <span class="ap-label">🔔 遊戲音效</span>
+        <button type="button" class="ap-switch" id="ap-sfx-toggle" role="switch" aria-checked="true" aria-label="遊戲音效開關"><span class="ap-knob"></span></button>
+      </div>
+      <div class="ap-slider-row">
+        <input type="range" min="0" max="100" step="1" id="ap-sfx-vol" aria-label="遊戲音效音量">
+        <span class="ap-val" id="ap-sfx-val">100%</span>
+      </div>
+    </div>
+    <button type="button" class="btn btn-secondary btn-sm ap-all" id="ap-mute-all">🔇 一鍵靜音</button>
+  </div>
+
+  <div class="rank-toast-wrap" id="rank-toast-wrap" aria-live="polite"></div>
+  <div class="turn-edge" id="turn-edge" aria-hidden="true"></div>
 </section>
+
+
 
 <!-- ===== 結算畫面 ===== -->
 <section id="scr-result" class="screen screen-scroll hidden">
@@ -491,13 +567,13 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
-<script src="bank.js?v=32"></script>
-<script src="tw-bank.js?v=32"></script>
-<script src="tw-fun-bank.js?v=32"></script>
-<script src="sfx.js?v=32"></script>
-<script src="minority-bank.js?v=32"></script>
-<script src="most-likely-bank.js?v=32"></script>
-<script type="module" src="board3d.js?v=32"></script>
-<script type="module" src="game.js?v=32"></script>
+<script src="bank.js?v=33"></script>
+<script src="tw-bank.js?v=33"></script>
+<script src="tw-fun-bank.js?v=33"></script>
+<script src="sfx.js?v=33"></script>
+<script src="minority-bank.js?v=33"></script>
+<script src="most-likely-bank.js?v=33"></script>
+<script type="module" src="board3d.js?v=33"></script>
+<script type="module" src="game.js?v=33"></script>
 </body>
 </html>
