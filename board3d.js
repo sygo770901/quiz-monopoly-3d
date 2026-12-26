@@ -3099,9 +3099,6 @@ export class PartyBoard3D {
     }
 
     this.renderer.render(this.scene, this.camera);
-    if (typeof this.onFrame === "function") {
-      try { this.onFrame(); } catch (err) {}
-    }
   }
 
   // v34：把螢幕座標轉成點到的格子編號（沒點到格子回傳 -1）
@@ -3133,54 +3130,7 @@ export class PartyBoard3D {
     return bestD <= 1.25 ? best : -1;
   }
 
-  // v34：擲骰前預覽前方 1～6 格的暖色光框
-  setStepPreview(indices) {
-    if (!this.stepPreviewMeshes) {
-      this.stepPreviewMeshes = [];
-      const geo = new THREE.RingGeometry(1.0, 1.22, 4);
-      for (let i = 0; i < 6; i++) {
-        const mat = new THREE.MeshBasicMaterial({
-          color: i === 5 ? 0xfb923c : 0xfbbf24,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.9,
-          depthWrite: false
-        });
-        const m = new THREE.Mesh(geo, mat);
-        m.rotation.x = -Math.PI / 2;
-        m.visible = false;
-        m.renderOrder = 3;
-        this.scene.add(m);
-        const glow = new THREE.Mesh(
-          new THREE.PlaneGeometry(2.0, 2.0),
-          new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.32, depthWrite: false })
-        );
-        glow.rotation.x = -Math.PI / 2;
-        glow.position.y = -0.005;
-        m.add(glow);
-        this.stepPreviewMeshes.push(m);
-      }
-    }
-    const list = Array.isArray(indices) ? indices.slice(0, 6) : [];
-    this.stepPreviewMeshes.forEach((m, i) => {
-      if (i < list.length) {
-        const idx = list[i];
-        const p = tileGridPos(idx);
-        m.position.set(p.x, BOARD_Y + 0.215, p.z);
-        m.rotation.z = Math.PI / 4 + tileOutwardYaw(idx);
-        m.visible = true;
-      } else {
-        m.visible = false;
-      }
-    });
-    this.stepPreviewList = list;
-  }
-
-  getStepPreview() {
-    return (this.stepPreviewList || []).slice();
-  }
-
-  // v34：格子中心的螢幕座標（給步數徽章用）
+  // v34：格子中心的螢幕座標
   getTileScreenPos(tileIdx) {
     const g = tileGridPos(tileIdx);
     const v = new THREE.Vector3(g.x, BOARD_Y + 0.25, g.z);

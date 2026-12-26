@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=34";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=35";
 
 /* =========================================================
    動物大富翁問答派對 — 完整多人連線與遊戲主引擎
@@ -1526,7 +1526,8 @@ function hostUseItem(playerId, idx, targetId, val) {
 
   if (itemId === "assign_cat") {
     const t = rosterP(targetId) || opponents[0];
-    const cIdx = (val != null && Number(val) >= 0 && Number(val) < CATS.length) ? Number(val) : Math.floor(Math.random() * CATS.length);
+    const picked = validCategoryPickForMode(val);
+    const cIdx = picked != null ? picked : randomCategoryPickForMode();
     hostTryTargetedAttack(p, t, "assign_cat", cIdx);
     return;
   }
@@ -1660,10 +1661,11 @@ function hostExecuteAttack(p, t, itemId, val) {
     pushState();
     checkImmediateScoreEnd();
   } else if (itemId === "assign_cat") {
-    const cIdx = (val != null && Number(val) >= 0 && Number(val) < CATS.length) ? Number(val) : 0;
+    const pickedApply = validCategoryPickForMode(val);
+    const cIdx = pickedApply != null ? pickedApply : randomCategoryPickForMode();
     t.forcedCat = cIdx;
-    noteItemFx("assign_cat", "🎯 指定出題卡生效！" + t.name + " 下一題一定會考【" + CATS[cIdx].name + "】", t.id);
-    setBanner("🎯 " + p.name + " 對 " + t.name + " 使用【指定出題卡】！下一題必考【" + CATS[cIdx].name + "】！");
+    noteItemFx("assign_cat", "🎯 指定出題卡生效！" + t.name + " 下一題一定會考【" + categoryPickLabel(cIdx) + "】", t.id);
+    setBanner("🎯 " + p.name + " 對 " + t.name + " 使用【指定出題卡】！下一題必考【" + categoryPickLabel(cIdx) + "】！");
     pushState();
   }
 }
@@ -1897,10 +1899,10 @@ function hostTriggerTile(playerId, tileIdx, chainDepth) {
   }
 
   if (tile.type === "SOLO") {
-    if (p.forcedCat != null && p.forcedCat >= 0 && p.forcedCat < CATS.length) {
-      const fc = p.forcedCat;
+    if (validCategoryPickForMode(p.forcedCat) != null) {
+      const fc = validCategoryPickForMode(p.forcedCat);
       p.forcedCat = null;
-      hostStartQuiz("SOLO", p.id, fc, 150, null, "🎯 指定出題生效！本題必考【" + CATS[fc].name + "】！");
+      hostStartQuiz("SOLO", p.id, fc, 150, null, "🎯 指定出題生效！本題必考【" + categoryPickLabel(fc) + "】！");
     } else {
       hostStartCatPick(p.id, 150);
     }
@@ -2257,7 +2259,7 @@ function hostConfirmDuel(playerId, opponentId, stake, catIdx) {
   stopHostTimer();
   clearBotTimers();
   const validStake = [100, 200, 300].includes(Number(stake)) ? Number(stake) : 100;
-  const validCat = (catIdx != null && Number(catIdx) >= 0 && Number(catIdx) < CATS.length) ? Number(catIdx) : null;
+  const validCat = validCategoryPickForMode(catIdx);
   S.duel.opponentId = opp.id;
   S.duel.stake = validStake;
   S.duel.catIdx = validCat;
@@ -2313,10 +2315,10 @@ function hostStartDuelQuiz() {
   const ch = rosterP(d.challengerId);
   let chosenCat = d.catIdx != null ? d.catIdx : null;
   let forcedNote = "";
-  if (ch && ch.forcedCat != null && ch.forcedCat >= 0 && ch.forcedCat < CATS.length) {
-    chosenCat = ch.forcedCat;
+  if (ch && validCategoryPickForMode(ch.forcedCat) != null) {
+    chosenCat = validCategoryPickForMode(ch.forcedCat);
     ch.forcedCat = null;
-    forcedNote = "🎯 指定出題生效！本題必考【" + CATS[chosenCat].name + "】！";
+    forcedNote = "🎯 指定出題生效！本題必考【" + categoryPickLabel(chosenCat) + "】！";
   }
   hostStartQuiz("DUEL", d.challengerId, chosenCat, d.stake, {
     challengerId: d.challengerId,
@@ -2333,10 +2335,10 @@ function hostStartBombRelay(startPlayerId) {
   const holder = S.roster[holderIdx];
   let bombCat = null;
   let forcedNote = "";
-  if (holder && holder.forcedCat != null && holder.forcedCat >= 0 && holder.forcedCat < CATS.length) {
-    bombCat = holder.forcedCat;
+  if (holder && validCategoryPickForMode(holder.forcedCat) != null) {
+    bombCat = validCategoryPickForMode(holder.forcedCat);
     holder.forcedCat = null;
-    forcedNote = "（🎯 指定出題生效：必考【" + CATS[bombCat].name + "】！）";
+    forcedNote = "（🎯 指定出題生效：必考【" + categoryPickLabel(bombCat) + "】！）";
   }
   const idx = pickQuestionIdx(bombCat);
   const perm = shuffle([0, 1, 2, 3]);
@@ -2550,10 +2552,10 @@ function hostStartTrustQuiz() {
   const lander = rosterP(t.landerId);
   let catIdx = null;
   let forcedNote = "";
-  if (lander && lander.forcedCat != null && lander.forcedCat >= 0 && lander.forcedCat < CATS.length) {
-    catIdx = lander.forcedCat;
+  if (lander && validCategoryPickForMode(lander.forcedCat) != null) {
+    catIdx = validCategoryPickForMode(lander.forcedCat);
     lander.forcedCat = null;
-    forcedNote = "🎯 指定出題生效！本題必考【" + CATS[catIdx].name + "】！";
+    forcedNote = "🎯 指定出題生效！本題必考【" + categoryPickLabel(catIdx) + "】！";
   }
   t.idx = pickQuestionIdx(catIdx);
   t.perm = shuffle([0, 1, 2, 3]);
@@ -3924,6 +3926,14 @@ function normalizeCategoryPick(catIdx) {
   return null;
 }
 
+// v35：只接受目前題庫可選的類別代碼（tw_fun 只收台灣趣味子分類、mix 收經典＋台灣趣味），否則回傳 null
+function validCategoryPickForMode(catIdx) {
+  if (catIdx == null || catIdx === "") return null;
+  const n = Number(catIdx);
+  if (!Number.isInteger(n)) return null;
+  return categoryPickChoices(quizModeOf()).some((c) => c.code === n) ? n : null;
+}
+
 function randomCategoryPickForMode() {
   const choices = categoryPickChoices(quizModeOf());
   if (!choices.length) return Math.floor(Math.random() * CATS.length);
@@ -4021,10 +4031,10 @@ function quizCatHtml(qq, forcedNote) {
 function hostStartQuiz(mode, activePlayerId, catIdx, basePts, duelInfo, forcedNote) {
   if (!forcedNote && activePlayerId) {
     const ap = rosterP(activePlayerId);
-    if (ap && ap.forcedCat != null && ap.forcedCat >= 0 && ap.forcedCat < CATS.length) {
-      catIdx = ap.forcedCat;
+    if (ap && validCategoryPickForMode(ap.forcedCat) != null) {
+      catIdx = validCategoryPickForMode(ap.forcedCat);
       ap.forcedCat = null;
-      forcedNote = "🎯 指定出題生效！本題必考【" + CATS[catIdx].name + "】！";
+      forcedNote = "🎯 指定出題生效！本題必考【" + categoryPickLabel(catIdx) + "】！";
     }
   }
   const idx = pickQuestionIdx(catIdx);
@@ -4858,7 +4868,7 @@ function scheduleBotTurnIfNeeded() {
         return;
       } else if (["steal", "freeze", "swap_score", "assign_cat"].includes(iid) && opp.length) {
         if (iid === "assign_cat") {
-          hostUseItem(cur.id, idx, opp[0].id, Math.floor(Math.random() * CATS.length));
+          hostUseItem(cur.id, idx, opp[0].id, randomCategoryPickForMode());
         } else if (iid !== "swap_score" || opp[0].score > cur.score + 100) {
           hostUseItem(cur.id, idx, opp[0].id, null);
         }
@@ -5535,7 +5545,7 @@ function renderGameHUD() {
     const isFever = (p.streak || 0) >= 3;
     const badges = (p.shield ? "🛡️" : "") + (p.doubleNext ? "✨" : "") + (p.goldenDouble ? "⚡" : "") + (p.fiftyFifty ? "✂️" : "") + (p.frozen ? "❄️" : "");
     const feverTag = isFever ? '<span class="hp-fever">🔥×1.5</span>' : ((p.streak || 0) === 2 ? '<span class="hp-badges">🔥2</span>' : "");
-    const forcedTag = (p.forcedCat != null && CATS[p.forcedCat]) ? '<span class="hp-forced">🎯' + esc(CATS[p.forcedCat].name) + '</span>' : "";
+    const forcedTag = (validCategoryPickForMode(p.forcedCat) != null) ? '<span class="hp-forced">🎯' + esc(categoryPickLabel(p.forcedCat)) + '</span>' : "";
     const skId = skillOf(p);
     const skTitle = skId ? (' title="' + esc(shapeOf(skId).icon + " " + CHAR_SKILLS[skId].name + "：" + CHAR_SKILLS[skId].desc) + '"') : "";
     return '<div class="hp-pill pchip' + (isAct ? " active" : "") + (isFever ? " fever" : "") + (rankUpPid === p.id && Date.now() < rankUpUntil ? " rank-up" : "") + '" data-pid="' + esc(p.id) + '"' + skTitle + '>' +
@@ -5877,6 +5887,8 @@ function renderDuelModal() {
     $("duel-title").textContent = "點名一位對手單挑！";
     $("duel-sub").textContent = "答對搶走押注分數，答錯反送對方（開局分數不足也照打系統贊助場）";
 
+    const duelChoices = categoryPickChoices(quizModeOf());
+    if (L.duelPickCat != null && !duelChoices.some((c) => c.code === L.duelPickCat)) L.duelPickCat = null;
     body.innerHTML =
       '<div><div class="duel-sec-label">選擇對手</div><div class="duel-opp-grid">' +
       opps.map((o) => '<button type="button" class="duel-choice' + (L.duelPickOpp === o.id ? " active" : "") + '" data-opp="' + esc(o.id) + '">' + esc(o.av) + " " + esc(o.name) + "<br><small>" + o.score + " 分</small></button>").join("") +
@@ -5886,7 +5898,7 @@ function renderDuelModal() {
       "</div></div>" +
       '<div><div class="duel-sec-label">題目類別</div><div class="duel-cat-grid">' +
       '<button type="button" class="duel-choice' + (L.duelPickCat == null ? " active" : "") + '" data-dcat="-1">🎲 隨機</button>' +
-      CATS.map((c, ci) => '<button type="button" class="duel-choice' + (L.duelPickCat === ci ? " active" : "") + '" data-dcat="' + ci + '">' + (CAT_ICONS[ci] || "🏷️") + " " + esc(c.name) + "</button>").join("") +
+      duelChoices.map((c) => '<button type="button" class="duel-choice' + (L.duelPickCat === c.code ? " active" : "") + '" data-dcat="' + c.code + '">' + esc(c.label) + "</button>").join("") +
       "</div></div>";
     actions.innerHTML = '<button type="button" class="btn btn-primary btn-lg" id="btn-duel-go">⚔️ 發起單挑！</button>';
 
@@ -6303,8 +6315,8 @@ function renderCounterModal() {
   modal.classList.remove("hidden");
   $("counter-icon").textContent = c.itemIcon || "🛡️";
   $("counter-title").textContent = "🛡️ " + nameOf(c.attackerId) + " 對你使用了【" + c.itemName + "】！";
-  const extra = c.itemId === "assign_cat" && c.val != null && CATS[c.val]
-    ? "（指定下一題必考【" + CATS[c.val].name + "】）"
+  const extra = c.itemId === "assign_cat" && validCategoryPickForMode(c.val) != null
+    ? "（指定下一題必考【" + categoryPickLabel(c.val) + "】）"
     : "";
   $("counter-desc").textContent = "要立刻消耗手上的【🛡️ 防護罩】擋掉嗎？" + extra;
 }
@@ -7687,7 +7699,8 @@ function openItemModal(idx) {
       body.innerHTML = '<p class="sub">場上目前沒有其他對手。</p>';
     } else {
       let pickedTid = opponents[0].id;
-      let pickedCat = 0;
+      const assignChoices = categoryPickChoices(quizModeOf());
+      let pickedCat = assignChoices.length ? assignChoices[0].code : 0;
       const drawTargetCat = () => {
         body.innerHTML =
           '<div class="im-sec-label">1. 選擇對手</div><div class="target-list">' +
@@ -7696,8 +7709,8 @@ function openItemModal(idx) {
             '<span>' + esc(o.av + " " + o.name) + (o.shield ? " 🛡️" : "") + '</span><span>' + o.score + " 分</span></button>"
           ).join("") +
           '</div><div class="im-sec-label">2. 指定下一題必考類別</div><div class="im-cat-grid">' +
-          CATS.map((c, ci) =>
-            '<button type="button" class="im-cat-btn' + (pickedCat === ci ? " active" : "") + '" data-icat="' + ci + '">' + (CAT_ICONS[ci] || "🏷️") + " " + esc(c.name) + "</button>"
+          assignChoices.map((c) =>
+            '<button type="button" class="im-cat-btn' + (pickedCat === c.code ? " active" : "") + '" data-icat="' + c.code + '">' + esc(c.label) + "</button>"
           ).join("") + "</div>";
         body.querySelectorAll("[data-tid]").forEach((b) => {
           b.addEventListener("click", () => { pickedTid = b.getAttribute("data-tid"); drawTargetCat(); });
@@ -8337,7 +8350,6 @@ if (DEBUG) {
     lookAtStartSlot: () => { if (board3d && board3d.lookAtStartSlot) board3d.lookAtStartSlot(); },
     getSlotMachineLayout: () => (board3d && board3d.getSlotMachineLayout ? board3d.getSlotMachineLayout() : null),
     getTileScreenPos: (idx) => (board3d && board3d.getTileScreenPos ? board3d.getTileScreenPos(idx) : null),
-    getStepPreview: () => (board3d && board3d.getStepPreview ? board3d.getStepPreview() : []),
     pickTile: (x, y) => (board3d && board3d.pickTile ? board3d.pickTile(x, y) : -1),
     getSession: () => v34LoadSession(),
     simulateDisconnect: () => v34DebugDisconnect(),
@@ -8841,15 +8853,13 @@ function v33TrackScores(fx) {
 }
 
 /* =========================================================
-   v34：點格說明＋前方 1～6 格預覽、斷線自動重連、道具時機提示＋效果說明
+   v34：點格說明、斷線自動重連、道具時機提示＋效果說明
    ========================================================= */
 
 /* ---------- #5 棋盤點格說明 ---------- */
 const V34 = {
   inspectIdx: -1,
   inspectOpenedAt: 0,
-  previewKey: "",
-  previewList: [],
   itemFxSeq: 0,
   promptDismissed: "",
   promptKey: ""
@@ -8906,7 +8916,6 @@ function v34BindBoardTaps() {
   board3d._v34TapBound = true;
   board3d.onTileTap = (idx, x, y) => openTileInspect(idx, x, y);
   board3d.onEmptyTap = () => closeTileInspect();
-  board3d.onFrame = () => v34PositionStepBadges();
 }
 
 $("tile-inspect-close").addEventListener("click", (e) => { e.stopPropagation(); closeTileInspect(); });
@@ -8920,68 +8929,6 @@ document.addEventListener("pointerdown", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closeTileInspect();
 });
-
-/* ---------- #5 擲骰前預覽前方 1～6 格 ---------- */
-function v34RemoteDiceOpen() {
-  const m = $("modal-item");
-  return !!(m && !m.classList.contains("hidden") && m.querySelector(".dice-pick-btn"));
-}
-
-function v34PreviewPlayer() {
-  if (!S || S.status !== "playing" || curScreen !== "game") return null;
-  const me = rosterP(myId);
-  if (!me) return null;
-  const cur = currentTurnPlayer();
-  const myTurnReady = !!(cur && cur.id === myId && S.phase === "turn_ready");
-  if (!myTurnReady) return null;
-  return me;
-}
-
-function v34UpdateStepPreview() {
-  const layer = $("step-badge-layer");
-  if (!layer || !board3d || !board3d.setStepPreview) return;
-  const p = v34PreviewPlayer();
-  if (!p) {
-    if (V34.previewKey) {
-      V34.previewKey = "";
-      V34.previewList = [];
-      board3d.setStepPreview([]);
-      layer.innerHTML = "";
-      layer.classList.add("hidden");
-    }
-    return;
-  }
-  const list = [];
-  for (let k = 1; k <= 6; k++) list.push((p.pos + k) % TILES.length);
-  const mines = S.mines || {};
-  const key = p.pos + "|" + list.map((i) => (mines[i] ? "m" : "-")).join("");
-  if (key === V34.previewKey) return;
-  V34.previewKey = key;
-  V34.previewList = list;
-  board3d.setStepPreview(list);
-  layer.innerHTML = list.map((idx, i) => {
-    const mined = !!mines[idx];
-    return '<div class="step-badge' + (mined ? " mined" : "") + '" data-step="' + (i + 1) + '" data-tile="' + idx + '">+' + (i + 1) +
-      (mined ? '<span class="sb-mine">💣</span>' : "") + "</div>";
-  }).join("");
-  layer.classList.remove("hidden");
-  v34PositionStepBadges();
-}
-
-function v34PositionStepBadges() {
-  const layer = $("step-badge-layer");
-  if (!layer || layer.classList.contains("hidden") || !board3d || !board3d.getTileScreenPos) return;
-  const badges = layer.children;
-  for (let i = 0; i < badges.length; i++) {
-    const b = badges[i];
-    const idx = Number(b.dataset.tile);
-    const pt = board3d.getTileScreenPos(idx);
-    if (!pt || !pt.visible) { b.style.display = "none"; continue; }
-    b.style.display = "";
-    b.style.left = Math.round(pt.x) + "px";
-    b.style.top = Math.round(pt.y) + "px";
-  }
-}
 
 /* ---------- #9 道具分類 ---------- */
 // 主動策略類：玩家自己決定何時從道具欄使用，不自動跳詢問
@@ -9025,6 +8972,13 @@ function v34SituationalAvailable() {
   return { key, host, items };
 }
 
+// v35：時機道具提示裡每張卡的一行白話功能說明
+const V35_ITEM_SHORT = {
+  fifty_fifty: "刪掉 2 個錯誤選項",
+  double: "這題答對得分 ×2",
+  golden_double: "答對得分 ×2，再 +100 分"
+};
+
 function v34UpdateItemPrompt() {
   const el = $("item-prompt");
   if (!el) return;
@@ -9041,10 +8995,10 @@ function v34UpdateItemPrompt() {
   }
   if (V34.promptKey === key && !el.classList.contains("hidden") && el.parentElement === av.host.parentElement) return;
   V34.promptKey = key;
-  const names = av.items.map((id) => "【" + ITEMS[id].icon + " " + ITEMS[id].name + "】").join("或");
-  el.innerHTML = '<span class="ip-text">✨ 現在可用' + esc(names) + '，要使用嗎？</span>' +
-    av.items.map((id) => '<button type="button" class="ip-use" data-prompt-item="' + id + '">一鍵使用' + (av.items.length > 1 ? " " + ITEMS[id].icon : "") + "</button>").join("") +
-    '<button type="button" class="ip-skip" data-prompt-skip="1" aria-label="先不用">✕</button>';
+  el.innerHTML = '<div class="ip-head"><span class="ip-text">現在可以使用道具，要使用嗎？</span>' +
+    '<button type="button" class="ip-skip" data-prompt-skip="1" aria-label="先不用">✕</button></div>' +
+    av.items.map((id) => '<div class="ip-row"><span class="ip-desc">' + esc(V35_ITEM_SHORT[id] || ITEMS[id].desc) + '</span>' +
+      '<button type="button" class="ip-use" data-prompt-item="' + id + '">使用' + esc(ITEMS[id].name) + "</button></div>").join("");
   el.classList.add("in-modal");
   el.classList.remove("hidden");
   if (av.host.nextSibling !== el) av.host.parentElement.insertBefore(el, av.host.nextSibling);
@@ -9092,7 +9046,7 @@ function v34CheckItemFx() {
 /* ---------- 每次畫面更新後 ---------- */
 setInterval(() => {
   if (!S || S.status !== "playing" || !board3d) return;
-  try { v34BindBoardTaps(); v34UpdateStepPreview(); v34UpdateItemPrompt(); } catch (e) {}
+  try { v34BindBoardTaps(); v34UpdateItemPrompt(); } catch (e) {}
 }, 250);
 
 function v34AfterRender() {
@@ -9106,7 +9060,6 @@ function v34AfterRender() {
     $("tic-mine").classList.toggle("hidden", !mined);
   }
   if (S.phase !== "turn_ready" && V34.inspectIdx >= 0) closeTileInspect();
-  v34UpdateStepPreview();
   v34UpdateItemPrompt();
   v34CheckItemFx();
   v34SaveSession();
