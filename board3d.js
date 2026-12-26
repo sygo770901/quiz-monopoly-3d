@@ -6,7 +6,12 @@ const SIDE_LEN = 10;
 const HALF_SIDE = 5;
 const TILE_STEP = 2.25;
 const BOARD_Y = 0.22;
-const FEVER_HALO_Y = 1.92; // v10: 狂熱光環高度（棋子頭頂上方）
+const FEVER_HALO_Y = 1.92;
+const START_ARCH_BACK = 1.7; // v36：起點拱門往外移的距離
+const PAWN_GROUND_Y = BOARD_Y + 0.19;
+const PAWN_FOOT = 0.04; // 模型腳底相對 group 原點的高度
+// v36：各動物頭頂高度（相對 group 原點；上面那隻的腳底 0.04 要剛好踩在這個高度）
+const PAWN_HEAD_TOP = { cat: 1.028, fox: 1.042, bunny: 1.154, pig: 1.174, penguin: 1.176, dog: 1.191, polar: 0.801, panda: 1.17 };
 const MODEL_ROOT = "assets/models/";
 
 export const PAWN_SHAPES = [
@@ -1103,7 +1108,9 @@ export class PartyBoard3D {
     const crown = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), goldMat);
     crown.position.set(0, 2.26, 0.88);
     [p1, p2, bar, crown].forEach((m) => { m.castShadow = true; g.add(m); });
-    g.position.set(x, 0, z);
+    // v36：起點開局 8 隻疊疊樂，拱門往外側（+Z）退到格子外緣，讓整疊站在拱門前方不被穿過
+    g.position.set(x, 0, z + START_ARCH_BACK);
+    this.startArch = g;
     this.scene.add(g);
   }
 
@@ -2156,7 +2163,8 @@ export class PartyBoard3D {
     this.scene.add(g);
     const faceYaw = tileForwardYaw(0);
     g.rotation.y = faceYaw;
-    return { group: g, ring, shield, feverAura, feverSparks: sparks, tile: 0, idx, shape: resolved, colorNum, animating: false, bodyGroup, usingGlb: false, faceYaw };
+    this.stackSeq = (this.stackSeq || 0) + 1;
+    return { stackOrder: this.stackSeq, stackTile: 0, group: g, ring, shield, feverAura, feverSparks: sparks, tile: 0, idx, shape: resolved, colorNum, animating: false, bodyGroup, usingGlb: false, faceYaw };
   }
 
   _attachPawnModel(group, fallbackBody, shapeId) {
@@ -2174,6 +2182,7 @@ export class PartyBoard3D {
         rec.bodyGroup = model;
         rec.usingGlb = true;
       }
+      this._layoutStaticPawns(); // v36：模型載入後頭頂高度才確定，重新計算疊疊樂高度
       this.artStatus.loaded.push(spec.file);
     }).catch(() => {
       this.artStatus.failed.push(spec.file);
@@ -2185,8 +2194,7 @@ export class PartyBoard3D {
     if (!rec || rec.animating) return;
     rec.animating = true;
     rec.tile = tile;
-    const p = tileGridPos(tile);
-    rec.group.position.set(p.x, BOARD_Y + 0.19, p.z);
+    // v36：不再瞬間拉回地面中央，保留目前疊疊樂位置，起跳時從這裡出發
   }
 
   releasePawn(playerId) {
@@ -2244,7 +2252,9 @@ export class PartyBoard3D {
       rec.shield.visible = !!p.shield;
       if (rec.feverAura) rec.feverAura.visible = (p.streak || 0) >= 3;
       if (!rec.animating) {
-        rec.tile = p.pos || 0;
+        const nt = p.pos || 0;
+        if (rec.tile !== nt) { this.stackSeq = (this.stackSeq || 0) + 1; rec.stackOrder = this.stackSeq; }
+        rec.tile = nt;
         if (rec.faceYaw == null) rec.faceYaw = tileForwardYaw(rec.tile);
       }
     });
@@ -2260,6 +2270,29 @@ export class PartyBoard3D {
     this._layoutStaticPawns();
   }
 
+  _headTop(rec) {
+    if (rec.usingGlb && PAWN_HEAD_TOP[rec.shape] != null) return PAWN_HEAD_TOP[rec.shape];
+    return 1.2;
+  }
+
+  // v36：算出某格目前疊疊樂的順序（下面 -> 上面），不含正在移動的棋子
+  _stackList(tileIdx, excludeId) {
+    const list = [];
+    for (const [id, rec] of this.pawns.entries()) {
+      if (rec.animating || id === excludeId) continue;
+      if (rec.tile === tileIdx) list.push(rec);
+    }
+    list.sort((a, b) => (a.stackOrder || 0) - (b.stackOrder || 0));
+    return list;
+  }
+
+  // 新落地的棋子要站的高度（疊在該格現有棋子頭頂）
+  _landingY(tileIdx, moverId) {
+    let y = PAWN_GROUND_Y;
+    for (const rec of this._stackList(tileIdx, moverId)) y += this._headTop(rec) - PAWN_FOOT;
+    return y;
+  }
+
   _layoutStaticPawns() {
     const byTile = new Map();
     for (const rec of this.pawns.values()) {
@@ -2269,19 +2302,47 @@ export class PartyBoard3D {
     }
     for (const [tileIdx, list] of byTile.entries()) {
       const base = tileGridPos(tileIdx);
-      list.forEach((rec, i) => {
-        const ang = (i / Math.max(1, list.length)) * Math.PI * 2 + 0.4;
-        const rad = list.length === 1 ? 0 : 0.46;
-        rec.group.position.set(
-          base.x + Math.cos(ang) * rad,
-          BOARD_Y + 0.19,
-          base.z + Math.sin(ang) * rad
-        );
+      list.sort((a, b) => (a.stackOrder || 0) - (b.stackOrder || 0));
+      let y = PAWN_GROUND_Y;
+      list.forEach((rec) => {
+        rec.stackLevel = Math.round((y - PAWN_GROUND_Y) * 1000) / 1000;
+        rec.layoutTarget = { x: base.x, y, z: base.z };
+        if (!rec.layoutPlaced) {
+          rec.layoutPlaced = true;
+          rec.group.position.set(base.x, y, base.z);
+        }
+        y += this._headTop(rec) - PAWN_FOOT;
         const restYaw = tileForwardYaw(tileIdx);
         if (rec.faceYaw == null) rec.faceYaw = restYaw;
         rec.group.rotation.y = rec.faceYaw;
       });
     }
+  }
+
+  // v36：沒在移動的棋子平滑滑向疊疊樂目標位置（補上空位、站上格子中央）
+  _settlePawns(dt) {
+    const k = 1 - Math.exp(-9 * dt);
+    for (const rec of this.pawns.values()) {
+      if (rec.animating || !rec.layoutTarget) continue;
+      const p = rec.group.position, t = rec.layoutTarget;
+      const dx = t.x - p.x, dy = t.y - p.y, dz = t.z - p.z;
+      if (Math.abs(dx) < 0.002 && Math.abs(dy) < 0.002 && Math.abs(dz) < 0.002) {
+        if (dx || dy || dz) p.set(t.x, t.y, t.z);
+        continue;
+      }
+      p.set(p.x + dx * k, p.y + dy * k, p.z + dz * k);
+    }
+  }
+
+  // 測試用：回傳每隻棋子的疊疊樂資訊
+  getStackInfo() {
+    const out = {};
+    for (const [id, rec] of this.pawns.entries()) {
+      out[id] = { shape: rec.shape, tile: rec.tile, order: rec.stackOrder, animating: !!rec.animating, usingGlb: !!rec.usingGlb,
+        pos: rec.group.position.toArray(), target: rec.layoutTarget ? [rec.layoutTarget.x, rec.layoutTarget.y, rec.layoutTarget.z] : null,
+        headTop: this._headTop(rec) };
+    }
+    return out;
   }
 
   _facePawnToward(rec, dx, dz, dt, snap) {
@@ -2684,21 +2745,27 @@ export class PartyBoard3D {
     const count = Math.abs(steps);
     let cur = fromTile;
     let stepIdx = 0;
+    // v36：從目前實際位置（可能疊在別隻頭上）起跳
+    let hopStart = rec.group.position.clone();
 
     return new Promise((resolve) => {
       const nextHop = () => {
         if (stepIdx >= count) {
           rec.animating = false;
           rec.tile = cur;
+          this.stackSeq = (this.stackSeq || 0) + 1;
+          rec.stackOrder = this.stackSeq; // 新來的站最上面
           this._layoutStaticPawns();
           this.highlightTile(cur);
           resolve();
           return;
         }
-        const startPos = tileGridPos(cur);
+        const startPos = hopStart.clone();
         cur = (cur + dir + TILE_COUNT) % TILE_COUNT;
         const endPos = tileGridPos(cur);
         stepIdx++;
+        const last = stepIdx >= count;
+        const endY = last ? this._landingY(cur, playerId) : PAWN_GROUND_Y;
         if (onHop) onHop(cur);
 
         let elapsed = 0;
@@ -2710,12 +2777,13 @@ export class PartyBoard3D {
           const t = Math.min(1, elapsed / hopDur);
           rec.group.position.set(
             THREE.MathUtils.lerp(startPos.x, endPos.x, t),
-            BOARD_Y + 0.19 + Math.sin(t * Math.PI) * 1.25,
+            THREE.MathUtils.lerp(startPos.y, endY, t) + Math.sin(t * Math.PI) * 1.25,
             THREE.MathUtils.lerp(startPos.z, endPos.z, t)
           );
           this._facePawnToward(rec, dx, dz, dt, false);
           if (t >= 1) {
             rec.tile = cur;
+            hopStart = rec.group.position.clone();
             this._facePawnToward(rec, dx, dz, dt, true);
             nextHop();
             return true;
@@ -2738,6 +2806,7 @@ export class PartyBoard3D {
     let elapsed = 0;
     const dur = 0.52;
     const startPos = rec.group.position.clone();
+    const destY = this._landingY(toTile, playerId);
 
     return new Promise((resolve) => {
       this.activeAnims.push((dt) => {
@@ -2745,7 +2814,7 @@ export class PartyBoard3D {
         const t = Math.min(1, elapsed / dur);
         rec.group.position.set(
           THREE.MathUtils.lerp(startPos.x, dest.x, t),
-          BOARD_Y + 0.19 + Math.sin(t * Math.PI) * 4.0,
+          THREE.MathUtils.lerp(startPos.y, destY, t) + Math.sin(t * Math.PI) * 4.0,
           THREE.MathUtils.lerp(startPos.z, dest.z, t)
         );
         rec.group.rotation.y = t * Math.PI * 4;
@@ -2753,6 +2822,8 @@ export class PartyBoard3D {
         if (t >= 1) {
           rec.animating = false;
           rec.tile = toTile;
+          this.stackSeq = (this.stackSeq || 0) + 1;
+          rec.stackOrder = this.stackSeq;
           rec.faceYaw = tileForwardYaw(toTile);
           rec.group.rotation.y = rec.faceYaw;
           this._layoutStaticPawns();
@@ -2785,6 +2856,17 @@ export class PartyBoard3D {
     };
   }
 
+  // v36：跟隨的棋子所在格疊得越高，鏡頭稍微抬高、拉遠，讓整疊都看得到
+  _stackCamLift(pawnPos) {
+    let top = 0;
+    for (const rec of this.pawns.values()) {
+      if (rec.animating) continue;
+      const dx = rec.group.position.x - pawnPos.x, dz = rec.group.position.z - pawnPos.z;
+      if (Math.hypot(dx, dz) < 1.2) top = Math.max(top, rec.group.position.y - PAWN_GROUND_Y);
+    }
+    return Math.max(0, top);
+  }
+
   _followParams(pawnPos) {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
@@ -2800,8 +2882,8 @@ export class PartyBoard3D {
     }
     return {
       pitch: isPortrait ? 0.86 : 0.76,
-      radius: isPortrait ? 21.5 : 15.8,
-      target: new THREE.Vector3(pawnPos.x * 0.90, 0.55, pawnPos.z * 0.90)
+      radius: (isPortrait ? 21.5 : 15.8) + this._stackCamLift(pawnPos) * (isPortrait ? 0.9 : 0.75),
+      target: new THREE.Vector3(pawnPos.x * 0.90, 0.55 + this._stackCamLift(pawnPos) * 0.55, pawnPos.z * 0.90)
     };
   }
 
@@ -3077,6 +3159,8 @@ export class PartyBoard3D {
       lp.mesh.position.y = BOARD_Y + (s - 1) * 0.6;
       if (k >= 1) { lp.mesh.scale.set(1, 1, 1); lp.mesh.position.y = BOARD_Y; this.landPulse = null; }
     }
+
+    this._settlePawns(animDt);
 
     // Step active animations
     if (this.activeAnims.length) {
