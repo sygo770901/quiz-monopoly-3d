@@ -168,13 +168,13 @@ const TW_FUN_PACKS = window.TW_FUN_PACKS || {
 const TILES = [
   // Side 0: #0..#9
   { type: "START",     short: "起點",     icon: "🏁", color: "#f59e0b", badge: "🎰拉霸" },
-  { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "7合1" },
+  { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "9合1" },
   { type: "ITEM",      short: "道具",     icon: "🎁", color: "#8b5cf6", badge: "抽卡" },
   { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#7c3aed", badge: "抽分類" },
   { type: "SOLO",      short: "獨享",     icon: "🎯", color: "#0ea5e9", badge: "個人" },
   { type: "CHANCE",    short: "命運",     icon: "🎴", color: "#f97316", badge: "事件" },
   { type: "DUEL",      short: "單挑PK",   icon: "⚔️", color: "#e11d48", badge: "1v1" },
-  { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "7合1" },
+  { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "9合1" },
   { type: "MINE_TILE", short: "佈雷站",   icon: "💥", color: "#475569", badge: "埋雷" },
   { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#ec4899", badge: "抽分類" },
   // Side 1: #10..#19
@@ -183,13 +183,13 @@ const TILES = [
   { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#4f46e5", badge: "抽分類" },
   { type: "BOMB",      short: "炸彈接力", icon: "💣", color: "#dc2626", badge: "6秒" },
   { type: "TRUST",     short: "信任大考驗", icon: "🤝", color: "#0d9488", badge: "合作" },
-  { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "7合1" },
+  { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "9合1" },
   { type: "DUEL",      short: "單挑PK",   icon: "⚔️", color: "#e11d48", badge: "1v1" },
   { type: "SOLO",      short: "獨享",     icon: "🎯", color: "#0ea5e9", badge: "個人" },
   { type: "BONUS",     short: "紅利",     icon: "💰", color: "#eab308", badge: "+120" },
   { type: "ITEM",      short: "道具",     icon: "🎁", color: "#8b5cf6", badge: "抽卡" },
   // Side 2: #20..#29
-  { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#db2777", badge: "7合1" },
+  { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#db2777", badge: "9合1" },
   { type: "CATEGORY",  short: "隨機分類", icon: "🎲", color: "#d97706", badge: "抽分類" },
   { type: "CHANCE",    short: "命運",     icon: "🎴", color: "#f97316", badge: "事件" },
   { type: "SOLO",      short: "獨享",     icon: "🎯", color: "#0ea5e9", badge: "個人" },
@@ -205,7 +205,7 @@ const TILES = [
   { type: "ITEM",      short: "道具",     icon: "🎁", color: "#8b5cf6", badge: "抽卡" },
   { type: "SOLO",      short: "獨享",     icon: "🎯", color: "#0ea5e9", badge: "個人" },
   { type: "BOMB",      short: "炸彈接力", icon: "💣", color: "#dc2626", badge: "6秒" },
-  { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "7合1" },
+  { type: "MINIGAME",  short: "小遊戲",   icon: "🎪", color: "#ec4899", badge: "9合1" },
   { type: "DUEL",      short: "單挑PK",   icon: "⚔️", color: "#e11d48", badge: "1v1" },
   { type: "TRUST",     short: "信任大考驗", icon: "🤝", color: "#0d9488", badge: "合作" },
   { type: "BONUS",     short: "紅利",     icon: "💰", color: "#eab308", badge: "+120" },
@@ -1268,6 +1268,12 @@ function onIntent(m) {
     hostMgMostLikelyVote(m.from, m.targetId);
   } else if (m.type === "mg_xmas_pick") {
     hostMgXmasPick(m.from, m.idx);
+  } else if (m.type === "mg_balloon_cashout") {
+    hostMgBalloonCashout(m.from);
+  } else if (m.type === "mg_mining_dig") {
+    hostMgMiningDig(m.from);
+  } else if (m.type === "mg_mining_escape") {
+    hostMgMiningEscape(m.from);
   } else if (m.type === "blindbox_bid") {
     hostBlindBoxBid(m.from);
   } else if (m.type === "minority_vote") {
@@ -2785,7 +2791,7 @@ function scheduleBotBombAnswerIfNeeded(playerId) {
 }
 
 
-/* ---------- v30 🎪 小遊戲格 7 合 1 引擎 ---------- */
+/* ---------- v43 🎪 小遊戲格 9 合 1 引擎 ---------- */
 const MEM_ICONS = ["🍕", "🐱", "🚀", "🎸", "🍩", "🐼", "⚽", "👑", "🌈", "🌵"];
 const RPS_META = {
   scissors: { id: "scissors", icon: "✌️", label: "剪刀" },
@@ -2794,7 +2800,16 @@ const RPS_META = {
 };
 const RPS_RESULT_MS = 4200;
 const RPS_KEYS = ["scissors", "rock", "paper"];
-const MG_KINDS = ["dice2", "memory", "rps", "minority", "unique_min", "most_likely", "xmas_grid"];
+const MG_KINDS = ["dice2", "memory", "rps", "minority", "unique_min", "most_likely", "xmas_grid", "balloon", "mining"];
+const BALLOON_MAX_MS = 11500;
+const BALLOON_POP_MIN_MS = 3500;
+const BALLOON_POP_MAX_MS = 10500;
+const BALLOON_RESULT_MS = 4800;
+const BALLOON_MAX_BASE_PTS = 300;
+const MINING_PLAY_MS = 15000;
+const MINING_RESULT_MS = 4800;
+const MINING_LAYER_PTS = 40;
+const MINING_RISKS = [0.08, 0.16, 0.26, 0.38, 0.52, 0.66, 0.78, 0.88];
 const UNIQUE_MIN_PICK_MS = 12000;
 const UNIQUE_MIN_RESULT_MS = 4800;
 const UNIQUE_MIN_WIN_PTS = 200;
@@ -2816,6 +2831,21 @@ let mgSecretMostLikelyVotes = {};  // 房主私有：誰最可能秘密投票
 let mostLikelyDeck = [];           // 房主私有：誰最可能題庫洗牌佇列
 let mgSecretXmasPicks = {};        // 房主私有：聖誕九宮格秘密選擇
 let mgSecretXmasBombs = [];        // 房主私有：聖誕九宮格炸彈格索引（2 顆）
+let mgSecretBalloonPopMs = 0;      // 房主私有：氣球膽小鬼秘密爆點（毫秒）
+let mgSecretBalloonStartedAt = 0;  // 房主私有：氣球開始充氣時間戳
+let mgBalloonPopTimer = null;      // 房主私有：氣球引爆計時器
+let forcedBalloonPopMs = null;     // 僅 debug=1 測試用
+let forcedMiningRolls = null;      // 僅 debug=1 測試用
+
+function calcBalloonPts(elapsedMs, sprintMult) {
+  const sec = Math.max(0, (Number(elapsedMs) || 0) / 1000);
+  const base = Math.min(BALLOON_MAX_BASE_PTS, Math.round((20 + sec * 28) / 5) * 5);
+  return Math.round(base * (sprintMult || 1));
+}
+function clearBalloonPopTimer() {
+  if (mgBalloonPopTimer) clearTimeout(mgBalloonPopTimer);
+  mgBalloonPopTimer = null;
+}
 
 function shuffleArr(arr) {
   const a = arr.slice();
@@ -2849,6 +2879,8 @@ function hostStartMinigame(playerId) {
   else if (kind === "rps") hostStartMgRps(playerId);
   else if (kind === "unique_min") hostStartMgUniqueMin(playerId);
   else if (kind === "most_likely") hostStartMgMostLikely(playerId);
+  else if (kind === "balloon") hostStartMgBalloon(playerId);
+  else if (kind === "mining") hostStartMgMining(playerId);
   else hostStartMgXmasGrid(playerId);
 }
 
@@ -2863,6 +2895,9 @@ function hostFinishMinigame() {
   mgSecretMostLikelyVotes = {};
   mgSecretXmasPicks = {};
   mgSecretXmasBombs = [];
+  clearBalloonPopTimer();
+  mgSecretBalloonPopMs = 0;
+  mgSecretBalloonStartedAt = 0;
   if (checkImmediateScoreEnd()) return;
   hostEndTurn();
 }
@@ -3669,6 +3704,237 @@ function hostMgXmasFinish(expectedSeq) {
   extraNotes.forEach((n) => appendSkillNote(n, { inlineOnly: true }));
   pushState();
   setHostTimer(XMAS_GRID_RESULT_MS, hostFinishMinigame);
+}
+
+/* --- 8. 🎈 氣球膽小鬼（全場共用氣球自動充氣・見好就收） --- */
+function hostStartMgBalloon(starterId) {
+  const seq = S.mgSeq;
+  clearBalloonPopTimer();
+  if (DEBUG && forcedBalloonPopMs != null && Number.isFinite(Number(forcedBalloonPopMs))) {
+    mgSecretBalloonPopMs = Math.max(400, Math.min(BALLOON_MAX_MS - 100, Math.floor(Number(forcedBalloonPopMs))));
+    forcedBalloonPopMs = null;
+  } else {
+    mgSecretBalloonPopMs = BALLOON_POP_MIN_MS + Math.floor(Math.random() * (BALLOON_POP_MAX_MS - BALLOON_POP_MIN_MS));
+  }
+  mgSecretBalloonStartedAt = Date.now();
+  const sprintMult = sprintTag() ? LAST_SPRINT_MULT : 1;
+  S.mg = {
+    seq,
+    kind: "balloon",
+    sub: "balloon_inflate",
+    starterId,
+    dur: BALLOON_MAX_MS,
+    remain: BALLOON_MAX_MS,
+    sprintMult,
+    sprintBoosted: !!sprintTag(),
+    maxPts: Math.round(BALLOON_MAX_BASE_PTS * sprintMult),
+    popped: false,
+    popElapsedMs: 0,
+    popPts: 0,
+    cashed: {},
+    results: {}
+  };
+  setBanner("🎈 小遊戲：氣球膽小鬼！氣球越吹越大、獎金一直跳，隨時按「見好就收」，爆掉本局 0 分！");
+  setHostTimer(BALLOON_MAX_MS, () => hostMgBalloonFinish(seq, true));
+  mgBalloonPopTimer = setTimeout(() => {
+    mgBalloonPopTimer = null;
+    hostMgBalloonFinish(seq, true);
+  }, mgSecretBalloonPopMs);
+  pushState();
+  if (!debugHoldMgBots) {
+    S.roster.filter((r) => r.isBot).forEach((bot) => {
+      const delay = 2200 + Math.floor(Math.random() * 7000);
+      addBotTimer(delay, () => hostMgBalloonCashout(bot.id));
+    });
+  }
+}
+
+function hostMgBalloonCashout(playerId) {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "balloon" || S.mg.sub !== "balloon_inflate") return;
+  if (!rosterP(playerId) || S.mg.cashed[playerId]) return;
+  const elapsedMs = Math.max(0, Date.now() - mgSecretBalloonStartedAt);
+  if (elapsedMs >= mgSecretBalloonPopMs) return;
+  const pts = calcBalloonPts(elapsedMs, S.mg.sprintMult);
+  S.mg.cashed[playerId] = { pts, elapsedMs };
+  if (S.roster.every((r) => !!S.mg.cashed[r.id])) {
+    const seq = S.mg.seq;
+    clearBalloonPopTimer();
+    pushState();
+    setHostTimer(450, () => hostMgBalloonFinish(seq, false));
+  } else {
+    pushState();
+  }
+}
+
+function hostMgBalloonFinish(expectedSeq, didPop) {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "balloon" || S.mg.sub !== "balloon_inflate") return;
+  if (expectedSeq && S.mg.seq !== expectedSeq) return;
+  clearBalloonPopTimer();
+  stopHostTimer();
+  clearBotTimers();
+  const elapsedMs = Math.max(0, Date.now() - mgSecretBalloonStartedAt);
+  const popPts = calcBalloonPts(elapsedMs, S.mg.sprintMult);
+  const results = {};
+  const cashedNames = [];
+  const poppedNames = [];
+  S.roster.forEach((r) => {
+    const c = S.mg.cashed[r.id];
+    if (c) {
+      r.score += c.pts;
+      results[r.id] = { status: "cashed", delta: c.pts, note: "安全下車" };
+      cashedNames.push(r.name + "(+" + c.pts + ")");
+    } else {
+      results[r.id] = { status: "popped", delta: 0, note: "💥 爆掉 0 分" };
+      poppedNames.push(r.name);
+    }
+  });
+  S.mg.sub = "balloon_result";
+  S.mg.popped = !!didPop;
+  S.mg.popElapsedMs = elapsedMs;
+  S.mg.popPts = popPts;
+  S.mg.results = results;
+  S.mg.dur = BALLOON_RESULT_MS;
+  S.mg.remain = BALLOON_RESULT_MS;
+  if (didPop) {
+    setBanner("💥 氣球爆了！安全下車：" + (cashedNames.length ? cashedNames.join("、") : "無") + (poppedNames.length ? "｜爆掉 0 分：" + poppedNames.join("、") : ""));
+  } else {
+    setBanner("🎉 氣球膽小鬼全員安全下車！" + cashedNames.join("、"));
+  }
+  setHostTimer(BALLOON_RESULT_MS, hostFinishMinigame);
+  pushState();
+}
+
+/* --- 9. ⛏️ 貪心挖礦（各自往深層挖寶石・塌方風險遞增） --- */
+function hostStartMgMining(starterId) {
+  const seq = S.mgSeq;
+  const stepPts = sprintBoost(MINING_LAYER_PTS);
+  const players = {};
+  S.roster.forEach((r) => {
+    players[r.id] = { depth: 0, haul: 0, status: "digging", lastMsg: "準備開挖！第 1 層風險只有 8%", actionSeq: 0 };
+  });
+  S.mg = {
+    seq,
+    kind: "mining",
+    sub: "mining_dig",
+    starterId,
+    dur: MINING_PLAY_MS,
+    remain: MINING_PLAY_MS,
+    stepPts,
+    sprintBoosted: !!sprintTag(),
+    risks: MINING_RISKS.slice(),
+    players,
+    results: {}
+  };
+  setBanner("⛏️ 小遊戲：貪心挖礦！15 秒內決定挖多深，越深塌方機率越高，見好就收帶走寶石！");
+  setHostTimer(MINING_PLAY_MS, () => hostMgMiningFinish(seq));
+  pushState();
+  if (!debugHoldMgBots) {
+    S.roster.filter((r) => r.isBot).forEach((bot) => {
+      const targetDepth = 2 + Math.floor(Math.random() * 4);
+      const stepBot = () => {
+        if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "mining" || S.mg.sub !== "mining_dig" || S.mg.seq !== seq) return;
+        const ps = S.mg.players[bot.id];
+        if (!ps || ps.status !== "digging") return;
+        if (ps.depth >= targetDepth) {
+          hostMgMiningEscape(bot.id);
+          return;
+        }
+        hostMgMiningDig(bot.id);
+        const after = S.mg && S.mg.players && S.mg.players[bot.id];
+        if (after && after.status === "digging") {
+          const nextDelay = 1100 + Math.floor(Math.random() * 450);
+          addBotTimer(nextDelay, stepBot);
+        }
+      };
+      const firstDelay = 900 + Math.floor(Math.random() * 800);
+      addBotTimer(firstDelay, stepBot);
+    });
+  }
+}
+
+function hostMgMiningDig(playerId) {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "mining" || S.mg.sub !== "mining_dig") return;
+  const ps = S.mg.players && S.mg.players[playerId];
+  if (!ps || ps.status !== "digging" || ps.depth >= MINING_RISKS.length) return;
+  const risk = MINING_RISKS[ps.depth];
+  const roll = (DEBUG && Array.isArray(forcedMiningRolls) && forcedMiningRolls.length > 0)
+    ? Number(forcedMiningRolls.shift())
+    : Math.random();
+  ps.actionSeq = (ps.actionSeq || 0) + 1;
+  if (roll < risk) {
+    ps.haul = 0;
+    ps.status = "collapsed";
+    ps.lastMsg = "🪨 轟隆！礦坑塌方，本局 0 分！";
+  } else {
+    ps.depth += 1;
+    ps.haul += S.mg.stepPts;
+    if (ps.depth >= MINING_RISKS.length) {
+      ps.status = "escaped";
+      ps.lastMsg = "👑 挖穿第 8 層大寶藏！安全帶走 +" + ps.haul + " 分！";
+    } else {
+      ps.lastMsg = "💎 挖到寶石！+" + S.mg.stepPts + " 分（目前 +" + ps.haul + " 分）";
+    }
+  }
+  if (S.roster.every((r) => S.mg.players[r.id] && S.mg.players[r.id].status !== "digging")) {
+    const seq = S.mg.seq;
+    pushState();
+    setHostTimer(550, () => hostMgMiningFinish(seq));
+  } else {
+    pushState();
+  }
+}
+
+function hostMgMiningEscape(playerId) {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "mining" || S.mg.sub !== "mining_dig") return;
+  const ps = S.mg.players && S.mg.players[playerId];
+  if (!ps || ps.status !== "digging" || ps.depth < 1) return;
+  ps.status = "escaped";
+  ps.actionSeq = (ps.actionSeq || 0) + 1;
+  ps.lastMsg = "💰 抱著寶石安全逃出！帶走 +" + ps.haul + " 分";
+  if (S.roster.every((r) => S.mg.players[r.id] && S.mg.players[r.id].status !== "digging")) {
+    const seq = S.mg.seq;
+    pushState();
+    setHostTimer(550, () => hostMgMiningFinish(seq));
+  } else {
+    pushState();
+  }
+}
+
+function hostMgMiningFinish(expectedSeq) {
+  if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "mining" || S.mg.sub !== "mining_dig") return;
+  if (expectedSeq && S.mg.seq !== expectedSeq) return;
+  stopHostTimer();
+  clearBotTimers();
+  const results = {};
+  const escapedNames = [];
+  const collapsedNames = [];
+  S.roster.forEach((r) => {
+    const ps = S.mg.players[r.id] || { depth: 0, haul: 0, status: "digging" };
+    if (ps.status === "collapsed") {
+      results[r.id] = { status: "collapsed", depth: ps.depth, delta: 0, note: "🪨 塌方 0 分" };
+      collapsedNames.push(r.name);
+    } else if (ps.haul > 0) {
+      const timedOut = ps.status === "digging";
+      ps.status = "escaped";
+      r.score += ps.haul;
+      results[r.id] = {
+        status: "escaped",
+        depth: ps.depth,
+        delta: ps.haul,
+        note: timedOut ? "⏰ 第 " + ps.depth + " 層安全帶走" : "第 " + ps.depth + " 層安全逃出"
+      };
+      escapedNames.push(r.name + "(+" + ps.haul + ")");
+    } else {
+      results[r.id] = { status: "none", depth: 0, delta: 0, note: "未開挖 0 分" };
+    }
+  });
+  S.mg.sub = "mining_result";
+  S.mg.results = results;
+  S.mg.dur = MINING_RESULT_MS;
+  S.mg.remain = MINING_RESULT_MS;
+  setBanner("⛏️ 貪心挖礦結算！帶走寶石：" + (escapedNames.length ? escapedNames.join("、") : "無") + (collapsedNames.length ? "｜塌方 0 分：" + collapsedNames.join("、") : ""));
+  setHostTimer(MINING_RESULT_MS, hostFinishMinigame);
+  pushState();
 }
 
 function hostTriggerChance(p, chainDepth) {
@@ -5183,7 +5449,7 @@ function tileNext(t) {
   if (t.type === "TRUST") return "找隊友合作答題，再秘密平分或獨吞！";
   if (t.type === "MINE_TILE") return "在這裡埋下地雷！";
   if (t.type === "BONUS") return "直接領取紅利分數！";
-  if (t.type === "MINIGAME") return "隨機挑戰 7 合 1 派對小遊戲！";
+  if (t.type === "MINIGAME") return "隨機挑戰 9 合 1 派對小遊戲！";
   return "抽一張命運卡！";
 }
 
@@ -7514,6 +7780,223 @@ function renderMinigameModal() {
     }
     return;
   }
+
+  if (mg.kind === "balloon") {
+    badgeEl.textContent = "🎈 氣球膽小鬼" + (mg.sprintBoosted ? " 🔥×1.5" : "");
+    if (mg.sub === "balloon_inflate") {
+      titleEl.textContent = "氣球越吹越大！什麼時候收手？";
+      subEl.textContent = "按「見好就收」立刻把目前獎金入袋，爆掉本局 0 分（不倒扣）！";
+      const myCashed = me ? mg.cashed[myId] : null;
+      const stageKey = mg.seq + ":balloon_inflate";
+      if (bodyEl.dataset.balloonKey !== stageKey) {
+        bodyEl.dataset.balloonKey = stageKey;
+        bodyEl.innerHTML =
+          '<div class="mg-balloon-stage" id="mg-balloon-stage">' +
+            '<div class="mg-balloon-wrap">' +
+              '<div class="mg-balloon-orb" id="mg-balloon-orb">🎈</div>' +
+              '<div class="mg-balloon-string"></div>' +
+            "</div>" +
+            '<div class="mg-balloon-pts" id="mg-balloon-pts">+20 分</div>' +
+            '<div class="mg-balloon-hint" id="mg-balloon-hint">充氣中… 隨時可能爆炸！</div>' +
+          "</div>" +
+          '<div id="mg-balloon-action"></div>' +
+          '<div class="mg-chip-list" id="mg-balloon-chips"></div>';
+      }
+      const actEl = $("mg-balloon-action");
+      if (actEl) {
+        if (!me) {
+          actEl.innerHTML = '<div class="mg-waiting">👀 觀戰中，看誰撐到最後！</div>';
+        } else if (myCashed) {
+          actEl.innerHTML = '<div class="mg-cashed-banner">✅ 你已安全下車！鎖定 +' + myCashed.pts + " 分</div>";
+        } else if (!$("btn-mg-cashout")) {
+          actEl.innerHTML = '<button type="button" class="mg-cashout-btn" id="btn-mg-cashout">💰 見好就收！（拿走 +20 分）</button>';
+          $("btn-mg-cashout").addEventListener("click", () => {
+            const btn = $("btn-mg-cashout");
+            if (btn) btn.disabled = true;
+            if (window.QM_SFX && window.QM_SFX.cashOut) window.QM_SFX.cashOut();
+            sendIntent({ type: "mg_balloon_cashout" });
+          });
+        }
+      }
+      const chipsEl = $("mg-balloon-chips");
+      if (chipsEl) {
+        chipsEl.innerHTML = S.roster.map((r) => {
+          const c = mg.cashed[r.id];
+          return '<span class="mg-chip' + (c ? " done" : "") + '">' + esc(r.av + " " + r.name) +
+            (c ? " · +" + c.pts + "分 安全下車" : " · 還在撐…") + "</span>";
+        }).join("");
+      }
+      updateBalloonVisual();
+    } else {
+      bodyEl.dataset.balloonKey = "";
+      if (L.lastBalloonResultSeq !== mg.seq) {
+        L.lastBalloonResultSeq = mg.seq;
+        if (mg.popped) {
+          if (window.QM_SFX && window.QM_SFX.balloonPop) window.QM_SFX.balloonPop();
+        } else if (window.QM_SFX && window.QM_SFX.good) {
+          window.QM_SFX.good();
+        }
+      }
+      titleEl.textContent = mg.popped ? "💥 碰！氣球爆了！" : "🎉 全員安全下車！";
+      subEl.textContent = mg.popped
+        ? "氣球在 +" + (mg.popPts || 0) + " 分時爆炸，沒收手的人本局 0 分（不倒扣）"
+        : "大家都在爆炸前成功落袋為安！";
+      const sorted = S.roster.slice().sort((a, b) => ((mg.results[b.id]?.delta || 0) - (mg.results[a.id]?.delta || 0)));
+      let html = '<div class="mg-balloon-stage' + (mg.popped ? " popped" : "") + '">' +
+        '<div class="mg-balloon-boom">' + (mg.popped ? "💥" : "🎈") + "</div>" +
+        '<div class="mg-balloon-pts">' + (mg.popped ? "💥 碰！氣球爆了！" : "🎉 完美收手！") + "</div>" +
+        '<div class="mg-balloon-hint">' + (mg.popped ? "爆點獎金：+" + (mg.popPts || 0) + " 分" : "全員皆獲得安全獎金") + "</div>" +
+      "</div>";
+      html += '<div class="mg-result-list">' + sorted.map((r) => {
+        const res = (mg.results && mg.results[r.id]) || { status: "popped", delta: 0, note: "💥 爆掉 0 分" };
+        const isWin = res.delta > 0;
+        const tagCls = isWin ? "win" : "dup";
+        return '<div class="mg-res-row' + (isWin ? " winner" : "") + '">' +
+          '<div class="mg-res-left"><span>' + esc(r.av) + '</span><span class="mg-res-name">' + esc(r.name) + "</span></div>" +
+          '<div class="mg-res-right"><span class="mg-tag-pill ' + tagCls + '">' + esc(res.note) + '</span>' +
+          '<span class="mg-delta' + (isWin ? "" : " zero") + '">' + (isWin ? "+" + res.delta : "0") + "</span></div></div>";
+      }).join("") + "</div>";
+      bodyEl.innerHTML = html;
+    }
+    return;
+  }
+
+  if (mg.kind === "mining") {
+    badgeEl.textContent = "⛏️ 貪心挖礦" + (mg.sprintBoosted ? " 🔥×1.5" : "");
+    if (mg.sub === "mining_dig") {
+      titleEl.textContent = "決定你要挖多深！";
+      subEl.textContent = "每層 +" + mg.stepPts + " 分，越深塌方機率越高；塌方本局 0 分（時間到會安全帶走）";
+      const myPs = (me && mg.players && mg.players[myId]) ? mg.players[myId] : null;
+      if (myPs) {
+        const mKey = mg.seq + ":" + (myPs.actionSeq || 0);
+        if (myPs.actionSeq > 0 && L.lastMiningActionKey !== mKey) {
+          L.lastMiningActionKey = mKey;
+          if (myPs.status === "collapsed") {
+            if (window.QM_SFX && window.QM_SFX.mineCollapse) window.QM_SFX.mineCollapse();
+          } else if (myPs.status === "escaped") {
+            if (window.QM_SFX && window.QM_SFX.cashOut) window.QM_SFX.cashOut();
+          } else if (window.QM_SFX && window.QM_SFX.mineDig) {
+            window.QM_SFX.mineDig();
+          }
+        }
+      }
+      const risks = mg.risks || MINING_RISKS;
+      const depth = myPs ? myPs.depth : 0;
+      const haul = myPs ? myPs.haul : 0;
+      const status = myPs ? myPs.status : "digging";
+      const nextRiskPct = depth < risks.length ? Math.round(risks[depth] * 100) : 0;
+      const cardCls = "mg-mining-card" + (status === "collapsed" ? " collapsed" : (status === "escaped" ? " escaped" : ""));
+      let pipsHtml = "";
+      for (let i = 0; i < risks.length; i++) {
+        const cls = (status === "collapsed" && i === depth) ? " boom" : (i < depth ? " dug" : "");
+        pipsHtml += '<span class="mg-mining-pip' + cls + '"></span>';
+      }
+      let html = '<div class="' + cardCls + '">' +
+        '<div class="mg-mining-top">' +
+          '<span class="mg-mining-depth">⛏️ 第 ' + depth + " / " + risks.length + " 層</span>" +
+          (status === "digging" && depth < risks.length
+            ? '<span class="mg-mining-risk' + (nextRiskPct >= 38 ? " high" : "") + '">下一層塌方機率 ' + nextRiskPct + "%</span>"
+            : '<span class="mg-mining-risk' + (status === "collapsed" ? " high" : "") + '">' + (status === "collapsed" ? "🪨 已塌方" : "✅ 已逃出") + "</span>") +
+        "</div>" +
+        '<div class="mg-mining-haul">💎 +' + haul + " 分</div>" +
+        '<div class="mg-mining-layers">' + pipsHtml + "</div>" +
+        '<div class="mg-mining-feedback">' + esc(myPs ? myPs.lastMsg : "👀 觀戰中") + "</div>" +
+      "</div>";
+      if (me && status === "digging") {
+        html += '<div class="mg-mining-actions">' +
+          '<button type="button" class="mg-dig-btn" id="btn-mg-dig">⛏️ 再挖一層（+' + mg.stepPts + " 分）</button>" +
+          '<button type="button" class="mg-escape-btn" id="btn-mg-escape"' + (depth === 0 ? " disabled" : "") + ">💰 抱著寶石逃出！（帶走 +" + haul + " 分）</button>" +
+        "</div>";
+      } else if (me && status === "escaped") {
+        html += '<div class="mg-cashed-banner">✅ 成功逃出礦坑！已安全鎖定 +' + haul + " 分</div>";
+      } else if (me && status === "collapsed") {
+        html += '<div class="mg-waiting">🪨 礦坑塌方了，本局 0 分（不倒扣原本分數），等待其他人…</div>';
+      } else {
+        html += '<div class="mg-waiting">👀 觀戰中，看誰最敢往深處挖！</div>';
+      }
+      html += '<div class="mg-chip-list">' + S.roster.map((r) => {
+        const ps = (mg.players && mg.players[r.id]) || { depth: 0, haul: 0, status: "digging" };
+        if (ps.status === "escaped") {
+          return '<span class="mg-chip done">' + esc(r.av + " " + r.name) + " · 安全帶走 +" + ps.haul + "分</span>";
+        }
+        if (ps.status === "collapsed") {
+          return '<span class="mg-chip danger">' + esc(r.av + " " + r.name) + " · 塌方 0分</span>";
+        }
+        return '<span class="mg-chip">' + esc(r.av + " " + r.name) + (ps.depth > 0 ? " · 第" + ps.depth + "層 挖礦中" : " · 準備開挖") + "</span>";
+      }).join("") + "</div>";
+      bodyEl.innerHTML = html;
+      const digBtn = $("btn-mg-dig");
+      if (digBtn) {
+        digBtn.addEventListener("click", () => {
+          digBtn.disabled = true;
+          sendIntent({ type: "mg_mining_dig" });
+        });
+      }
+      const escBtn = $("btn-mg-escape");
+      if (escBtn) {
+        escBtn.addEventListener("click", () => {
+          escBtn.disabled = true;
+          sendIntent({ type: "mg_mining_escape" });
+        });
+      }
+    } else {
+      if (L.lastMiningResultSeq !== mg.seq) {
+        L.lastMiningResultSeq = mg.seq;
+        if (window.QM_SFX && window.QM_SFX.good) window.QM_SFX.good();
+      }
+      titleEl.textContent = "💎 貪心挖礦大結算！";
+      subEl.textContent = "看看誰滿載而歸、誰貪心遇上礦坑塌方！";
+      const sorted = S.roster.slice().sort((a, b) => ((mg.results[b.id]?.delta || 0) - (mg.results[a.id]?.delta || 0)));
+      const top = sorted[0];
+      const topDelta = top && mg.results[top.id] ? mg.results[top.id].delta : 0;
+      let html = topDelta > 0
+        ? '<div class="mg-winner-banner">💎 挖礦王：' + esc(top.av + " " + top.name) + " 帶走 +" + topDelta + " 分！</div>"
+        : '<div class="mg-winner-banner">🪨 本局無人帶走寶石，下次見好就收！</div>';
+      html += '<div class="mg-result-list">' + sorted.map((r) => {
+        const res = (mg.results && mg.results[r.id]) || { status: "none", depth: 0, delta: 0, note: "0 分" };
+        const isWin = res.delta > 0;
+        const tagCls = isWin ? "win" : "dup";
+        return '<div class="mg-res-row' + (isWin ? " winner" : "") + '">' +
+          '<div class="mg-res-left"><span>' + esc(r.av) + '</span><span class="mg-res-name">' + esc(r.name) + "</span></div>" +
+          '<div class="mg-res-right"><span class="mg-tag-pill ' + tagCls + '">' + esc(res.note) + '</span>' +
+          '<span class="mg-delta' + (isWin ? "" : " zero") + '">' + (isWin ? "+" + res.delta : "0") + "</span></div></div>";
+      }).join("") + "</div>";
+      bodyEl.innerHTML = html;
+    }
+    return;
+  }
+}
+
+function updateBalloonVisual() {
+  if (!S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "balloon" || S.mg.sub !== "balloon_inflate") return;
+  const rem = Math.max(0, L.deadline - Date.now());
+  const dur = L.dur || BALLOON_MAX_MS;
+  const elapsedMs = Math.max(0, dur - rem);
+  const pts = calcBalloonPts(elapsedMs, S.mg.sprintMult);
+  const ratio = Math.min(1, elapsedMs / 10000);
+  const orb = $("mg-balloon-orb");
+  if (orb) {
+    const scale = (0.78 + ratio * 0.62).toFixed(3);
+    orb.style.transform = "scale(" + scale + ")";
+    orb.textContent = "+" + pts;
+    orb.classList.remove("lvl-2", "lvl-3", "lvl-4");
+    if (ratio >= 0.72) orb.classList.add("lvl-4");
+    else if (ratio >= 0.48) orb.classList.add("lvl-3");
+    else if (ratio >= 0.24) orb.classList.add("lvl-2");
+  }
+  const ptsEl = $("mg-balloon-pts");
+  if (ptsEl) ptsEl.textContent = "+" + pts + " 分";
+  const hintEl = $("mg-balloon-hint");
+  if (hintEl) {
+    if (ratio >= 0.72) hintEl.textContent = "⚠️ 快撐不住了！！隨時要爆了！";
+    else if (ratio >= 0.48) hintEl.textContent = "🔥 氣球越脹越紅… 敢再撐一秒嗎？";
+    else if (ratio >= 0.24) hintEl.textContent = "💨 持續充氣中，獎金快速上升！";
+    else hintEl.textContent = "🎈 充氣中… 隨時按見好就收！";
+  }
+  const btn = $("btn-mg-cashout");
+  if (btn && !btn.disabled) {
+    btn.textContent = "💰 見好就收！（拿走 +" + pts + " 分）";
+  }
 }
 
 /* ---------- v14: 神秘盲盒競標 Modal ---------- */
@@ -8004,7 +8487,10 @@ setInterval(() => {
   } else if (S.phase === "minigame" && S.mg) {
     $("mg-timer-num").textContent = String(sec);
     $("mg-timer-fill").style.width = pct + "%";
-    const isResult = S.mg.sub === "dice2_result" || S.mg.sub === "mem_result" || S.mg.sub === "rps_result";
+    if (S.mg.kind === "balloon" && S.mg.sub === "balloon_inflate") {
+      updateBalloonVisual();
+    }
+    const isResult = /_result$/.test(String(S.mg.sub || ""));
     if (!isResult && sec <= 3 && sec > 0 && sec !== L.lastTickSec) {
       L.lastTickSec = sec;
       window.QM_SFX.tick();
@@ -8511,6 +8997,11 @@ if (DEBUG) {
     mgMostLikelyFinish: () => { if (DEBUG && isHost() && S && S.mg) hostMgMostLikelyFinish(S.mg.seq); },
     mgXmasPick: (playerId, idx) => { if (DEBUG && isHost()) hostMgXmasPick(playerId || myId, idx); },
     mgXmasFinish: () => { if (DEBUG && isHost() && S && S.mg) hostMgXmasFinish(S.mg.seq); },
+    forceBalloonPopMs: (ms) => { if (DEBUG && isHost()) forcedBalloonPopMs = ms == null ? null : Number(ms); },
+    mgBalloonCashout: (playerId) => { if (DEBUG && isHost()) hostMgBalloonCashout(playerId || myId); },
+    forceMiningRolls: (arr) => { if (DEBUG && isHost()) forcedMiningRolls = Array.isArray(arr) ? arr.slice() : null; },
+    mgMiningDig: (playerId) => { if (DEBUG && isHost()) hostMgMiningDig(playerId || myId); },
+    mgMiningEscape: (playerId) => { if (DEBUG && isHost()) hostMgMiningEscape(playerId || myId); },
     getLastMgKind: () => (S ? S.lastMgKind : ""),
     forceSlotStart: (playerId) => {
       if (!DEBUG || !isHost() || !S || S.status !== "playing") return false;
@@ -8641,7 +9132,7 @@ function renderBattleLog() {
 /* ---------- 規則圖鑑內容（直接讀遊戲目前的格子、道具、技能資料） ---------- */
 const TILE_GUIDE_DESC = {
   START: "經過或停在起點時，會玩一次歡樂拉霸機，有機會加分、拿道具，拉到炸彈三連會扣分。",
-  MINIGAME: "隨機挑戰 7 種派對小遊戲之一（擲骰比大小、記憶翻牌、猜拳、少數派、獨一無二最小數、誰最可能、聖誕九宮格），表現好就得分。其中「✌️ 猜拳大亂鬥」不分莊家：全場同時秘密出拳，全部出一樣、或剪刀石頭布三種同時出現就平手重猜；場上剛好只剩兩種拳時立刻分勝負，出贏的那拳的人每人 +100 分（最後衝刺 ×1.5 為 +150），輸的人不扣分。",
+  MINIGAME: "隨機挑戰 9 種派對小遊戲之一（擲骰比大小、記憶翻牌、猜拳、少數派、獨一無二最小數、誰最可能、聖誕九宮格、氣球膽小鬼、貪心挖礦），表現好就得分。其中「✌️ 猜拳大亂鬥」不分莊家，全場同時秘密出拳，場上剛好只剩兩種拳時贏的那方每人 +100 分（最後衝刺 ×1.5 為 +150）；「🎈 氣球膽小鬼」全場共用氣球自動充氣、隨時按見好就收拿獎金，爆掉本局 0 分不倒扣；「⛏️ 貪心挖礦」各自挑戰往深層挖寶石，越深分數越高但塌方機率遞增，塌方本局 0 分不倒扣。",
   ITEM: "抽 1 張道具卡。道具袋最多放 3 張，滿了會自動換成 +80 分。",
   CATEGORY: "從目前題庫隨機抽一個分類，全場搶答，搶到並答對可得 180 分。",
   SOLO: "只有踩到的人能作答，可以自己挑題目分類，答對得 150 分。",

@@ -2289,7 +2289,7 @@ input:focus { border-color: var(--primary); }
 }
 
 
-/* ===== v12 🎪 小遊戲格 7 合 1 Modal ===== */
+/* ===== v12 🎪 小遊戲格 9 合 1 Modal ===== */
 .mg-card {
   max-width: 520px;
   width: min(94vw, 520px);
@@ -4742,4 +4742,273 @@ input:focus { border-color: var(--primary); }
   #modal-duel .duel-card { padding-top: 12px; padding-bottom: 12px; }
   #modal-duel .duel-title { margin-top: 6px; }
   #modal-duel .duel-body { margin: 8px 0; gap: 8px; }
+}
+
+/* ===== v43 🎈 氣球膽小鬼 & ⛏️ 貪心挖礦 ===== */
+.mg-balloon-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 176px;
+  padding: 14px 12px 12px;
+  border-radius: 18px;
+  background: radial-gradient(circle at 50% 35%, #fff7ed 0%, #fef2f2 62%, #ffe4e6 100%);
+  border: 2px solid #fecdd3;
+  overflow: hidden;
+  gap: 8px;
+}
+.mg-balloon-stage.popped {
+  background: radial-gradient(circle at 50% 40%, #fef08a 0%, #fecaca 55%, #fca5a5 100%);
+  border-color: #ef4444;
+}
+.mg-balloon-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 112px;
+}
+.mg-balloon-orb {
+  width: 78px;
+  height: 92px;
+  border-radius: 50% 50% 46% 46% / 54% 54% 46% 46%;
+  background: radial-gradient(circle at 32% 28%, #fda4af 0%, #fb7185 45%, #e11d48 100%);
+  box-shadow: inset -10px -12px 20px rgba(0, 0, 0, 0.16), 0 10px 22px rgba(225, 29, 72, 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 900;
+  font-size: 18px;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  transition: transform 0.09s linear, background 0.2s ease, box-shadow 0.2s ease;
+  transform-origin: center 75%;
+  position: relative;
+}
+.mg-balloon-orb::after {
+  content: "";
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-bottom: 10px solid #e11d48;
+}
+.mg-balloon-orb.lvl-2 {
+  background: radial-gradient(circle at 32% 28%, #fdba74 0%, #f97316 48%, #c2410c 100%);
+  box-shadow: inset -10px -12px 20px rgba(0, 0, 0, 0.18), 0 12px 26px rgba(234, 88, 12, 0.38);
+}
+.mg-balloon-orb.lvl-2::after { border-bottom-color: #c2410c; }
+.mg-balloon-orb.lvl-3 {
+  background: radial-gradient(circle at 32% 28%, #fca5a5 0%, #ef4444 45%, #b91c1c 100%);
+  box-shadow: inset -10px -12px 22px rgba(0, 0, 0, 0.2), 0 14px 30px rgba(220, 38, 38, 0.48);
+  animation: mgBalloonWobble 0.26s ease-in-out infinite alternate;
+}
+.mg-balloon-orb.lvl-3::after { border-bottom-color: #b91c1c; }
+.mg-balloon-orb.lvl-4 {
+  background: radial-gradient(circle at 32% 28%, #fecaca 0%, #dc2626 42%, #7f1d1d 100%);
+  box-shadow: inset -10px -12px 22px rgba(0, 0, 0, 0.22), 0 0 28px rgba(220, 38, 38, 0.65);
+  animation: mgBalloonShake 0.12s ease-in-out infinite alternate;
+}
+.mg-balloon-orb.lvl-4::after { border-bottom-color: #7f1d1d; }
+@keyframes mgBalloonWobble {
+  from { rotate: -3deg; }
+  to { rotate: 3deg; }
+}
+@keyframes mgBalloonShake {
+  from { rotate: -5.5deg; translate: -2px 0; }
+  to { rotate: 5.5deg; translate: 2px -1px; }
+}
+.mg-balloon-string {
+  width: 2px;
+  height: 22px;
+  background: linear-gradient(180deg, #94a3b8, #cbd5e1);
+  margin-top: 6px;
+}
+.mg-balloon-boom {
+  font-size: 56px;
+  line-height: 1;
+  animation: mgBoomPop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+@keyframes mgBoomPop {
+  0% { transform: scale(0.4); opacity: 0.2; }
+  65% { transform: scale(1.25); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.mg-balloon-pts {
+  font-size: 28px;
+  font-weight: 900;
+  color: #be123c;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+}
+.mg-balloon-hint {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #9f1239;
+  opacity: 0.9;
+}
+.mg-cashout-btn {
+  width: 100%;
+  padding: 15px 14px;
+  font-size: 17px;
+  font-weight: 900;
+  border: none;
+  border-radius: 16px;
+  color: #fff;
+  background: linear-gradient(135deg, #10b981, #059669);
+  box-shadow: 0 6px 16px rgba(5, 150, 105, 0.34);
+  cursor: pointer;
+  transition: transform 0.1s ease, filter 0.15s ease;
+}
+.mg-cashout-btn:hover:not(:disabled) { filter: brightness(1.06); }
+.mg-cashout-btn:active:not(:disabled) { transform: scale(0.98); }
+.mg-cashout-btn:disabled {
+  background: #cbd5e1;
+  color: #475569;
+  box-shadow: none;
+  cursor: default;
+}
+.mg-cashed-banner {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #dcfce7, #bbf7d0);
+  border: 2px solid #22c55e;
+  color: #14532d;
+  font-size: 15px;
+  font-weight: 900;
+  text-align: center;
+}
+
+/* ⛏️ 貪心挖礦 */
+.mg-mining-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  border: 2px solid #334155;
+  color: #f8fafc;
+}
+.mg-mining-card.collapsed {
+  background: linear-gradient(180deg, #450a0a 0%, #1c1917 100%);
+  border-color: #ef4444;
+}
+.mg-mining-card.escaped {
+  background: linear-gradient(180deg, #064e3b 0%, #0f172a 100%);
+  border-color: #10b981;
+}
+.mg-mining-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mg-mining-depth {
+  font-size: 15px;
+  font-weight: 900;
+  color: #fde68a;
+}
+.mg-mining-risk {
+  font-size: 12.5px;
+  font-weight: 900;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+}
+.mg-mining-risk.high {
+  background: rgba(239, 68, 68, 0.25);
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.55);
+}
+.mg-mining-haul {
+  font-size: 28px;
+  font-weight: 900;
+  text-align: center;
+  color: #38bdf8;
+  text-shadow: 0 2px 10px rgba(56, 189, 248, 0.35);
+  line-height: 1.15;
+}
+.mg-mining-layers {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+}
+.mg-mining-pip {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.25);
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+.mg-mining-pip.dug {
+  background: linear-gradient(90deg, #38bdf8, #818cf8);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.5);
+}
+.mg-mining-pip.boom {
+  background: #ef4444;
+}
+.mg-mining-feedback {
+  min-height: 20px;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+  color: #e2e8f0;
+}
+.mg-mining-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.mg-dig-btn, .mg-escape-btn {
+  padding: 13px 10px;
+  border: none;
+  border-radius: 14px;
+  font-size: 14.5px;
+  font-weight: 900;
+  cursor: pointer;
+  color: #fff;
+  line-height: 1.25;
+  transition: transform 0.1s ease, filter 0.15s ease;
+}
+.mg-dig-btn {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  box-shadow: 0 5px 14px rgba(217, 119, 6, 0.35);
+}
+.mg-escape-btn {
+  background: linear-gradient(135deg, #10b981, #059669);
+  box-shadow: 0 5px 14px rgba(5, 150, 105, 0.35);
+}
+.mg-dig-btn:hover:not(:disabled), .mg-escape-btn:hover:not(:disabled) { filter: brightness(1.06); }
+.mg-dig-btn:active:not(:disabled), .mg-escape-btn:active:not(:disabled) { transform: scale(0.97); }
+.mg-dig-btn:disabled, .mg-escape-btn:disabled {
+  background: #cbd5e1;
+  color: #64748b;
+  box-shadow: none;
+  cursor: default;
+}
+.mg-chip.danger {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+@media (max-width: 600px) {
+  .mg-balloon-stage { min-height: 146px; padding: 10px 10px 8px; gap: 6px; }
+  .mg-balloon-wrap { height: 92px; }
+  .mg-balloon-orb { width: 66px; height: 78px; font-size: 15px; }
+  .mg-balloon-pts { font-size: 24px; }
+  .mg-cashout-btn { padding: 13px 12px; font-size: 15.5px; }
+  .mg-mining-card { padding: 10px; gap: 6px; }
+  .mg-mining-haul { font-size: 24px; }
+  .mg-mining-actions { grid-template-columns: 1fr; gap: 6px; }
+  .mg-dig-btn, .mg-escape-btn { padding: 12px 10px; font-size: 14.5px; }
 }
