@@ -4691,3 +4691,55 @@ input:focus { border-color: var(--primary); }
     border-radius: 0 0 20px 20px;
   }
 }
+
+/* ===== v42：對手／隊友選擇統一「2 欄＋名稱分數同一行」（1v1 單挑 PK、偷分卡、凍結卡、分數互換卡、指定出題卡、信任大考驗） ===== */
+.duel-opp-grid,
+.target-list,
+.trust-partner-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.duel-opp-grid .duel-choice,
+.target-btn,
+.trust-partner-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 8px;
+  line-height: 1.25;
+}
+.target-btn { font-size: 14px; }
+.opp-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.opp-score {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 0.85em;
+  font-weight: 700;
+  opacity: 0.85;
+}
+.duel-opp-grid .duel-choice.active .opp-score { opacity: 1; color: #be123c; }
+.target-btn.active .opp-score { opacity: 1; color: #4338ca; }
+.trust-partner-btn.active .opp-score { opacity: 1; color: #0f766e; }
+@media (max-width: 640px) {
+  .duel-opp-grid,
+  .target-list,
+  .trust-partner-grid { gap: 6px; }
+  .duel-opp-grid .duel-choice,
+  .target-btn,
+  .trust-partner-btn { min-height: 36px; padding: 6px 8px; font-size: 13px; }
+}
+/* v42：電腦版 6 人房 2 欄對手變 3 列，稍微收緊單挑卡上下間距，讓底部「發起單挑」和 v41 一樣看得到 */
+@media (min-width: 641px) {
+  #modal-duel .duel-card { padding-top: 12px; padding-bottom: 12px; }
+  #modal-duel .duel-title { margin-top: 6px; }
+  #modal-duel .duel-body { margin: 8px 0; gap: 8px; }
+}
