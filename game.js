@@ -5971,7 +5971,7 @@ function renderDuelModal() {
     duelSetupScrollKey = setupKey;
     body.innerHTML =
       '<div><div class="duel-sec-label">選擇對手</div><div class="duel-opp-grid">' +
-      opps.map((o) => '<button type="button" class="duel-choice' + (L.duelPickOpp === o.id ? " active" : "") + '" data-opp="' + esc(o.id) + '">' + esc(o.av) + " " + esc(o.name) + "<br><small>" + o.score + " 分</small></button>").join("") +
+      opps.map((o) => '<button type="button" class="duel-choice' + (L.duelPickOpp === o.id ? " active" : "") + '" data-opp="' + esc(o.id) + '"><span class="opp-name">' + esc(o.av) + " " + esc(o.name) + '</span><span class="opp-score">' + o.score + "分</span></button>").join("") +
       '</div></div>' +
       '<div><div class="duel-sec-label">押注分數</div><div class="duel-stake-grid">' +
       [100, 200, 300].map((st) => '<button type="button" class="duel-choice' + (L.duelPickStake === st ? " active" : "") + '" data-stake="' + st + '">' + st + " 分</button>").join("") +
@@ -6196,7 +6196,7 @@ function renderTrustModal() {
     $("trust-sub").textContent = "兩人同時答同一題；至少一人答對就能進入平分／獨吞";
     body.innerHTML = '<div class="trust-partner-grid">' +
       opps.map((o) => '<button type="button" class="trust-partner-btn' + (L.trustPickPartner === o.id ? " active" : "") + '" data-partner="' + esc(o.id) + '">' +
-        esc(o.av) + " " + esc(o.name) + "<br><small>" + o.score + " 分</small></button>").join("") +
+        '<span class="opp-name">' + esc(o.av) + " " + esc(o.name) + '</span><span class="opp-score">' + o.score + "分</span></button>").join("") +
       "</div>";
     actions.innerHTML = '<button type="button" class="btn btn-primary btn-lg" id="btn-trust-go">🤝 組成合作！</button>';
     body.querySelectorAll("[data-partner]").forEach((b) => {
@@ -7877,7 +7877,7 @@ function openItemModal(idx) {
     } else {
       body.innerHTML = '<div class="target-list">' + opponents.map((o) =>
         '<button type="button" class="target-btn" data-tid="' + esc(o.id) + '">' +
-        '<span>' + esc(o.av + " " + o.name) + (o.shield ? " 🛡️" : "") + '</span><span>' + o.score + " 分</span></button>"
+        '<span class="opp-name">' + esc(o.av + " " + o.name) + (o.shield ? " 🛡️" : "") + '</span><span class="opp-score">' + o.score + "分</span></button>"
       ).join("") + "</div>";
       body.querySelectorAll(".target-btn").forEach((b) => {
         b.addEventListener("click", () => {
@@ -7901,7 +7901,7 @@ function openItemModal(idx) {
           '<div class="im-sec-label">1. 選擇對手</div><div class="target-list">' +
           opponents.map((o) =>
             '<button type="button" class="target-btn' + (pickedTid === o.id ? " active" : "") + '" data-tid="' + esc(o.id) + '">' +
-            '<span>' + esc(o.av + " " + o.name) + (o.shield ? " 🛡️" : "") + '</span><span>' + o.score + " 分</span></button>"
+            '<span class="opp-name">' + esc(o.av + " " + o.name) + (o.shield ? " 🛡️" : "") + '</span><span class="opp-score">' + o.score + "分</span></button>"
           ).join("") +
           '</div><div class="im-sec-label">2. 指定下一題必考類別</div><div class="im-cat-grid">' +
           assignChoices.map((c) =>
