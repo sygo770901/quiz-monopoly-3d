@@ -567,6 +567,26 @@
       tone(260, 0.14, "square", 0.1, 0.11, 140);
       tone(140, 0.28, "sawtooth", 0.22, 0.12, 70);
       noiseBurst(0.16, 0.18, 0.14);
+    },
+    balloonPop: function () {
+      noiseBurst(0.18, 0, 0.24);
+      tone(280, 0.12, "sawtooth", 0, 0.18, 52);
+      tone(140, 0.18, "triangle", 0.03, 0.16, 38);
+    },
+    cashOut: function () {
+      tone(880, 0.08, "triangle", 0, 0.14);
+      tone(1175, 0.11, "sine", 0.07, 0.15);
+      tone(1568, 0.18, "sine", 0.14, 0.13);
+    },
+    mineDig: function () {
+      noiseBurst(0.04, 0, 0.11);
+      tone(620, 0.06, "square", 0, 0.09, 880);
+      tone(1180, 0.1, "sine", 0.05, 0.11);
+    },
+    mineCollapse: function () {
+      noiseBurst(0.26, 0, 0.2);
+      tone(150, 0.22, "sawtooth", 0, 0.16, 52);
+      tone(98, 0.26, "triangle", 0.08, 0.15, 42);
     }
   };
 })();
