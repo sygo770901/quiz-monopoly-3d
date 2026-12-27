@@ -2557,6 +2557,8 @@ input:focus { border-color: var(--primary); }
   font-size: 15px;
   font-weight: 900;
   color: #312e81;
+  text-align: center;
+  line-height: 1.45;
 }
 .mg-rps-btns {
   display: grid;

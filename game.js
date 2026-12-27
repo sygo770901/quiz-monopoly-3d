@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=37";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=38";
 
 /* =========================================================
    動物大富翁問答派對 — 完整多人連線與遊戲主引擎
@@ -3197,7 +3197,7 @@ function rpsBeats(a, b) {
   return (a === "rock" && b === "scissors") || (a === "scissors" && b === "paper") || (a === "paper" && b === "rock");
 }
 
-function hostStartMgRps(dealerId, roundNum) {
+function hostStartMgRps(starterId, roundNum) {
   if (roundNum && roundNum > 1) {
     S.mgSeq = (S.mgSeq || 0) + 1;
   }
@@ -3210,18 +3210,18 @@ function hostStartMgRps(dealerId, roundNum) {
     sub: "rps_pick",
     round,
     rematch: false,
-    starterId: dealerId,
-    dealerId,
+    tieReason: null,
+    starterId,
     dur: 5000,
     remain: 5000,
     pickedIds: [],
     hands: {},
     results: {},
-    dealerGain: 0
+    winHand: null
   };
   setBanner(round > 1
     ? ("✌️ 猜拳第 " + round + " 輪加賽！全場 5 秒重新出拳分勝負！")
-    : "✌️ 小遊戲：猜拳大亂鬥！全場 5 秒秘密出拳！");
+    : "✌️ 小遊戲：猜拳大亂鬥！不分莊家，全場 5 秒秘密出拳！");
   setHostTimer(5000, () => hostMgRpsFinish(seq));
   pushState();
   if (!debugHoldMgBots) {
@@ -3247,6 +3247,7 @@ function hostMgRpsPick(playerId, hand) {
   }
 }
 
+// v38：多人猜拳不分莊家。全場只出 1 種拳、或剪刀石頭布 3 種同時出現 → 平手重猜；剛好 2 種拳 → 出贏的那拳的人獲勝。
 function hostMgRpsFinish(expectedSeq) {
   if (!isHost() || !S || S.phase !== "minigame" || !S.mg || S.mg.kind !== "rps" || S.mg.sub !== "rps_pick") return;
   if (expectedSeq && S.mg.seq !== expectedSeq) return;
@@ -3259,55 +3260,59 @@ function hostMgRpsFinish(expectedSeq) {
     if (!S.mg.pickedIds.includes(r.id)) S.mg.pickedIds.push(r.id);
   });
   S.mg.hands = Object.assign({}, mgSecretRpsHands);
-  const dealerId = S.mg.dealerId;
-  const dealerHand = S.mg.hands[dealerId];
-  let dealerGain = 0;
+  const distinct = RPS_KEYS.filter((k) => S.roster.some((r) => S.mg.hands[r.id] === k));
   const results = {};
-  const beatDealerNames = [];
+  S.mg.sub = "rps_result";
+  S.mg.winHand = null;
+  S.mg.tieReason = null;
+
+  if (S.roster.length >= 2 && distinct.length !== 2) {
+    const nextRound = (S.mg.round || 1) + 1;
+    S.roster.forEach((r) => { results[r.id] = { outcome: "tie", delta: 0 }; });
+    S.mg.results = results;
+    S.mg.rematch = true;
+    S.mg.tieReason = distinct.length >= 3 ? "three" : "same";
+    S.mg.dur = 1800;
+    S.mg.remain = 1800;
+    const why = S.mg.tieReason === "three" ? "剪刀、石頭、布同時出現" : "全場出一樣";
+    setBanner("🤝 " + why + "，平手！進入第 " + nextRound + " 輪加賽，再猜一次！");
+    const starterId = S.mg.starterId;
+    setHostTimer(1800, () => {
+      if (!isHost() || !S || S.status !== "playing" || S.phase !== "minigame") return;
+      hostStartMgRps(starterId, nextRound);
+    });
+    pushState();
+    return;
+  }
+
+  let winHand = null;
+  if (distinct.length === 2) {
+    winHand = rpsBeats(distinct[0], distinct[1]) ? distinct[0] : distinct[1];
+  } else if (distinct.length === 1 && S.roster.length < 2) {
+    winHand = null; // 只有 1 位玩家時沒有對手，不分勝負
+  }
+  S.mg.winHand = winHand;
+  const winBits = [];
   S.roster.forEach((r) => {
-    if (r.id === dealerId) return;
     const h = S.mg.hands[r.id];
-    if (rpsBeats(h, dealerHand)) {
+    if (winHand && h === winHand) {
       const rpsWin = sprintBoost(100);
       r.score += rpsWin;
       results[r.id] = { outcome: "win", delta: rpsWin };
-      beatDealerNames.push(r.name);
-    } else if (rpsBeats(dealerHand, h)) {
-      dealerGain += sprintBoost(80);
+      winBits.push(r.name + " +" + rpsWin);
+    } else if (winHand) {
       results[r.id] = { outcome: "lose", delta: 0 };
     } else {
       results[r.id] = { outcome: "tie", delta: 0 };
     }
   });
-  const dealerP = rosterP(dealerId);
-  if (dealerP && dealerGain > 0) dealerP.score += dealerGain;
-  const dealerOutcome = dealerGain > 0 ? "win" : (beatDealerNames.length ? "lose" : "tie");
-  results[dealerId] = { outcome: dealerOutcome, delta: dealerGain };
   S.mg.results = results;
-  S.mg.dealerGain = dealerGain;
-  S.mg.sub = "rps_result";
-  const winBits = [];
-  S.roster.forEach((r) => {
-    const res = results[r.id];
-    if (res && res.delta > 0) winBits.push(r.name + " +" + res.delta);
-  });
-  if (S.roster.length >= 2 && winBits.length === 0) {
-    const nextRound = (S.mg.round || 1) + 1;
-    S.mg.rematch = true;
-    S.mg.dur = 1800;
-    S.mg.remain = 1800;
-    setBanner("🤝 平手沒分出勝負！進入第 " + nextRound + " 輪加賽，再猜一次！");
-    setHostTimer(1800, () => {
-      if (!isHost() || !S || S.status !== "playing" || S.phase !== "minigame") return;
-      hostStartMgRps(dealerId, nextRound);
-    });
-    pushState();
-    return;
-  }
   S.mg.rematch = false;
   S.mg.dur = RPS_RESULT_MS;
   S.mg.remain = RPS_RESULT_MS;
-  setBanner("✌️ 猜拳開牌！" + (winBits.length ? winBits.join("、") + " 分！" : "這回合大家都沒得分！"));
+  setBanner(winHand
+    ? ("✌️ 猜拳開牌！" + RPS_META[winHand].icon + RPS_META[winHand].label + " 獲勝！" + winBits.join("、") + " 分！")
+    : "✌️ 猜拳開牌！這回合大家都沒得分！");
   setHostTimer(RPS_RESULT_MS, hostFinishMinigame);
   pushState();
 }
@@ -7169,10 +7174,10 @@ function renderMinigameModal() {
     badgeEl.textContent = rpsRound > 1 ? ("✌️ 猜拳加賽 · 第 " + rpsRound + " 輪") : "✌️ 猜拳大亂鬥";
     if (mg.sub === "rps_pick") {
       titleEl.textContent = rpsRound > 1 ? ("第 " + rpsRound + " 輪加賽！5 秒重新出拳！") : "5 秒秘密出拳！";
-      subEl.textContent = "出拳對決，平手會自動加賽直到分出勝負！";
+      subEl.textContent = "不分莊家！全一樣或三拳齊出就重猜，剩兩種拳就分勝負";
       const myPicked = me && (mg.pickedIds || []).includes(myId);
       const myHand = (L.myRpsSeq === mg.seq) ? L.myRpsHand : null;
-      let html = '<div class="mg-rps-dealer">✌️ 全場一起出拳，開牌後立刻看勝負</div>';
+      let html = '<div class="mg-rps-dealer">✌️ 全場同時出拳，不分莊家！全一樣或三拳齊出就重猜，剩兩種拳就分勝負（贏家 +' + sprintBoost(100) + " 分" + (sprintTag() ? "・" + sprintTag() : "") + "）</div>";
       if (me) {
         html += '<div class="mg-rps-btns">' + RPS_KEYS.map((k) => {
           const m = RPS_META[k];
@@ -7198,18 +7203,22 @@ function renderMinigameModal() {
         });
       }
     } else {
+      const tieWhy = mg.tieReason === "three" ? "剪刀、石頭、布同時出現" : "全場出一樣";
+      const tieMsg = "🤝 " + tieWhy + "，平手！進入第 " + (rpsRound + 1) + " 輪加賽，再猜一次！";
       titleEl.textContent = mg.rematch ? "🤝 平手！馬上再猜一次！" : "🎉 猜拳開牌！";
       subEl.textContent = mg.rematch
-        ? ("沒分出勝負，進入第 " + (rpsRound + 1) + " 輪加賽！")
-        : "看清楚每個人出什麼、誰贏、加幾分";
+        ? tieMsg
+        : (mg.winHand && RPS_META[mg.winHand]
+          ? ("出" + RPS_META[mg.winHand].label + "的人獲勝，每人 +" + sprintBoost(100) + " 分" + (sprintTag() ? "（" + sprintTag() + "）" : "") + "；輸的人不扣分")
+          : "看清楚每個人出什麼、誰贏、加幾分");
       const rematchBanner = mg.rematch
-        ? '<div class="mg-winner-banner">🤝 平手沒分出勝負！進入第 ' + (rpsRound + 1) + " 輪加賽，再猜一次！</div>"
+        ? '<div class="mg-winner-banner">' + tieMsg + "</div>"
         : "";
       const html = rematchBanner + '<div class="mg-result-list mg-rps-result-list">' + S.roster.map((r) => {
         const h = RPS_META[mg.hands[r.id]] || RPS_META.rock;
         const res = (mg.results && mg.results[r.id]) || { outcome: "tie", delta: 0 };
         const outcome = res.outcome === "win" ? "win" : (res.outcome === "lose" ? "lose" : "tie");
-        const tagText = outcome === "win" ? "勝" : (outcome === "lose" ? "敗" : "平");
+        const tagText = outcome === "win" ? "🏆 獲勝" : (outcome === "lose" ? "落敗" : "平手");
         const deltaText = (res.delta > 0 ? "+" : "") + (res.delta || 0);
         return '<div class="mg-res-row mg-rps-res' + (outcome === "win" ? " winner" : "") + '">' +
           '<div class="mg-res-left"><span>' + esc(r.av) + '</span><span class="mg-res-name">' + esc(r.name) + "</span></div>" +
@@ -8547,7 +8556,7 @@ function renderBattleLog() {
 /* ---------- 規則圖鑑內容（直接讀遊戲目前的格子、道具、技能資料） ---------- */
 const TILE_GUIDE_DESC = {
   START: "經過或停在起點時，會玩一次歡樂拉霸機，有機會加分、拿道具，拉到炸彈三連會扣分。",
-  MINIGAME: "隨機挑戰 7 種派對小遊戲之一（擲骰比大小、記憶翻牌、猜拳、少數派、獨一無二最小數、誰最可能、聖誕九宮格），表現好就得分。",
+  MINIGAME: "隨機挑戰 7 種派對小遊戲之一（擲骰比大小、記憶翻牌、猜拳、少數派、獨一無二最小數、誰最可能、聖誕九宮格），表現好就得分。其中「✌️ 猜拳大亂鬥」不分莊家：全場同時秘密出拳，全部出一樣、或剪刀石頭布三種同時出現就平手重猜；場上剛好只剩兩種拳時立刻分勝負，出贏的那拳的人每人 +100 分（最後衝刺 ×1.5 為 +150），輸的人不扣分。",
   ITEM: "抽 1 張道具卡。道具袋最多放 3 張，滿了會自動換成 +80 分。",
   CATEGORY: "從目前題庫隨機抽一個分類，全場搶答，搶到並答對可得 180 分。",
   SOLO: "只有踩到的人能作答，可以自己挑題目分類，答對得 150 分。",
