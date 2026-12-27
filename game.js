@@ -5857,11 +5857,85 @@ function renderChanceModal() {
   $("chance-delta").textContent = S.chance.delta;
 }
 
+// v41：手機單挑選題的「↓ 往下滑看更多類別」提示（只有內容超出、還沒滑到底時才顯示）
+let duelHintBound = false;
+let duelSetupScrollKey = null;
+function updateDuelScrollHint() {
+  const body = $("duel-body");
+  const hint = document.getElementById("duel-scroll-hint");
+  if (!body || !hint) return;
+  const modal = $("modal-duel");
+  const mobile = window.matchMedia("(max-width: 640px)").matches;
+  const open = modal && !modal.classList.contains("hidden");
+  const isSetup = !!body.querySelector("[data-dcat]");
+  const overflows = body.scrollHeight > body.clientHeight + 4;
+  const nearBottom = body.scrollTop + body.clientHeight >= body.scrollHeight - 6;
+  hint.classList.toggle("show", !!(open && mobile && isSetup && overflows && !nearBottom));
+}
+function setupDuelScrollHint() {
+  const actions = $("duel-actions");
+  if (!actions) return;
+  if (!document.getElementById("duel-scroll-hint")) {
+    const hint = document.createElement("div");
+    hint.id = "duel-scroll-hint";
+    hint.className = "duel-scroll-hint";
+    hint.setAttribute("aria-hidden", "true");
+    hint.innerHTML = "<span>↓ 往下滑看更多類別</span>";
+    actions.parentNode.insertBefore(hint, actions);
+  }
+  if (!duelHintBound) {
+    duelHintBound = true;
+    $("duel-body").addEventListener("scroll", updateDuelScrollHint, { passive: true });
+    window.addEventListener("resize", updateDuelScrollHint);
+    window.addEventListener("orientationchange", () => setTimeout(updateDuelScrollHint, 150));
+  }
+  updateDuelScrollHint();
+  requestAnimationFrame(updateDuelScrollHint);
+}
+
+// v41：手機「指定出題卡」也用同樣的底部固定按鈕＋「↓ 往下滑看更多類別」提示
+let imHintBound = false;
+function updateItemScrollHint() {
+  const body = $("im-body");
+  const hint = document.getElementById("im-scroll-hint");
+  if (!body || !hint) return;
+  const modal = $("modal-item");
+  const mobile = window.matchMedia("(max-width: 640px)").matches;
+  const open = modal && !modal.classList.contains("hidden");
+  const isAssign = !!body.querySelector("[data-icat]");
+  const overflows = body.scrollHeight > body.clientHeight + 4;
+  const nearBottom = body.scrollTop + body.clientHeight >= body.scrollHeight - 6;
+  hint.classList.toggle("show", !!(open && mobile && isAssign && overflows && !nearBottom));
+}
+function setupItemScrollHint(isAssign) {
+  const card = document.querySelector("#modal-item .item-modal-card");
+  const actions = card && card.querySelector(".im-actions");
+  if (!card || !actions) return;
+  card.classList.toggle("im-assign", !!isAssign);
+  if (!document.getElementById("im-scroll-hint")) {
+    const hint = document.createElement("div");
+    hint.id = "im-scroll-hint";
+    hint.className = "im-scroll-hint";
+    hint.setAttribute("aria-hidden", "true");
+    hint.innerHTML = "<span>↓ 往下滑看更多類別</span>";
+    actions.parentNode.insertBefore(hint, actions);
+  }
+  if (!imHintBound) {
+    imHintBound = true;
+    $("im-body").addEventListener("scroll", updateItemScrollHint, { passive: true });
+    window.addEventListener("resize", updateItemScrollHint);
+    window.addEventListener("orientationchange", () => setTimeout(updateItemScrollHint, 150));
+  }
+  updateItemScrollHint();
+  requestAnimationFrame(updateItemScrollHint);
+}
+
 function renderDuelModal() {
   const modal = $("modal-duel");
   const isDuelPhase = S.phase === "duel_setup" || S.phase === "duel_bet";
   if (!isDuelPhase || !S.duel || modalHeld()) {
     modal.classList.add("hidden");
+    if (!(isDuelPhase && S.duel && modalHeld())) duelSetupScrollKey = null;
     if (isDuelPhase && S.duel && modalHeld()) {
       clearTimeout(L.holdTimer);
       L.holdTimer = setTimeout(() => render(), Math.max(120, L.holdModalUntil - Date.now() + 30));
@@ -5881,6 +5955,7 @@ function renderDuelModal() {
       $("duel-sub").textContent = "請稍候，馬上開打！";
       body.innerHTML = "";
       actions.innerHTML = "";
+      setupDuelScrollHint();
       return;
     }
     const opps = S.roster.filter((r) => r.id !== myId);
@@ -5890,6 +5965,10 @@ function renderDuelModal() {
 
     const duelChoices = categoryPickChoices(quizModeOf());
     if (L.duelPickCat != null && !duelChoices.some((c) => c.code === L.duelPickCat)) L.duelPickCat = null;
+    // 同一次單挑選題內重新渲染（點對手／押注／類別、倒數更新）時保留捲動位置，換新的一場才回到最上面
+    const setupKey = String(d.challengerId) + "|" + String(d.startedAt != null ? d.startedAt : "") + "|" + String(d.id != null ? d.id : "");
+    const keepScroll = duelSetupScrollKey === setupKey ? body.scrollTop : 0;
+    duelSetupScrollKey = setupKey;
     body.innerHTML =
       '<div><div class="duel-sec-label">選擇對手</div><div class="duel-opp-grid">' +
       opps.map((o) => '<button type="button" class="duel-choice' + (L.duelPickOpp === o.id ? " active" : "") + '" data-opp="' + esc(o.id) + '">' + esc(o.av) + " " + esc(o.name) + "<br><small>" + o.score + " 分</small></button>").join("") +
@@ -5919,6 +5998,7 @@ function renderDuelModal() {
     $("btn-duel-go").addEventListener("click", () => {
       sendIntent({ type: "duel_pick", opponentId: L.duelPickOpp, stake: L.duelPickStake, catIdx: L.duelPickCat });
     });
+    if (keepScroll > 0 && body.scrollTop !== keepScroll) body.scrollTop = keepScroll;
   } else {
     // duel_bet (5s spectator betting)
     $("duel-badge").textContent = "🎲 場外免費下注（猜中 +80 分）";
@@ -5945,7 +6025,7 @@ function renderDuelModal() {
         });
       });
     }
-  }
+  }  setupDuelScrollHint();
 }
 
 function renderBombModal() {
@@ -7816,6 +7896,7 @@ function openItemModal(idx) {
       const assignChoices = categoryPickChoices(quizModeOf());
       let pickedCat = assignChoices.length ? assignChoices[0].code : 0;
       const drawTargetCat = () => {
+        const keepImScroll = body.scrollTop; // 點對手或類別重新渲染時保留捲動位置
         body.innerHTML =
           '<div class="im-sec-label">1. 選擇對手</div><div class="target-list">' +
           opponents.map((o) =>
@@ -7832,6 +7913,8 @@ function openItemModal(idx) {
         body.querySelectorAll("[data-icat]").forEach((b) => {
           b.addEventListener("click", () => { pickedCat = Number(b.getAttribute("data-icat")); drawTargetCat(); });
         });
+        if (keepImScroll > 0 && body.scrollTop !== keepImScroll) body.scrollTop = keepImScroll;
+        updateItemScrollHint();
       };
       drawTargetCat();
       confirmBtn.classList.remove("hidden");
@@ -7854,6 +7937,8 @@ function openItemModal(idx) {
   }
 
   $("modal-item").classList.remove("hidden");
+  $("im-body").scrollTop = 0;
+  setupItemScrollHint(item.mode === "target_cat");
 }
 
 function closeItemModal() {
