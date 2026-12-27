@@ -2841,11 +2841,15 @@ export class PartyBoard3D {
     const h = this.canvas.clientHeight || window.innerHeight;
     const aspect = w / Math.max(1, h);
     if (aspect < 0.85) {
+      // v44：直式手機全景改為正面視角，並自動拉遠到整個棋盤＋起點 8 人疊疊樂都在畫面內
+      const yaw = 0;
+      const pitch = 1.05;
+      const target = new THREE.Vector3(0, -0.45, 0.45);
       return {
-        yaw: 0.10,
-        pitch: 1.05,
-        radius: Math.min(78, Math.max(52, 34.0 / Math.max(0.42, aspect))),
-        target: new THREE.Vector3(0, -0.45, 0.45)
+        yaw,
+        pitch,
+        radius: this._fitPortraitOverviewRadius(yaw, pitch, target, w, h),
+        target
       };
     }
     return {
@@ -2854,6 +2858,64 @@ export class PartyBoard3D {
       radius: 40.5,
       target: new THREE.Vector3(0, -0.35, 0.45)
     };
+  }
+
+  // v44：直式全景鏡頭距離：把棋盤外框四角與起點 8 人疊疊樂投影到螢幕，找出能全部放進安全範圍的最近距離
+  _fitPortraitOverviewRadius(yaw, pitch, target, w, h) {
+    const pts = [];
+    const edge = 14.25; // 棋盤外框（含木框底座）
+    for (const x of [-edge, edge]) {
+      for (const z of [-edge, edge]) {
+        for (const y of [-1.6, 0.5]) pts.push(new THREE.Vector3(x, y, z));
+      }
+    }
+    // 起點 #0（-11.25, 11.25）上最多 8 人的疊疊樂，含棋子寬度
+    for (const y of [0.4, 3.2, 6.2, 9.4]) {
+      for (const dx of [-1.0, 1.0]) {
+        for (const dz of [-1.0, 1.0]) pts.push(new THREE.Vector3(-11.25 + dx, y, 11.25 + dz));
+      }
+    }
+    // 起點後方的拱門
+    for (const dx of [-1.8, 1.8]) {
+      for (const y of [0.2, 3.4]) pts.push(new THREE.Vector3(-11.25 + dx, y, 11.25 + START_ARCH_BACK + 0.8));
+    }
+    const marginX = Math.max(10, w * 0.03);
+    const topLimit = Math.max(196, h * 0.24);
+    const bottomLimit = h - Math.max(104, h * 0.14);
+    const saved = { yaw: this.yaw, pitch: this.pitch, radius: this.radius, target: this.target.clone() };
+    const v = new THREE.Vector3();
+    const fits = (radius) => {
+      this.yaw = yaw;
+      this.pitch = pitch;
+      this.radius = radius;
+      this.target.copy(target);
+      this._updateCamera();
+      this.camera.updateMatrixWorld();
+      for (const pt of pts) {
+        v.copy(pt).project(this.camera);
+        if (v.z < -1 || v.z > 1) return false;
+        const sx = (v.x * 0.5 + 0.5) * w;
+        const sy = (-v.y * 0.5 + 0.5) * h;
+        if (sx < marginX || sx > w - marginX) return false;
+        if (sy < topLimit || sy > bottomLimit) return false;
+      }
+      return true;
+    };
+    let lo = 36, hi = 150;
+    if (fits(lo)) {
+      hi = lo;
+    } else {
+      for (let i = 0; i < 18; i++) {
+        const mid = (lo + hi) / 2;
+        if (fits(mid)) hi = mid; else lo = mid;
+      }
+    }
+    this.yaw = saved.yaw;
+    this.pitch = saved.pitch;
+    this.radius = saved.radius;
+    this.target.copy(saved.target);
+    this._updateCamera();
+    return hi;
   }
 
   // v36：跟隨的棋子所在格疊得越高，鏡頭稍微抬高、拉遠，讓整疊都看得到

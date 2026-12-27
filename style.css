@@ -5012,3 +5012,98 @@ input:focus { border-color: var(--primary); }
   .mg-mining-actions { grid-template-columns: 1fr; gap: 6px; }
   .mg-dig-btn, .mg-escape-btn { padding: 12px 10px; font-size: 14.5px; }
 }
+
+/* ===== v44：電腦版 1v1 單挑選題也固定底部「發起單挑」＋捲動提示（手機沿用 v41） ===== */
+@media (min-width: 641px) {
+  #modal-duel .duel-card {
+    display: flex;
+    flex-direction: column;
+    max-height: 94dvh;
+    overflow: hidden;
+  }
+  #modal-duel .duel-head,
+  #modal-duel .duel-title,
+  #modal-duel #duel-sub,
+  #modal-duel .timer-track { flex: 0 0 auto; }
+  #modal-duel .duel-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    margin: 10px 0 0;
+    padding-bottom: 2px;
+  }
+  #modal-duel .duel-scroll-hint {
+    display: none;
+    justify-content: center;
+    align-items: center;
+    flex: 0 0 auto;
+    pointer-events: none;
+  }
+  #modal-duel .duel-scroll-hint.show {
+    display: flex;
+    padding: 6px 0 0;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, #fff 40%);
+  }
+  #modal-duel .duel-scroll-hint span {
+    white-space: nowrap;
+    background: #fff1f2;
+    color: #be123c;
+    border: 1px solid #fecdd3;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.3;
+    padding: 2px 11px;
+    border-radius: 999px;
+  }
+  #modal-duel .duel-actions {
+    flex: 0 0 auto;
+    margin: 10px -18px -18px;
+    padding: 10px 18px 14px;
+    border-top: 1px solid #f1f5f9;
+    background: #fff;
+    border-radius: 0 0 20px 20px;
+  }
+  #modal-duel .duel-actions:empty {
+    margin: 0 -18px -18px;
+    padding: 0 18px 10px;
+    border-top: 0;
+  }
+}
+
+/* ===== v44：6 人以上小遊戲結算緊湊排版，8 人名單完整顯示 ===== */
+.nowrap { white-space: nowrap; }
+.mg-card.mg-many-result .mg-title { margin: 4px 0 1px; }
+.mg-card.mg-many-result .mg-sub { margin-bottom: 6px; }
+.mg-card.mg-many-result .mg-body { gap: 6px; }
+.mg-card.mg-many-result .mg-result-list { gap: 4px; }
+.mg-card.mg-many-result .mg-res-row { padding: 5px 10px; }
+.mg-card.mg-many-result .mg-winner-banner { padding: 7px 10px; font-size: 14px; }
+.mg-card.mg-many-result .mg-ml-res-row { gap: 1px; padding-top: 4px; padding-bottom: 4px; }
+.mg-card.mg-many-result .mg-ml-meta { margin-top: 0; line-height: 1.25; }
+.mg-card.mg-many-result.mg-xmas-result .mg-xmas-grid {
+  gap: 5px;
+  margin: 2px auto;
+  max-width: 270px;
+}
+.mg-card.mg-many-result.mg-xmas-result .mg-xmas-cell {
+  min-height: 54px;
+  padding: 3px 3px;
+  gap: 1px;
+  border-radius: 11px;
+}
+.mg-card.mg-many-result.mg-xmas-result .mg-xmas-ic { font-size: 22px; }
+.mg-card.mg-dice2-result .dice-stage { padding: 8px 12px 8px; border-width: 5px; }
+.mg-card.mg-dice2-result .dice-stage-label { margin-bottom: 2px; }
+.mg-card.mg-dice2-result .dice-pair {
+  min-height: 78px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  gap: 22px;
+}
+.mg-card.mg-dice2-result .die3d-slot { height: 76px; }
+.mg-card.mg-dice2-result .dice-sum { margin-top: 2px; font-size: 16px; }
+@media (max-width: 640px) {
+  .mg-card.mg-dice2-result .dice-stage { padding: 7px 10px 7px; border-width: 4px; }
+  .mg-card.mg-dice2-result .dice-pair { min-height: 66px; padding-top: 0; padding-bottom: 0; }
+  .mg-card.mg-dice2-result .die3d-slot { height: 64px; }
+}

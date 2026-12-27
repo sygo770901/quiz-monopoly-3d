@@ -6131,12 +6131,11 @@ function updateDuelScrollHint() {
   const hint = document.getElementById("duel-scroll-hint");
   if (!body || !hint) return;
   const modal = $("modal-duel");
-  const mobile = window.matchMedia("(max-width: 640px)").matches;
   const open = modal && !modal.classList.contains("hidden");
   const isSetup = !!body.querySelector("[data-dcat]");
   const overflows = body.scrollHeight > body.clientHeight + 4;
   const nearBottom = body.scrollTop + body.clientHeight >= body.scrollHeight - 6;
-  hint.classList.toggle("show", !!(open && mobile && isSetup && overflows && !nearBottom));
+  hint.classList.toggle("show", !!(open && isSetup && overflows && !nearBottom));
 }
 function setupDuelScrollHint() {
   const actions = $("duel-actions");
@@ -6312,7 +6311,8 @@ function renderBombModal() {
   else clearBombBoomFx();
   const qq = QUESTIONS[b.idx];
   const isHolder = b.holderId === myId && b.phase === "tick";
-  $("bomb-pass").textContent = "第 " + (b.pass + 1) + " 棒";
+  // v44：安全熄火時 b.pass 已是完成的棒數（12），不再 +1；進行中仍顯示目前這一棒
+  $("bomb-pass").textContent = "第 " + (b.phase === "fizzle" ? Math.max(1, b.pass) : b.pass + 1) + " 棒";
   const holderEl = $("bomb-holder");
   holderEl.classList.toggle("mine", isHolder);
   holderEl.classList.toggle("pass", b.phase === "pass");
@@ -7342,6 +7342,15 @@ function renderMinigameModal() {
   noticeEl.classList.add("hidden");
   noticeEl.textContent = "";
 
+  // v44：6 人以上的小遊戲結算改緊湊排版，8 人名單不會被卡片切掉
+  const mgCardEl = $("mg-card");
+  const mgIsResult = typeof mg.sub === "string" && mg.sub.endsWith("_result");
+  if (mgCardEl) {
+    mgCardEl.classList.toggle("mg-many-result", mgIsResult && S.roster.length >= 6);
+    mgCardEl.classList.toggle("mg-dice2-result", mg.kind === "dice2" && mg.sub === "dice2_result");
+    mgCardEl.classList.toggle("mg-xmas-result", mg.kind === "xmas_grid" && mg.sub === "xmas_result");
+  }
+
   const me = rosterP(myId);
 
   if (mg.kind === "dice2") {
@@ -7785,7 +7794,7 @@ function renderMinigameModal() {
     badgeEl.textContent = "🎈 氣球膽小鬼" + (mg.sprintBoosted ? " 🔥×1.5" : "");
     if (mg.sub === "balloon_inflate") {
       titleEl.textContent = "氣球越吹越大！什麼時候收手？";
-      subEl.textContent = "按「見好就收」立刻把目前獎金入袋，爆掉本局 0 分（不倒扣）！";
+      subEl.innerHTML = "按「見好就收」立刻把目前獎金入袋，爆掉本局 0 分<span class='nowrap'>（不倒扣）</span>！";
       const myCashed = me ? mg.cashed[myId] : null;
       const stageKey = mg.seq + ":balloon_inflate";
       if (bodyEl.dataset.balloonKey !== stageKey) {
@@ -7838,8 +7847,8 @@ function renderMinigameModal() {
         }
       }
       titleEl.textContent = mg.popped ? "💥 碰！氣球爆了！" : "🎉 全員安全下車！";
-      subEl.textContent = mg.popped
-        ? "氣球在 +" + (mg.popPts || 0) + " 分時爆炸，沒收手的人本局 0 分（不倒扣）"
+      subEl.innerHTML = mg.popped
+        ? "氣球在 +" + (mg.popPts || 0) + " 分時爆炸，沒收手的人本局 0 分<span class='nowrap'>（不倒扣）</span>"
         : "大家都在爆炸前成功落袋為安！";
       const sorted = S.roster.slice().sort((a, b) => ((mg.results[b.id]?.delta || 0) - (mg.results[a.id]?.delta || 0)));
       let html = '<div class="mg-balloon-stage' + (mg.popped ? " popped" : "") + '">' +
