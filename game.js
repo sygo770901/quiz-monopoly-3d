@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=40";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=45";
 
 /* =========================================================
    動物大富翁問答派對 — 完整多人連線與遊戲主引擎
@@ -7,7 +7,9 @@ import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardM
 
 const SB_URL = "https://fulzguhwckqbiitffbbo.supabase.co";
 const SB_KEY = "sb_publishable_Fl_QfdMozc-6EYZFLEOJkA_1mO_bSdl";
-const MAX_PLAYERS = 8;
+const MAX_PLAYERS = 12;
+const MONKEY_MAX_USES = 3;
+const MONKEY_PICK_MS = 5000;
 const MAX_ITEMS = 3;
 const BUZZ_MS = 10000;
 const ANS_MS = 10000;
@@ -72,7 +74,7 @@ const EMOTES = [
 ];
 const EMOTE_BY_ID = Object.fromEntries(EMOTES.map((e) => [e.id, e]));
 
-const AVATARS = ["🦊", "🐧", "🐱", "🐶", "🐼", "🐰", "🐸", "🦁"];
+const AVATARS = ["🦊", "🐧", "🐱", "🐶", "🐼", "🐰", "🐻‍❄️", "🐷", "🦁", "🐥", "🐵", "🐘"];
 const COLORS = PAWN_COLORS.map((c) => c.hex);
 const SHAPE_BY_ID = Object.fromEntries(PAWN_SHAPES.map((s) => [s.id, s]));
 const COLOR_BY_ID = Object.fromEntries(PAWN_COLORS.map((c) => [c.id, c]));
@@ -87,7 +89,11 @@ const CHAR_SKILLS = {
   bunny:   { name: "幸運彈跳", desc: "棋盤擲骰擲出 6 點時，額外 +60 分。" },
   fox:     { name: "狡猾老千", desc: "用偷分卡或劫富卡成功時，額外多撈 +40 分。" },
   pig:     { name: "存錢撲滿", desc: "每次經過起點拉霸，不管結果好壞都保底多領 +50 分。" },
-  panda:   { name: "沉穩連勝", desc: "連對 2 題以上開始，之後每連對一題額外 +25 分。" }
+  panda:    { name: "沉穩連勝", desc: "連對 2 題以上開始，之後每連對一題額外 +25 分。" },
+  lion:     { name: "百獸之王", desc: "贏得 1v1 單挑時，額外 +60 分。" },
+  chick:    { name: "再接再厲", desc: "答錯後，下一次答對題目額外 +50 分（答對一次後重置）。" },
+  monkey:   { name: "盪來盪去", desc: "棋盤擲骰後，可選擇多走 1 格、少走 1 格或照走（每局最多 3 次）。" },
+  elephant: { name: "長鼻超車", desc: "自己在棋盤上往前移動時，每超過一位玩家（不含停在同格）+20 分。" }
 };
 function skillsOn() { return !S || S.skillsEnabled !== false; }
 function skillOf(p) {
@@ -96,6 +102,17 @@ function skillOf(p) {
   return CHAR_SKILLS[id] ? id : null;
 }
 function hasSkill(p, id) { return skillOf(p) === id; }
+function markChickWrong(p) {
+  if (p && hasSkill(p, "chick")) p.chickRetry = true;
+}
+function claimChickRight(p) {
+  if (p && hasSkill(p, "chick") && p.chickRetry) {
+    p.chickRetry = false;
+    p.score += 50;
+    return 50;
+  }
+  return 0;
+}
 function skillLine(shapeId) {
   const id = resolvePawnShape(shapeId);
   const sk = CHAR_SKILLS[id];
@@ -133,7 +150,11 @@ const BOT_POOL = [
   { name: "熊貓俠", av: "🐼" },
   { name: "兔子糖", av: "🐰" },
   { name: "北極熊", av: "🐻‍❄️" },
-  { name: "小豬仔", av: "🐷" }
+  { name: "小豬仔", av: "🐷" },
+  { name: "小獅子", av: "🦁" },
+  { name: "小雞仔", av: "🐥" },
+  { name: "頑皮猴", av: "🐵" },
+  { name: "大象伯", av: "🐘" }
 ];
 
 const TW_FUN_QUESTIONS = Array.isArray(window.TW_FUN_BANK) ? window.TW_FUN_BANK : [];
@@ -631,6 +652,7 @@ function freshState() {
     minorityUsed: [],
     lastBlindBoxRound: 0,
     catPick: null,
+    monkeyPick: null,
     counter: null,
     liveItemSeq: 0,
     lastLiveItem: null,
@@ -873,6 +895,7 @@ function currentTimedObj() {
   if ((S.phase === "duel_setup" || S.phase === "duel_bet") && S.duel) return S.duel;
   if (S.phase === "bomb_relay" && S.bomb) return S.bomb;
   if (S.phase === "cat_pick" && S.catPick) return S.catPick;
+  if (S.phase === "monkey_pick" && S.monkeyPick) return S.monkeyPick;
   if (S.phase === "shield_counter" && S.counter) return S.counter;
   if (S.phase === "minigame" && S.mg) return S.mg;
   if (S.trust && String(S.phase).indexOf("trust_") === 0) return S.trust;
@@ -944,6 +967,7 @@ function pushState() {
   if (S.duel && (S.phase === "duel_setup" || S.phase === "duel_bet")) S.duel.remain = hostRemain();
   if (S.bomb && S.phase === "bomb_relay") S.bomb.remain = hostRemain();
   if (S.catPick && S.phase === "cat_pick") S.catPick.remain = hostRemain();
+  if (S.monkeyPick && S.phase === "monkey_pick") S.monkeyPick.remain = hostRemain();
   if (S.counter && S.phase === "shield_counter") S.counter.remain = hostRemain();
   if (S.trust && String(S.phase).indexOf("trust_") === 0) S.trust.remain = hostRemain();
   if (S.mg && S.phase === "minigame") S.mg.remain = hostRemain();
@@ -1242,6 +1266,8 @@ function onIntent(m) {
     hostResolveShieldCounter(m.from, !!m.block);
   } else if (m.type === "cat_pick") {
     hostConfirmCatPick(m.from, m.catIdx);
+  } else if (m.type === "monkey_pick") {
+    hostConfirmMonkeyPick(m.from, m.delta);
   } else if (m.type === "duel_pick") {
     hostConfirmDuel(m.from, m.opponentId, m.stake, m.catIdx);
   } else if (m.type === "duel_bet") {
@@ -1308,6 +1334,7 @@ function hostStartGame() {
   S.trust = null;
   trustSecrets = {};
   S.catPick = null;
+  S.monkeyPick = null;
   S.counter = null;
   S.mg = null;
   S.lastMgKind = "";
@@ -1342,6 +1369,7 @@ function hostStartGame() {
       id: h.id, name: h.name, av: sh.icon, shape: sh.id, color: co.id, colorHex: co.hex, isBot: false,
       pos: 0, score: 0, laps: 0, turnsDone: 0,
       items: [randItem()], shield: skillsOn() && sh.id === "polar", doubleNext: false, goldenDouble: false, fiftyFifty: false, frozen: false, forcedCat: null,
+      chickRetry: false, monkeyLeft: (skillsOn() && sh.id === "monkey") ? MONKEY_MAX_USES : 0,
       right: 0, itemsUsed: 0, streak: 0,
       wrong: 0, bestStreak: 0, fastestBuzzMs: null, minesHit: 0, slotSpins: 0, slotNet: 0
     };
@@ -1352,6 +1380,7 @@ function hostStartGame() {
       id: b.id, name: b.name, av: sh.icon, shape: sh.id, color: co.id, colorHex: co.hex, isBot: true,
       pos: 0, score: 0, laps: 0, turnsDone: 0,
       items: [randItem()], shield: skillsOn() && sh.id === "polar", doubleNext: false, goldenDouble: false, fiftyFifty: false, frozen: false, forcedCat: null,
+      chickRetry: false, monkeyLeft: (skillsOn() && sh.id === "monkey") ? MONKEY_MAX_USES : 0,
       right: 0, itemsUsed: 0, streak: 0,
       wrong: 0, bestStreak: 0, fastestBuzzMs: null, minesHit: 0, slotSpins: 0, slotNet: 0
     };
@@ -1363,21 +1392,83 @@ function hostStartGame() {
   scheduleBotTurnIfNeeded();
 }
 
-function hostRoll(playerId, forcedDice) {
-  const p = rosterP(playerId);
-  if (!p) return;
+function botChooseMonkeyDelta(p, dice) {
+  const N = TILES.length;
+  const deltas = dice > 1 ? [-1, 0, 1] : [0, 1];
+  const tileValue = (idx) => {
+    if (S.mines && S.mines[idx] && S.mines[idx].ownerId !== p.id) return -80;
+    const t = TILES[idx];
+    if (!t) return 0;
+    if (t.type === "BONUS") return 60;
+    if (t.type === "START") return 55;
+    if (t.type === "ITEM") return 35;
+    if (t.type === "MINIGAME") return 28;
+    if (t.type === "SOLO") return 24;
+    if (t.type === "CATEGORY" || t.type === "TRUST") return 18;
+    if (t.type === "CHANCE" || t.type === "DUEL") return 8;
+    if (t.type === "BOMB" || t.type === "MINE_TILE") return -25;
+    return 0;
+  };
+  let best = 0;
+  let bestScore = tileValue((p.pos + dice) % N);
+  for (const d of deltas) {
+    if (d === 0) continue;
+    const sc = tileValue((p.pos + dice + d) % N);
+    if (sc >= bestScore + 20) {
+      bestScore = sc;
+      best = d;
+    }
+  }
+  return best;
+}
+
+function hostConfirmMonkeyPick(playerId, delta) {
+  if (!isHost() || !S || S.phase !== "monkey_pick" || !S.monkeyPick) return;
+  const mp = S.monkeyPick;
+  if (mp.playerId !== playerId) return;
+  stopHostTimer();
   clearBotTimers();
-  const dice = (forcedDice >= 1 && forcedDice <= 6) ? forcedDice : (Math.floor(Math.random() * 6) + 1);
+  const p = rosterP(playerId);
+  S.monkeyPick = null;
+  if (!p) { hostEndTurn(); return; }
+  const d = (delta === 1) ? 1 : ((delta === -1 && mp.dice > 1) ? -1 : 0);
+  let monkeyNote = "";
+  if (d !== 0 && (p.monkeyLeft || 0) > 0) {
+    p.monkeyLeft = Math.max(0, (p.monkeyLeft || 0) - 1);
+    monkeyNote = skillNote(p, (d > 0 ? "多走 1 格" : "少走 1 格") + "（剩餘 " + p.monkeyLeft + " 次）！");
+  }
+  hostExecuteRollMove(p, mp.dice, Math.max(1, mp.dice + (monkeyNote ? d : 0)), monkeyNote);
+}
+
+function hostExecuteRollMove(p, dice, totalSteps, extraNote) {
   const from = p.pos;
   const N = TILES.length;
-  const rawTo = from + dice;
+  const rawTo = from + totalSteps;
   const passedStart = rawTo >= N && (rawTo % N) !== 0;
   const landedStart = (rawTo % N) === 0;
   const finalTo = rawTo % N;
   const triggerSlot = passedStart || landedStart;
-  const stepsFirst = passedStart ? (N - from) : dice;
-  const remainingSteps = passedStart ? (dice - stepsFirst) : 0;
+  const stepsFirst = passedStart ? (N - from) : totalSteps;
+  const remainingSteps = passedStart ? (totalSteps - stepsFirst) : 0;
   const firstTo = passedStart ? 0 : finalTo;
+
+  // v45 大象【長鼻超車】：向前移動每嚴格超過一位玩家（不含起點同格與終點同格）+20 分
+  let elephantNote = "";
+  let overtakeInfo = null;
+  if (totalSteps > 0 && hasSkill(p, "elephant")) {
+    const overtaken = S.roster.filter((r) => {
+      if (r.id === p.id) return false;
+      const dist = (r.pos - from + N) % N;
+      return dist > 0 && dist < totalSteps;
+    });
+    if (overtaken.length > 0) {
+      const pts = overtaken.length * 20;
+      p.score += pts;
+      const names = overtaken.map((r) => r.name);
+      overtakeInfo = { count: overtaken.length, names, pts };
+      elephantNote = skillNote(p, "超過 " + names.join("、") + "（共 " + overtaken.length + " 人），+" + pts + " 分！");
+    }
+  }
 
   S.phase = "moving";
   p.pos = firstTo;
@@ -1396,9 +1487,12 @@ function hostRoll(playerId, forcedDice) {
   }
 
   S.animSeq++;
-  S.anim = { seq: S.animSeq, type: "roll", playerId: p.id, dice, from, steps: stepsFirst, to: firstTo, lap: triggerSlot, remainingSteps, bunnyNote };
-  setBanner("🎲 " + p.name + " 擲出 " + dice + " 點！" + bonusText);
+  S.anim = { seq: S.animSeq, type: "roll", playerId: p.id, dice, from, steps: stepsFirst, totalSteps, to: firstTo, lap: triggerSlot, remainingSteps, bunnyNote, overtake: overtakeInfo };
+  const stepNote = totalSteps !== dice ? ("（調整為前進 " + totalSteps + " 格）") : "";
+  setBanner("🎲 " + p.name + " 擲出 " + dice + " 點" + stepNote + "！" + bonusText);
+  if (extraNote) appendSkillNote(extraNote);
   if (bunnyNote) appendSkillNote(bunnyNote);
+  if (elephantNote) appendSkillNote(elephantNote);
   pushState();
 
   // 等骰子動畫 + 棋子跳格 + 落點提示（約 1.6 秒）播完
@@ -1407,6 +1501,41 @@ function hostRoll(playerId, forcedDice) {
     if (triggerSlot) hostStartSlot(p.id, finalTo, 0, remainingSteps);
     else hostResolveLanding(p.id, finalTo, 0);
   });
+}
+
+function hostRoll(playerId, forcedDice, opts) {
+  const p = rosterP(playerId);
+  if (!p) return;
+  clearBotTimers();
+  const dice = (forcedDice >= 1 && forcedDice <= 6) ? forcedDice : (Math.floor(Math.random() * 6) + 1);
+  if (hasSkill(p, "monkey") && (p.monkeyLeft || 0) > 0 && !(opts && opts.fromRemote)) {
+    S.phase = "monkey_pick";
+    S.monkeyPick = {
+      seq: (S.animSeq || 0) + 1,
+      playerId: p.id,
+      dice,
+      from: p.pos,
+      usesLeft: p.monkeyLeft,
+      dur: MONKEY_PICK_MS,
+      remain: MONKEY_PICK_MS
+    };
+    setBanner("🐵 " + p.name + " 擲出 " + dice + " 點！發動【盪來盪去】，選擇是否調整步數…");
+    setHostTimer(MONKEY_PICK_MS, () => {
+      if (S && S.phase === "monkey_pick" && S.monkeyPick && S.monkeyPick.playerId === p.id) {
+        hostConfirmMonkeyPick(p.id, 0);
+      }
+    });
+    pushState();
+    if (p.isBot) {
+      addBotTimer(700 + Math.random() * 450, () => {
+        if (S && S.phase === "monkey_pick" && S.monkeyPick && S.monkeyPick.playerId === p.id) {
+          hostConfirmMonkeyPick(p.id, botChooseMonkeyDelta(p, dice));
+        }
+      });
+    }
+    return;
+  }
+  hostExecuteRollMove(p, dice, dice, "");
 }
 
 function hostUseItem(playerId, idx, targetId, val) {
@@ -1537,7 +1666,7 @@ function hostUseItem(playerId, idx, targetId, val) {
   if (itemId === "remote_dice") {
     const d = Math.max(1, Math.min(6, Number(val) || 1));
     noteItemFx("remote_dice", "🎯 遙控骰子生效！" + p.name + " 指定骰出 " + d + " 點，前進 " + d + " 格", p.id);
-    hostRoll(p.id, d);
+    hostRoll(p.id, d, { fromRemote: true });
     return;
   }
 
@@ -2384,6 +2513,7 @@ function hostBombAnswer(playerId, opt) {
     const bombPts = sprintBoost(50);
     b.sprintBoosted = !!sprintTag();
     p.score += bombPts;
+    const bombChickBonus = claimChickRight(p);
     p.right++;
     b.pass++;
     if (checkImmediateScoreEnd()) return;
@@ -2409,12 +2539,14 @@ function hostBombAnswer(playerId, opt) {
     b.dur = BOMB_PASS_MS;
     b.remain = BOMB_PASS_MS;
     setBanner("✅ " + p.name + " 答對 +" + bombPts + " 分" + (sprintTag() ? "（" + sprintTag() + "）" : "") + "！💣 炸彈傳給 " + nameOf(b.nextHolderId) + "！");
+    if (bombChickBonus) appendSkillNote(skillNote(p, "再接再厲答對，額外 +50 分！"));
     setHostTimer(BOMB_PASS_MS, hostBombAdvancePass);
     pushState();
     return;
   }
 
   // 答錯或超時 -> BOOM
+  markChickWrong(p);
   b.phase = "boom";
   b.chosenOpt = opt;
   b.victimId = playerId;
@@ -2630,6 +2762,11 @@ function hostResolveTrustQuiz() {
     if (p && t.results[pid] === "right" && p.streak >= 2 && hasSkill(p, "panda")) {
       p.score += 25;
       trustPandaNotes.push(skillNote(p, "連對 " + p.streak + " 題額外 +25 分！"));
+    }
+    if (p && t.results[pid] === "right") {
+      if (claimChickRight(p)) trustPandaNotes.push(skillNote(p, "再接再厲答對，額外 +50 分！"));
+    } else if (p) {
+      markChickWrong(p);
     }
   });
   const rightCount = [t.landerId, t.partnerId].filter((pid) => t.results[pid] === "right").length;
@@ -4467,8 +4604,18 @@ function hostAnswer(playerId, opt, seq, round) {
       duelPandaBonus = 25;
       winner.score += duelPandaBonus;
     }
+    let duelLionBonus = 0;
+    if (winner && hasSkill(winner, "lion")) {
+      duelLionBonus = 60;
+      winner.score += duelLionBonus;
+    }
+    let duelChickBonus = 0;
+    if (correct && winner) duelChickBonus = claimChickRight(winner);
     if (!correct && loser) loser.streak = 0;
-    if (!correct && p) p.wrong = (p.wrong || 0) + 1;
+    if (!correct && p) {
+      p.wrong = (p.wrong || 0) + 1;
+      markChickWrong(p);
+    }
 
     // 場外下注結算：猜中者 +80 分，猜錯不扣分
     const betWinners = [];
@@ -4497,6 +4644,8 @@ function hostAnswer(playerId, opt, seq, round) {
     q.remain = REVEAL_MS;
     setBanner(winner && winner.streak === 3 ? summary + "｜" + feverAnnounceText(winner.name) : summary);
     if (duelPandaBonus) appendSkillNote(skillNote(winner, "連對 " + winner.streak + " 題額外 +25 分！"));
+    if (duelLionBonus) appendSkillNote(skillNote(winner, "贏得單挑額外 +60 分！"));
+    if (duelChickBonus) appendSkillNote(skillNote(winner, "再接再厲答對，額外 +50 分！"));
     if (winner && winner.streak === 3) hostFeverAnnounce(winner, true);
     setHostTimer(REVEAL_MS, finishQuiz);
     pushState();
@@ -4536,6 +4685,7 @@ function hostAnswer(playerId, opt, seq, round) {
       pandaBonus = 25;
       p.score += pandaBonus;
     }
+    const chickBonus = claimChickRight(p);
 
     // 終結別人的連勝狂熱 -> 賞金 +100 分（共用題：BUZZ / CATEGORY）
     let bountyTotal = 0;
@@ -4569,6 +4719,7 @@ function hostAnswer(playerId, opt, seq, round) {
     setBanner("🎉 " + p.name + " 答對了！+" + pts + " 分" + (tags.length ? "（" + tags.join(" · ") + "）" : "！"));
     if (penguinBonus) appendSkillNote(skillNote(p, "搶答快手額外 +30 分！"));
     if (pandaBonus) appendSkillNote(skillNote(p, "連對 " + p.streak + " 題額外 +25 分！"));
+    if (chickBonus) appendSkillNote(skillNote(p, "再接再厲答對，額外 +50 分！"));
     if (p.streak === 3) {
       setBanner(S.banner + "｜" + feverAnnounceText(p.name));
       hostFeverAnnounce(p, true);
@@ -4582,6 +4733,7 @@ function hostAnswer(playerId, opt, seq, round) {
   const brokeFever = !!(p && (p.streak || 0) >= 3);
   if (p) p.streak = 0;
   if (p) p.wrong = (p.wrong || 0) + 1;
+  markChickWrong(p);
   const breakNote = brokeFever ? (" ❄️ 連勝中斷！") : "";
 
   if (q.mode === "SOLO") {
@@ -5559,6 +5711,9 @@ function describeLanding(a) {
   }
   lines.push('<div class="lc-main">' + who + (a.type === "teleport" ? " 隨機傳送到「" : " 踩到「") + esc(tileLabel(tile)) + "」— " + esc(tileNext(tile)) + "</div>");
   if (a.type === "roll") lines.unshift('<div class="lc-dice">🎲 ' + who + " 擲出 " + a.dice + " 點，前進 " + a.steps + " 格</div>");
+  if (a.overtake && a.overtake.count > 0) {
+    lines.push('<div class="lc-overtake">🐘 長鼻超車！超過 ' + esc(a.overtake.names.join("、")) + "（+" + a.overtake.pts + " 分）</div>");
+  }
   return lines.join("");
 }
 
@@ -5586,7 +5741,7 @@ async function playNextAnim() {
     }
     board3d.releasePawn(a.playerId);
     board3d.pulseTile(a.to);
-    showLandCallout(describeLanding(a), 1700);
+    showLandCallout(describeLanding(a), (a.overtake && a.overtake.count > 0) ? 2800 : 1700);
     L.holdModalUntil = Date.now() + 1600;
     clearTimeout(L.holdTimer);
     L.holdTimer = setTimeout(() => { L.holdModalUntil = 0; render(); }, 1650);
@@ -5805,12 +5960,15 @@ function renderGameHUD() {
   const sprintBadge = $("hud-sprint");
   if (sprintBadge) sprintBadge.classList.toggle("hidden", !(S.status === "playing" && S.lastSprintActive));
 
-  // 玩家分數條（含連勝狂熱標示）
+  // 玩家分數條（含連勝狂熱與角色技能狀態標示）
+  $("hud-players").classList.toggle("many-12", S.roster.length >= 9);
   $("hud-players").innerHTML = S.roster.map((p, i) => {
     const c = p.colorHex || COLORS[i % COLORS.length];
     const isAct = cur && cur.id === p.id;
     const isFever = (p.streak || 0) >= 3;
-    const badges = (p.shield ? "🛡️" : "") + (p.doubleNext ? "✨" : "") + (p.goldenDouble ? "⚡" : "") + (p.fiftyFifty ? "✂️" : "") + (p.frozen ? "❄️" : "");
+    const monkeyTag = hasSkill(p, "monkey") ? ("🐵" + (p.monkeyLeft || 0)) : "";
+    const chickTag = (hasSkill(p, "chick") && p.chickRetry) ? "🐥💪" : "";
+    const badges = (p.shield ? "🛡️" : "") + (p.doubleNext ? "✨" : "") + (p.goldenDouble ? "⚡" : "") + (p.fiftyFifty ? "✂️" : "") + (p.frozen ? "❄️" : "") + chickTag + monkeyTag;
     const feverTag = isFever ? '<span class="hp-fever">🔥×1.5</span>' : ((p.streak || 0) === 2 ? '<span class="hp-badges">🔥2</span>' : "");
     const forcedTag = (validCategoryPickForMode(p.forcedCat) != null) ? '<span class="hp-forced">🎯' + esc(categoryPickLabel(p.forcedCat)) + '</span>' : "";
     const skId = skillOf(p);
@@ -5872,6 +6030,7 @@ function renderGameHUD() {
     else if (S.phase === "quiz") statusEl.textContent = "⚡ 搶答進行中…";
     else if (S.phase === "chance") statusEl.textContent = "🎴 命運事件…";
     else if (S.phase === "cat_pick") statusEl.textContent = "🎯 挑選獨享題目類別中…";
+    else if (S.phase === "monkey_pick") statusEl.textContent = "🐵 猴子選擇是否多走／少走 1 格…";
     else if (S.phase === "shield_counter") statusEl.textContent = "🛡️ 等待對方是否發動防護罩…";
     else if (S.phase === "duel_setup" || S.phase === "duel_bet") statusEl.textContent = "⚔️ 1v1 單挑準備中…";
     else if (S.phase === "bomb_relay") statusEl.textContent = "💣 限時炸彈接力進行中！";
@@ -5897,6 +6056,7 @@ function renderGameHUD() {
   renderBombModal();
   renderTrustModal();
   renderCatPickModal();
+  renderMonkeyModal();
   renderCounterModal();
   renderMinigameModal();
   renderBlindBoxModal();
@@ -6647,6 +6807,48 @@ function renderCatPickModal() {
     b.addEventListener("click", () => {
       const v = Number(b.getAttribute("data-cat"));
       sendIntent({ type: "cat_pick", catIdx: v < 0 ? null : v });
+    });
+  });
+}
+
+
+/* ---------- v45: 猴子【盪來盪去】選步 Modal ---------- */
+function renderMonkeyModal() {
+  const modal = $("modal-monkey");
+  if (!modal) return;
+  const mp = S.monkeyPick;
+  if (S.phase !== "monkey_pick" || !mp || modalHeld()) {
+    modal.classList.add("hidden");
+    return;
+  }
+  modal.classList.remove("hidden");
+  const isPicker = mp.playerId === myId;
+  const body = $("monkey-body");
+  if (!isPicker) {
+    $("monkey-title").textContent = nameOf(mp.playerId) + " 擲出 " + mp.dice + " 點，正在發動【盪來盪去】…";
+    $("monkey-sub").textContent = "剩餘 " + mp.usesLeft + "/" + MONKEY_MAX_USES + " 次 · 等待選擇步數";
+    body.innerHTML = "";
+    return;
+  }
+  $("monkey-title").textContent = "你擲出了 " + mp.dice + " 點！要調整步數嗎？";
+  $("monkey-sub").textContent = "剩餘可用次數：" + mp.usesLeft + "/" + MONKEY_MAX_USES + " 次（照走不消耗次數，5 秒未選自動照走）";
+  const N = TILES.length;
+  const opts = [
+    { delta: -1, label: "⬅️ 少走 1 格（走 " + Math.max(0, mp.dice - 1) + " 格）", disabled: mp.dice <= 1, cls: "" },
+    { delta: 0,  label: "🎯 照走（走 " + mp.dice + " 格，不耗次數）", disabled: false, cls: " keep" },
+    { delta: 1,  label: "➡️ 多走 1 格（走 " + (mp.dice + 1) + " 格）", disabled: false, cls: "" }
+  ];
+  body.innerHTML = opts.map((o) => {
+    const dest = (mp.from + mp.dice + o.delta + N) % N;
+    const tile = TILES[dest];
+    const tLabel = o.disabled ? "不可用" : ("#" + dest + " " + (tile ? (tile.icon + tile.short) : ""));
+    return '<button type="button" class="monkey-btn' + o.cls + '" data-mdelta="' + o.delta + '"' + (o.disabled ? " disabled" : "") + '>' +
+      '<span>' + esc(o.label) + '</span><span class="mb-tile">' + esc(tLabel) + '</span></button>';
+  }).join("");
+  body.querySelectorAll("[data-mdelta]:not(:disabled)").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const delta = Number(btn.getAttribute("data-mdelta"));
+      sendIntent({ type: "monkey_pick", delta });
     });
   });
 }
@@ -8472,6 +8674,13 @@ setInterval(() => {
       L.lastTickSec = sec;
       window.QM_SFX.bombTick(sec <= 2);
     }
+  } else if (S.phase === "monkey_pick" && S.monkeyPick) {
+    $("monkey-timer-num").textContent = String(sec);
+    $("monkey-timer-fill").style.width = pct + "%";
+    if (sec <= 3 && sec > 0 && sec !== L.lastTickSec) {
+      L.lastTickSec = sec;
+      window.QM_SFX.tick();
+    }
   } else if (S.phase === "cat_pick" && S.catPick) {
     $("catpick-timer-num").textContent = String(sec);
     $("catpick-timer-fill").style.width = pct + "%";
@@ -8982,6 +9191,8 @@ if (DEBUG) {
       if (!p) return false;
       const sh = shapeOf(shape);
       p.shape = sh.id; p.av = sh.icon;
+      if (sh.id === "monkey" && !p.monkeyLeft) p.monkeyLeft = skillsOn() ? MONKEY_MAX_USES : 0;
+      if (sh.id === "polar") p.shield = skillsOn();
       pushState();
       return true;
     },
@@ -9041,6 +9252,37 @@ if (DEBUG) {
       return true;
     },
     skillsTable: () => JSON.parse(JSON.stringify(CHAR_SKILLS)),
+    pickMonkey: (delta) => {
+      if (!DEBUG || !isHost() || !S || S.phase !== "monkey_pick" || !S.monkeyPick) return false;
+      hostConfirmMonkeyPick(S.monkeyPick.playerId, Number(delta) || 0);
+      return true;
+    },
+    forceRollRemote: (dice) => {
+      if (!DEBUG || !isHost() || !S || S.phase !== "turn_ready") return false;
+      hostRoll(currentTurnPlayer().id, dice, { fromRemote: true });
+      return true;
+    },
+    setTurnIdx: (idx) => {
+      if (!DEBUG || !isHost() || !S) return false;
+      stopHostTimer();
+      clearBotTimers();
+      S.q = null; S.chance = null; S.duel = null; S.bomb = null; S.trust = null; S.catPick = null; S.monkeyPick = null; S.counter = null; S.mg = null; S.slot = null;
+      S.turnIdx = ((Number(idx) || 0) % S.roster.length + S.roster.length) % S.roster.length;
+      S.phase = "turn_ready";
+      pushState();
+      return true;
+    },
+    forceDuelStart: (challengerId, oppId, stake) => {
+      if (!DEBUG || !isHost() || !S || S.status !== "playing") return false;
+      stopHostTimer(); clearBotTimers();
+      hostStartDuelSetup(challengerId || currentTurnPlayer()?.id || myId);
+      if (oppId) {
+        hostConfirmDuel(challengerId || currentTurnPlayer()?.id || myId, oppId, stake || 100, null);
+      }
+      return true;
+    },
+    sendIntent: (m) => { if (DEBUG) sendIntent(m); },
+    leaveRoom: () => { if (DEBUG) leaveRoom(); },
     pullSlot: () => {
       if (!DEBUG || !isHost() || !S || S.phase !== "slot") return false;
       hostPullSlot(S.slot && S.slot.playerId, false);

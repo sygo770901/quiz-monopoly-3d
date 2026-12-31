@@ -11,7 +11,7 @@ const START_ARCH_BACK = 1.7; // v36：起點拱門往外移的距離
 const PAWN_GROUND_Y = BOARD_Y + 0.19;
 const PAWN_FOOT = 0.04; // 模型腳底相對 group 原點的高度
 // v36：各動物頭頂高度（相對 group 原點；上面那隻的腳底 0.04 要剛好踩在這個高度）
-const PAWN_HEAD_TOP = { cat: 1.028, fox: 1.042, bunny: 1.154, pig: 1.174, penguin: 1.176, dog: 1.191, polar: 0.801, panda: 1.17 };
+const PAWN_HEAD_TOP = { cat: 1.028, fox: 1.042, bunny: 1.154, pig: 1.174, penguin: 1.176, dog: 1.191, polar: 0.801, panda: 1.17, lion: 1.007, chick: 1.099, monkey: 1.089, elephant: 1.22 };
 const MODEL_ROOT = "assets/models/";
 
 export const PAWN_SHAPES = [
@@ -22,7 +22,11 @@ export const PAWN_SHAPES = [
   { id: "bunny",   name: "小兔子", icon: "🐰", file: "cube-pets/animal-bunny.glb" },
   { id: "fox",     name: "小狐狸", icon: "🦊", file: "cube-pets/animal-fox.glb" },
   { id: "pig",     name: "小豬豬", icon: "🐷", file: "cube-pets/animal-pig.glb" },
-  { id: "panda",   name: "貓熊",   icon: "🐼", file: "cube-pets/animal-panda.glb" }
+  { id: "panda",   name: "貓熊",   icon: "🐼", file: "cube-pets/animal-panda.glb" },
+  { id: "lion",    name: "小獅子", icon: "🦁", file: "cube-pets/animal-lion.glb" },
+  { id: "chick",   name: "小雞",   icon: "🐥", file: "cube-pets/animal-chick.glb" },
+  { id: "monkey",  name: "小猴子", icon: "🐵", file: "cube-pets/animal-monkey.glb" },
+  { id: "elephant",name: "小象",   icon: "🐘", file: "cube-pets/animal-elephant.glb" }
 ];
 
 // 舊版 10 種幾何棋子 shapeId → 現行 8 隻 Cube Pets，避免 localStorage / 舊房間資料報錯
@@ -43,7 +47,11 @@ export const LEGACY_SHAPE_MAP = {
   bunny: "bunny",
   fox: "fox",
   pig: "pig",
-  panda: "panda"
+  panda: "panda",
+  lion: "lion",
+  chick: "chick",
+  monkey: "monkey",
+  elephant: "elephant"
 };
 
 export function resolvePawnShape(id) {
@@ -241,7 +249,9 @@ export const PAWN_COLORS = [
   { id: "pink",   name: "桃紅粉", hex: "#ec4899", num: 0xec4899 },
   { id: "cyan",   name: "湖水青", hex: "#06b6d4", num: 0x06b6d4 },
   { id: "mint",   name: "薄荷綠", hex: "#14b8a6", num: 0x14b8a6 },
-  { id: "coral",  name: "珊瑚玫", hex: "#f43f5e", num: 0xf43f5e }
+  { id: "coral",    name: "珊瑚玫",   hex: "#f43f5e", num: 0xf43f5e },
+  { id: "lime",     name: "萊姆黃綠", hex: "#a3e635", num: 0xa3e635 },
+  { id: "charcoal", name: "墨黑",     hex: "#1f2937", num: 0x1f2937 }
 ];
 
 const COLOR_BY_ID = Object.fromEntries(PAWN_COLORS.map((c) => [c.id, c]));
@@ -799,6 +809,8 @@ export class PartyBoard3D {
     this.activeAnims = [];
     this.clock = new THREE.Clock();
     this.disposed = false;
+    this.liteMode = typeof location !== "undefined" && /[?&]lite=1(?:&|$)/.test(location.search);
+    this._liteFrame = 0;
 
     // Orbit & follow camera state
     this.yaw = 0.34;
@@ -839,8 +851,8 @@ export class PartyBoard3D {
       alpha: true,
       powerPreference: "high-performance"
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.setPixelRatio(this.liteMode ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.shadowMap.enabled = !this.liteMode;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
@@ -1608,6 +1620,7 @@ export class PartyBoard3D {
   }
 
   _buildSnow() {
+    if (this.liteMode) return;
     const count = 420;
     const positions = new Float32Array(count * 3);
     const speeds = new Float32Array(count);
@@ -2286,10 +2299,27 @@ export class PartyBoard3D {
     return list;
   }
 
-  // 新落地的棋子要站的高度（疊在該格現有棋子頭頂）
+  // v45：同格超過 4 隻時分散成 2 柱（5～8 隻）或 2×2 四柱（9～12 隻），避免 12 隻疊太高超出畫面
+  _stackColumns(totalCount) {
+    if (totalCount <= 4) return [{ dx: 0, dz: 0 }];
+    if (totalCount <= 8) return [{ dx: -0.44, dz: 0 }, { dx: 0.44, dz: 0 }];
+    return [
+      { dx: -0.44, dz: -0.44 },
+      { dx: 0.44, dz: -0.44 },
+      { dx: -0.44, dz: 0.44 },
+      { dx: 0.44, dz: 0.44 }
+    ];
+  }
+
+  // 新落地的棋子要站的高度（疊在所屬柱子的現有棋子頭頂）
   _landingY(tileIdx, moverId) {
+    const list = this._stackList(tileIdx, moverId);
+    const cols = this._stackColumns(list.length + 1);
+    const myCol = list.length % cols.length;
     let y = PAWN_GROUND_Y;
-    for (const rec of this._stackList(tileIdx, moverId)) y += this._headTop(rec) - PAWN_FOOT;
+    list.forEach((rec, i) => {
+      if (i % cols.length === myCol) y += this._headTop(rec) - PAWN_FOOT;
+    });
     return y;
   }
 
@@ -2303,15 +2333,19 @@ export class PartyBoard3D {
     for (const [tileIdx, list] of byTile.entries()) {
       const base = tileGridPos(tileIdx);
       list.sort((a, b) => (a.stackOrder || 0) - (b.stackOrder || 0));
-      let y = PAWN_GROUND_Y;
-      list.forEach((rec) => {
+      const cols = this._stackColumns(list.length);
+      const colY = cols.map(() => PAWN_GROUND_Y);
+      list.forEach((rec, idx) => {
+        const ci = idx % cols.length;
+        const off = cols[ci];
+        const y = colY[ci];
         rec.stackLevel = Math.round((y - PAWN_GROUND_Y) * 1000) / 1000;
-        rec.layoutTarget = { x: base.x, y, z: base.z };
+        rec.layoutTarget = { x: base.x + off.dx, y, z: base.z + off.dz };
         if (!rec.layoutPlaced) {
           rec.layoutPlaced = true;
-          rec.group.position.set(base.x, y, base.z);
+          rec.group.position.set(base.x + off.dx, y, base.z + off.dz);
         }
-        y += this._headTop(rec) - PAWN_FOOT;
+        colY[ci] += this._headTop(rec) - PAWN_FOOT;
         const restYaw = tileForwardYaw(tileIdx);
         if (rec.faceYaw == null) rec.faceYaw = restYaw;
         rec.group.rotation.y = rec.faceYaw;
@@ -2869,10 +2903,10 @@ export class PartyBoard3D {
         for (const y of [-1.6, 0.5]) pts.push(new THREE.Vector3(x, y, z));
       }
     }
-    // 起點 #0（-11.25, 11.25）上最多 8 人的疊疊樂，含棋子寬度
-    for (const y of [0.4, 3.2, 6.2, 9.4]) {
-      for (const dx of [-1.0, 1.0]) {
-        for (const dz of [-1.0, 1.0]) pts.push(new THREE.Vector3(-11.25 + dx, y, 11.25 + dz));
+    // 起點 #0（-11.25, 11.25）上最多 12 人的 2×2 疊疊樂，含棋子寬度
+    for (const y of [0.4, 2.4, 4.6]) {
+      for (const dx of [-1.25, 1.25]) {
+        for (const dz of [-1.25, 1.25]) pts.push(new THREE.Vector3(-11.25 + dx, y, 11.25 + dz));
       }
     }
     // 起點後方的拱門
@@ -3113,6 +3147,7 @@ export class PartyBoard3D {
   _loop() {
     if (this.disposed) return;
     requestAnimationFrame(() => this._loop());
+    if (this.liteMode && ((this._liteFrame = (this._liteFrame + 1) % 4) !== 0)) return;
     const rawDt = this.clock.getDelta();
     const dt = Math.min(0.05, rawDt);
     const animDt = Math.min(0.25, rawDt);

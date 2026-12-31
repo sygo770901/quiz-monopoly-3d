@@ -1241,7 +1241,7 @@ input:focus { border-color: var(--primary); }
 
 .color-grid {
   display: grid;
-  grid-template-columns: repeat(10, minmax(0, 1fr));
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 6px;
   margin-top: 6px;
 }
@@ -5106,4 +5106,125 @@ input:focus { border-color: var(--primary); }
   .mg-card.mg-dice2-result .dice-stage { padding: 7px 10px 7px; border-width: 4px; }
   .mg-card.mg-dice2-result .dice-pair { min-height: 66px; padding-top: 0; padding-bottom: 0; }
   .mg-card.mg-dice2-result .die3d-slot { height: 64px; }
+}
+
+/* ===== v45：12 人版版面、12 色色盤與猴子【盪來盪去】選步彈窗 ===== */
+@media (max-width: 640px) {
+  .color-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px 6px;
+  }
+}
+.hud-players.many-12 {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  gap: 4px;
+}
+.hud-players.many-12 .hp-pill {
+  padding: 3px 7px 3px 4px;
+  gap: 4px;
+}
+.hud-players.many-12 .hp-dot {
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+}
+.hud-players.many-12 .hp-name {
+  font-size: 10.5px;
+  max-width: 58px;
+}
+.hud-players.many-12 .hp-score { font-size: 11.5px; }
+@media (max-width: 719px) {
+  .hud-players.many-12 {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .hud-players.many-12 .hp-pill {
+    padding: 2px 3px 2px 2px;
+    gap: 2px;
+    border-radius: 8px;
+  }
+  .hud-players.many-12 .hp-dot {
+    width: 16px;
+    height: 16px;
+    font-size: 10px;
+  }
+  .hud-players.many-12 .hp-name { font-size: 9px; }
+  .hud-players.many-12 .hp-score { font-size: 10px; }
+  .hud-players.many-12 .hp-badges { font-size: 8.5px; }
+}
+.mg-card.mg-many-result .mg-result-list {
+  max-height: 44dvh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.monkey-card {
+  max-width: 440px;
+  text-align: center;
+  border: 3px solid #f59e0b;
+  box-shadow: 0 0 0 5px rgba(245, 158, 11, 0.18), 0 20px 44px rgba(15, 23, 42, 0.35);
+}
+.monkey-badge {
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  color: #fff;
+}
+.monkey-fill {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+}
+.monkey-choices {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+.monkey-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  border: 2px solid #fde68a;
+  background: #fffbeb;
+  color: #78350f;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.15s, background 0.15s;
+}
+.monkey-btn:hover:not(:disabled) {
+  border-color: #f59e0b;
+  background: #fef3c7;
+  transform: translateY(-1px);
+}
+.monkey-btn.keep {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+  color: #1e293b;
+}
+.monkey-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.monkey-btn .mb-tile {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  color: #334155;
+  white-space: nowrap;
+}
+.lc-overtake {
+  margin-top: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 13px;
+  font-weight: 900;
+  display: inline-block;
 }

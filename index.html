@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=44">
+<link rel="stylesheet" href="style.css?v=45">
 <script type="importmap">
 {
   "imports": {
@@ -68,7 +68,7 @@
     </header>
 
     <figure class="hero-cover">
-      <img src="assets/cover.jpg?v=44" width="1280" height="720" alt="動物大富翁問答派對封面：雪地派對棋盤、紅色骰子與深灰貓咪" />
+      <img src="assets/cover.jpg?v=45" width="1280" height="720" alt="動物大富翁問答派對封面：跨年夜煙火下，12 隻動物圍在派對棋盤上" />
     </figure>
 
     <div class="card lobby-me">
@@ -123,11 +123,11 @@
 
     <div class="card">
       <div class="card-head">
-        <h2>玩家名單 <span id="room-count">0/8</span></h2>
+        <h2>玩家名單 <span id="room-count">0/12</span></h2>
         <button class="btn btn-accent btn-sm hidden" id="btn-add-bot" type="button">+ 加電腦對手</button>
       </div>
       <div id="room-players" class="player-grid"></div>
-      <p class="sub" id="room-hint">最少 1 人即可加電腦試玩，最多 8 人一起玩。</p>
+      <p class="sub" id="room-hint">最少 1 人即可加電腦試玩，最多 12 人一起玩。</p>
     </div>
 
     <div class="card pawn-picker-card" id="pawn-picker-card">
@@ -135,10 +135,10 @@
         <h2>選擇棋子造型與顏色</h2>
         <span class="picker-preview" id="picker-preview">🐱 小貓咪</span>
       </div>
-      <div class="setting-label">3D 棋子造型（8 種可愛動物，不可與他人重複）</div>
+      <div class="setting-label">3D 棋子造型（12 種可愛動物，不可與他人重複）</div>
       <div class="shape-grid" id="shape-grid"></div>
       <div class="skill-preview" id="skill-preview" aria-live="polite"></div>
-      <div class="setting-label" style="margin-top:10px">棋子顏色（10 色，不可與他人重複）</div>
+      <div class="setting-label" style="margin-top:10px">棋子顏色（12 色，不可與他人重複）</div>
       <div class="color-grid" id="color-grid"></div>
     </div>
 
@@ -340,6 +340,20 @@
       <div class="quiz-items hidden" id="bomb-items"></div>
       <div class="options-grid" id="bomb-options"></div>
       <div class="quiz-reveal hidden" id="bomb-reveal"></div>
+    </div>
+  </div>
+
+  <!-- v45 猴子【盪來盪去】：擲骰後選擇少走/照走/多走 1 格 -->
+  <div class="modal-backdrop hidden" id="modal-monkey">
+    <div class="modal-card monkey-card">
+      <div class="duel-head">
+        <span class="duel-badge monkey-badge">🐵 盪來盪去</span>
+        <span class="quiz-timer-num" id="monkey-timer-num">5</span>
+      </div>
+      <div class="timer-track"><div class="timer-fill monkey-fill" id="monkey-timer-fill"></div></div>
+      <h3 class="duel-title" id="monkey-title">要多走或少走 1 格嗎？</h3>
+      <p class="sub center" id="monkey-sub">5 秒內未選將自動照原點數前進</p>
+      <div id="monkey-body" class="monkey-choices"></div>
     </div>
   </div>
 
@@ -582,13 +596,13 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
-<script src="bank.js?v=44"></script>
-<script src="tw-bank.js?v=44"></script>
-<script src="tw-fun-bank.js?v=44"></script>
-<script src="sfx.js?v=44"></script>
-<script src="minority-bank.js?v=44"></script>
-<script src="most-likely-bank.js?v=44"></script>
-<script type="module" src="board3d.js?v=44"></script>
-<script type="module" src="game.js?v=44"></script>
+<script src="bank.js?v=45"></script>
+<script src="tw-bank.js?v=45"></script>
+<script src="tw-fun-bank.js?v=45"></script>
+<script src="sfx.js?v=45"></script>
+<script src="minority-bank.js?v=45"></script>
+<script src="most-likely-bank.js?v=45"></script>
+<script type="module" src="board3d.js?v=45"></script>
+<script type="module" src="game.js?v=45"></script>
 </body>
 </html>
