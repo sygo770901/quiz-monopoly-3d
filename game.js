@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=45";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=46";
 
 /* =========================================================
    動物大富翁問答派對 — 完整多人連線與遊戲主引擎
@@ -720,7 +720,7 @@ function enterRoom(code, asHost) {
   ch.on("broadcast", { event: "emote" }, (m) => onRemoteEmote(m.payload));
   ch.on("broadcast", { event: "chat" }, (m) => onRemoteChat(m.payload));
   ch.on("broadcast", { event: "heckle" }, (m) => onRemoteHeckle(m.payload));
-  ch.on("broadcast", { event: "bye" }, (m) => { if (isHost()) v34OnBye(m.payload); });
+  ch.on("broadcast", { event: "bye" }, (m) => { if (isHost()) v34OnBye(m.payload); else v46OnByeAsGuest(m && m.payload); });
 
   ch.subscribe((st) => {
     if (!R || R.ch !== ch || R.gen !== myGen) return;
@@ -769,8 +769,11 @@ function leaveRoom(silent) {
   stopHostTimer();
   clearBotTimers();
   if (R && R.ch) {
-    try { R.ch.untrack(); } catch (e) {}
-    sb.removeChannel(R.ch);
+    const oldCh = R.ch;
+    try { oldCh.untrack(); } catch (e) {}
+    // v46：稍等一下再關閉頻道，確保「離開」通知先送出
+    if (!silent) setTimeout(() => { try { sb.removeChannel(oldCh); } catch (e) {} }, 1500);
+    else { try { sb.removeChannel(oldCh); } catch (e) {} }
   }
   const wasHost = isHost();
   R = null;
@@ -803,10 +806,11 @@ function onPresence() {
   const p = {};
   Object.keys(st).forEach((k) => {
     const m = st[k] && st[k][0];
-    if (m && m.id) p[m.id] = m;
+    if (m && m.id && !v34LeftOnPurpose.has(m.id)) p[m.id] = m;
   });
   const prev = R.present;
   R.present = p;
+  Object.keys(p).forEach((id) => { v46SeenAt[id] = Date.now(); });
 
   if (p[myId]) {
     const order = presentList().map((x) => x.id);
@@ -817,6 +821,11 @@ function onPresence() {
     }
   }
   if (S && p[S.hostId]) R.seenHost = true;
+  if (S && !isHost() && R.seenHost && !p[S.hostId] && !v46AwaitHost && S.status !== "lobby") {
+    // 房主從在線名單消失：先主動要狀態，若已有人接手就能馬上跟上（換房主的等待時間不變）
+    const goneId = S.hostId;
+    setTimeout(() => { if (R && S && S.hostId === goneId && !R.present[goneId] && !isHost() && R.ch) { try { R.ch.send({ type: "broadcast", event: "hello", payload: { from: myId, rejoin: true, sync: true } }); } catch (e) {} } }, 800);
+  }
   if (S && !isHost() && R.seenHost && !p[S.hostId]) {
     // v34：房主可能只是手機切出去一下，先等一段時間再換人當房主
     if (S.status === "playing" && !v34LeftOnPurpose.has(S.hostId)) v34ScheduleHostMigration();
@@ -853,40 +862,343 @@ function onPresence() {
   render();
 }
 
-function migrateHost() {
-  const oldName = nameOf(S.hostId);
-  const cand = presentList();
+function migrateHost(leftHostId) {
+  const oldId = leftHostId || S.hostId;
+  const oldName = nameOf(oldId);
+  let cand = presentList().filter((c) => c.id !== oldId && !v34LeftOnPurpose.has(c.id));
+  // v46：遊戲中依大家共同持有的玩家名單順序決定新房主：第一個非電腦、沒主動離開、且在線或最近看過的人
+  if (S.status !== "lobby" && Array.isArray(S.roster)) {
+    const base = S.roster.filter((r) => !r.isBot && r.id !== oldId && !v34LeftOnPurpose.has(r.id));
+    const now = Date.now();
+    const alive = base.filter((r) => (R.present && R.present[r.id]) || (v46SeenAt[r.id] && now - v46SeenAt[r.id] < 20000) || r.id === myId);
+    const fromRoster = (alive.length ? alive : base).map((r) => ({ id: r.id, name: r.name }));
+    if (fromRoster.length) cand = fromRoster;
+  }
   if (!cand.length) return;
   const next = cand[0].id;
   S.hostId = next;
   R.seenHost = false;
-  toast("房主 " + oldName + " 離開了，由 " + (next === myId ? "你" : cand[0].name) + " 接手當房主");
+  if (v34HostGoneTimer) { clearTimeout(v34HostGoneTimer); v34HostGoneTimer = null; }
+  const newName = next === myId ? "你" : cand[0].name;
+  toast("房主已離開，換 " + newName + " 當房主");
   if (next === myId) {
     if (S.status === "playing") {
-      S.roster = S.roster.filter((r) => r.isBot || !!R.present[r.id]);
+      // v46：只移除主動離開的人；暫時斷線的人保留，交給原本的斷線寬限處理
+      S.roster = S.roster.filter((r) => r.isBot || (r.id !== oldId && !v34LeftOnPurpose.has(r.id)));
       if (!S.roster.filter((r) => !r.isBot).length) {
         hostEnd("真人玩家已全部離開，本局結束");
       } else {
         S.turnIdx = S.turnIdx % S.roster.length;
-        if (S.phase !== "turn_ready") {
-          S.phase = "turn_ready";
-          S.q = null;
-          S.chance = null;
-          S.trust = null;
-          S.mg = null;
-          S.blindBox = null;
-          S.minority = null;
-          S.slot = null;
-        }
-        pushState();
-        scheduleBotTurnIfNeeded();
+        setBanner("房主已離開，換 " + (next === myId ? nameOf(next) : cand[0].name) + " 當房主");
+        v46AdoptHostSecrets(v46PendingSecrets);
+        v46PendingSecrets = null;
+        resumeHostAfterMigration();
       }
     } else {
-      hostSyncPicks();
+      if (S.status === "lobby") hostSyncPicks();
+      setBanner("房主已離開，換 " + nameOf(next) + " 當房主");
       pushState();
     }
     publishLobby();
+  } else if (S.status === "playing" || S.status === "lobby" || S.status === "result") {
+    // 其他客人先在本地換上新房主，等新房主廣播
+    render();
   }
+}
+
+let v46PendingSecrets = null;
+
+function v46HostSecrets() {
+  return {
+    trust: trustSecrets,
+    minority: minoritySecrets,
+    rps: mgSecretRpsHands,
+    unique: mgSecretUniquePicks,
+    likely: mgSecretMostLikelyVotes,
+    xmas: mgSecretXmasPicks,
+    xmasBombs: mgSecretXmasBombs,
+    balloonPop: mgSecretBalloonPopMs,
+    balloonStarted: mgSecretBalloonStartedAt,
+    buzzPending
+  };
+}
+function v46AdoptHostSecrets(sec) {
+  if (!sec) return;
+  if (sec.trust) trustSecrets = sec.trust;
+  if (sec.minority) minoritySecrets = sec.minority;
+  if (sec.rps) mgSecretRpsHands = sec.rps;
+  if (sec.unique) mgSecretUniquePicks = sec.unique;
+  if (sec.likely) mgSecretMostLikelyVotes = sec.likely;
+  if (sec.xmas) mgSecretXmasPicks = sec.xmas;
+  if (Array.isArray(sec.xmasBombs)) mgSecretXmasBombs = sec.xmasBombs;
+  if (typeof sec.balloonPop === "number") mgSecretBalloonPopMs = sec.balloonPop;
+  if (typeof sec.balloonStarted === "number") mgSecretBalloonStartedAt = sec.balloonStarted;
+  if (Array.isArray(sec.buzzPending)) buzzPending = sec.buzzPending;
+}
+
+function v46Remain(obj, fallback) {
+  if (L.deadline && obj && typeof obj.remain === "number") return Math.max(250, L.deadline - Date.now());
+  if (obj && typeof obj.remain === "number") return Math.max(250, obj.remain);
+  return fallback;
+}
+
+function v46ResumeBots() {
+  if (!S || S.status !== "playing") return;
+  if (S.phase === "turn_ready") scheduleBotTurnIfNeeded();
+  if (S.phase === "quiz" && S.q) {
+    if (S.q.phase === "buzz") scheduleBotBuzzes();
+    else if (S.q.phase === "answer" && S.q.answering) scheduleBotAnswerIfNeeded(S.q.answering);
+  }
+  if (S.phase === "bomb_relay" && S.bomb && S.bomb.phase === "tick") scheduleBotBombAnswerIfNeeded(S.bomb.holderId);
+  if (S.phase === "trust_quiz") scheduleBotTrustAnswers();
+  if (S.phase === "trust_split") scheduleBotTrustChoices();
+  if (S.phase === "minority_vote") scheduleBotMinorityVotes();
+  if (S.phase === "blindbox_bid") scheduleBotBlindBoxBids();
+  if (S.phase === "monkey_pick" && S.monkeyPick) {
+    const mp = rosterP(S.monkeyPick.playerId);
+    if (mp && mp.isBot) {
+      addBotTimer(700, () => {
+        if (S && S.phase === "monkey_pick" && S.monkeyPick && S.monkeyPick.playerId === mp.id) hostConfirmMonkeyPick(mp.id, botChooseMonkeyDelta(mp, S.monkeyPick.dice));
+      });
+    }
+  }
+  if (S.phase === "minigame" && S.mg && S.mg.kind === "memory" && S.mg.sub === "mem_turn" && S.mg.activeId) {
+    const bp = rosterP(S.mg.activeId);
+    if (bp && bp.isBot) scheduleBotMemFlip(bp.id, S.mg.seq);
+  }
+}
+
+function resumeHostAfterMigration() {
+  if (!isHost() || !S) return;
+  stopHostTimer();
+  clearBotTimers();
+  if (S.status !== "playing") { pushState(); return; }
+  const phase = S.phase;
+  const later = (ms, fn) => setHostTimer(Math.max(250, ms), () => {
+    if (!isHost() || !S || S.status !== "playing") return;
+    fn();
+  });
+
+  if (phase === "moving") {
+    const a = S.anim || {};
+    const c = a.cont || {};
+    const pid = a.playerId;
+    const tile = c.finalTo != null ? c.finalTo : a.to;
+    later(900, () => {
+      if (S.phase !== "moving") return;
+      if (c.slot || a.lap) hostStartSlot(pid, tile, c.chain || 0, c.remainingSteps || a.remainingSteps || 0);
+      else hostResolveLanding(pid, tile, c.chain || 0);
+    });
+  } else if (phase === "chance") {
+    const ch = S.chance || {};
+    later(v46Remain(ch, 1200), () => {
+      const p = rosterP(ch.playerId) || currentTurnPlayer();
+      S.chance = null;
+      if (checkImmediateScoreEnd()) return;
+      const moveSteps = Number(ch.moveSteps) || 0;
+      if (!p || moveSteps === 0) { hostEndTurn(); return; }
+      const from = p.pos;
+      const rawTo = from + moveSteps;
+      const N = TILES.length;
+      const to = ((rawTo % N) + N) % N;
+      const landedStart = moveSteps > 0 && to === 0;
+      const passedStart = moveSteps > 0 && rawTo >= N && to !== 0;
+      const triggerSlot = landedStart || passedStart;
+      const stepsFirst = passedStart ? (N - from) : moveSteps;
+      const remainingSteps = passedStart ? (moveSteps - stepsFirst) : 0;
+      const firstTo = passedStart ? 0 : to;
+      p.pos = firstTo;
+      S.phase = "moving";
+      S.animSeq++;
+      S.anim = { seq: S.animSeq, type: "move", playerId: p.id, from, steps: stepsFirst, to: firstTo, lap: triggerSlot, remainingSteps, cont: { slot: !!triggerSlot, finalTo: to, remainingSteps, chain: (ch.chainDepth || 0) + 1 } };
+      pushState();
+      setHostTimer(Math.abs(stepsFirst) * 280 + 2300, () => {
+        if (triggerSlot) hostStartSlot(p.id, to, (ch.chainDepth || 0) + 1, remainingSteps);
+        else hostResolveLanding(p.id, to, (ch.chainDepth || 0) + 1);
+      });
+    });
+  } else if (phase === "monkey_pick" && S.monkeyPick) {
+    const pid = S.monkeyPick.playerId;
+    later(v46Remain(S.monkeyPick, 1500), () => {
+      if (S.phase === "monkey_pick" && S.monkeyPick && S.monkeyPick.playerId === pid) hostConfirmMonkeyPick(pid, 0);
+    });
+  } else if (phase === "shield_counter" && S.counter) {
+    const tid = S.counter.targetId;
+    later(v46Remain(S.counter, 1500), () => hostResolveShieldCounter(tid, false));
+  } else if (phase === "cat_pick" && S.catPick) {
+    later(v46Remain(S.catPick, 1500), () => {
+      if (S.phase === "cat_pick" && S.catPick) hostConfirmCatPick(S.catPick.playerId, null);
+    });
+  } else if (phase === "slot" && S.slot) {
+    const st = S.slot.status;
+    const ms = v46Remain(S.slot, 1200);
+    if (st === "showcase") later(ms, hostBeginSlotReady);
+    else if (st === "ready") later(ms, () => hostPullSlot(S.slot && S.slot.playerId, true));
+    else if (st === "spinning") later(ms, hostRevealSlot);
+    else if (st === "done") later(ms, hostBeginSlotExit);
+    else later(ms, hostFinishSlot);
+  } else if (phase === "duel_setup" && S.duel) {
+    later(v46Remain(S.duel, 1500), () => {
+      if (S.phase === "duel_setup" && S.duel) hostConfirmDuel(S.duel.challengerId, S.duel.opponentId, S.duel.stake);
+    });
+  } else if (phase === "duel_bet") {
+    later(v46Remain(S.duel, 1500), hostStartDuelQuiz);
+  } else if (phase === "bomb_relay" && S.bomb) {
+    const bp = S.bomb.phase;
+    const ms = v46Remain(S.bomb, 1500);
+    if (bp === "tick") {
+      const hid = S.bomb.holderId;
+      later(ms, () => hostBombAnswer(hid, -1));
+    } else if (bp === "pass") later(ms, hostBombAdvancePass);
+    else later(ms, finishBombRelay);
+  } else if (phase === "trust_pick" && S.trust) {
+    later(v46Remain(S.trust, 1500), () => {
+      if (S.phase === "trust_pick" && S.trust) hostConfirmTrustPartner(S.trust.landerId, S.trust.partnerId);
+    });
+  } else if (phase === "trust_quiz") {
+    later(v46Remain(S.trust, 1500), hostResolveTrustQuiz);
+  } else if (phase === "trust_quiz_reveal") {
+    later(v46Remain(S.trust, 1200), () => {
+      if (!S.trust) return;
+      if (S.trust.skipSplit) finishTrustTrial();
+      else hostStartTrustSplit();
+    });
+  } else if (phase === "trust_split") {
+    later(v46Remain(S.trust, 1500), hostResolveTrustSplit);
+  } else if (phase === "trust_reveal") {
+    later(v46Remain(S.trust, 1200), finishTrustTrial);
+  } else if (phase === "quiz" && S.q) {
+    const q = S.q;
+    if (q.phase === "reveal") later(v46Remain(q, 1200), finishQuiz);
+    else if (q.phase === "buzz") {
+      if (buzzPending.length) {
+        const qSeq = q.seq, qRound = q.round;
+        setTimeout(() => {
+          if (!isHost() || !S || !S.q || S.q.seq !== qSeq || S.q.round !== qRound || S.q.phase !== "buzz" || !buzzPending.length) return;
+          buzzPending.sort((a, b) => a.rt - b.rt);
+          const winner = buzzPending[0];
+          buzzPending = [];
+          clearBotTimers();
+          stopHostTimer();
+          S.q.phase = "answer";
+          S.q.answering = winner.id;
+          S.q.eliminated = [];
+          S.q.dur = ANS_MS;
+          S.q.remain = ANS_MS;
+          applyFiftyFiftyIfArmed(winner.id);
+          setBanner("⚡ " + nameOf(winner.id) + " 搶答成功！請作答！");
+          setHostTimer(ANS_MS, () => hostAnswer(winner.id, -1, qSeq, qRound));
+          pushState();
+          scheduleBotAnswerIfNeeded(winner.id);
+        }, 280);
+      }
+      later(v46Remain(q, 2000), hostBuzzTimeout);
+    } else if (q.phase === "answer") {
+      const who = q.answering;
+      const qSeq = q.seq, qRound = q.round;
+      later(v46Remain(q, 2000), () => hostAnswer(who, -1, qSeq, qRound));
+    } else later(v46Remain(q, 2000), hostBuzzTimeout);
+  } else if (phase === "minority_vote") {
+    later(v46Remain(S.minority, 1500), hostSettleMinority);
+  } else if (phase === "minority_reveal") {
+    later(v46Remain(S.minority, 1200), hostFinishMinority);
+  } else if (phase === "blindbox_intro") {
+    later(v46Remain(S.blindBox, 1200), hostBeginBlindBoxBid);
+  } else if (phase === "blindbox_bid") {
+    later(v46Remain(S.blindBox, 1500), hostSettleBlindBox);
+  } else if (phase === "blindbox_pass" || phase === "blindbox_open") {
+    later(v46Remain(S.blindBox, 1200), hostFinishBlindBox);
+  } else if (phase === "minigame" && S.mg) {
+    const mg = S.mg;
+    const seq = mg.seq;
+    const ms = v46Remain(mg, 2000);
+    const sub = mg.sub || "";
+    if (sub.endsWith("_result") || sub === "mem_result") later(ms, hostFinishMinigame);
+    else if (mg.kind === "dice2") {
+      if (sub === "dice2_roll" || !sub) later(ms, () => hostMgDice2Finish(seq));
+      else later(ms, () => hostMgDice2Settle(seq));
+    } else if (mg.kind === "memory") {
+      if (sub === "mem_peek") later(ms, () => hostMgMemStartBuzz(seq));
+      else if (sub === "mem_buzz") later(ms, () => {
+        if (!S.mg || S.mg.seq !== seq || S.mg.sub !== "mem_buzz") return;
+        const pick = S.roster[Math.floor(Math.random() * S.roster.length)];
+        if (pick) hostMgMemStartTurn(pick.id, "🎲 無人搶答，系統隨機抽出 " + pick.name + " 先手翻牌！");
+      });
+      else if (sub === "mem_ready") later(ms, () => {
+        if (!S.mg || S.mg.seq !== seq || S.mg.sub !== "mem_ready") return;
+        hostMgMemStartTurn(mg.nextId || mg.activeId);
+      });
+      else if (sub === "mem_turn") later(ms, () => {
+        if (!S.mg || S.mg.seq !== seq || S.mg.sub !== "mem_turn") return;
+        hostMgMemEndTurn(mg.mismatchLock ? "mismatch" : "timeout");
+      });
+      else later(ms, hostFinishMinigame);
+    } else if (mg.kind === "rps") {
+      if (sub === "rps_tie") later(ms, () => hostStartMgRps(mg.starterId, (mg.round || 1) + 1));
+      else later(ms, () => hostMgRpsFinish(seq));
+    } else if (mg.kind === "unique_min") later(ms, () => hostMgUniqueFinish(seq));
+    else if (mg.kind === "most_likely") later(ms, () => hostMgMostLikelyFinish(seq));
+    else if (mg.kind === "xmas_grid") later(ms, () => hostMgXmasFinish(seq));
+    else if (mg.kind === "balloon") {
+      if (!mgSecretBalloonStartedAt) {
+        const elapsed = Math.max(0, (mg.dur || 0) - (mg.remain || 0));
+        mgSecretBalloonStartedAt = Date.now() - elapsed;
+      }
+      if (!mgSecretBalloonPopMs) mgSecretBalloonPopMs = Math.max(1000, (mg.dur || 12000) - 500);
+      const popIn = Math.max(300, mgSecretBalloonPopMs - (Date.now() - mgSecretBalloonStartedAt));
+      mgBalloonPopTimer = setTimeout(() => { mgBalloonPopTimer = null; hostMgBalloonFinish(seq, true); }, popIn);
+      later(ms, () => hostMgBalloonFinish(seq, true));
+    } else if (mg.kind === "mining") later(ms, () => hostMgMiningFinish(seq));
+    else later(ms, hostFinishMinigame);
+  } else if (phase === "turn_ready") {
+    // 等人擲骰，不需計時
+  } else {
+    later(1500, hostEndTurn);
+  }
+
+  v46ResumeBots();
+  pushState();
+  v46ResendAfterMigration();
+}
+
+// v46：接手後補送幾次狀態，漏接的玩家才不會停在舊畫面
+function v46ResendAfterMigration() {
+  const code = R && R.code;
+  [400, 1000, 2000, 3500].forEach((ms) => {
+    setTimeout(() => {
+      if (!R || R.code !== code || !isHost() || !S) return;
+      pushState();
+    }, ms);
+  });
+}
+
+// v46：房主離開後，客人一直補要狀態，直到收到新房主的狀態為止
+let v46AwaitHost = null;
+let v46AwaitTimer = null;
+const v46SeenAt = {};
+function v46AwaitNewHostState(oldId) {
+  v46FormerHosts.add(oldId);
+  v46AwaitHost = { oldId, since: Date.now(), rebuilt: false };
+  // 每 700ms 補要一次，直到收到新房主的狀態（最多 30 秒）
+  if (v46AwaitTimer) clearInterval(v46AwaitTimer);
+  v46AwaitTimer = setInterval(() => {
+    if (!v46AwaitHost || v46AwaitHost.oldId !== oldId || !R || !R.ch || isHost() || RC.intentional || Date.now() - v46AwaitHost.since > 30000) {
+      clearInterval(v46AwaitTimer); v46AwaitTimer = null; return;
+    }
+    if (!v34ChannelJoined()) return;
+    try { R.ch.send({ type: "broadcast", event: "hello", payload: { from: myId, rejoin: true, sync: true } }); } catch (e) {}
+  }, 700);
+}
+
+function v46OnByeAsGuest(payload) {
+  v46Log("rx bye from " + (payload && payload.from) + " host=" + (S && S.hostId));
+  if (!payload || !payload.from || !R || !S) return;
+  v34LeftOnPurpose.add(payload.from);
+  if (payload.from !== S.hostId) return;
+  v46AwaitNewHostState(payload.from);
+  if (payload.secrets) v46PendingSecrets = payload.secrets;
+  if (R.present[payload.from]) delete R.present[payload.from];
+  migrateHost(payload.from);
 }
 
 function currentTimedObj() {
@@ -905,12 +1217,25 @@ function currentTimedObj() {
   return null;
 }
 
+const v46FormerHosts = new Set();
+function v46Log(x) { try { (window.__v46log = window.__v46log || []).push(Math.round(performance.now()) + " " + x); } catch (e) {} }
 function onState(ns) {
   if (!R) return;
-  if (S && ns.hostId !== S.hostId && R.present[S.hostId] && ns.hostId !== myId && S.hostId === myId) return;
+  if (!ns) return;
+  v46Log("rx state h=" + ns.hostId + " v=" + ns.v + " " + ns.status + "/" + ns.phase + " mine=" + (S && S.hostId));
+  // v46：已經換過的舊房主，它遲到的狀態一律不收，避免畫面被拉回舊房主
+  const v46AwaitingOther = !!(v46AwaitHost && S && ns.hostId !== v46AwaitHost.oldId && !isHost());
+  if (S && ns.hostId !== S.hostId && v46FormerHosts.has(ns.hostId) && !v46AwaitingOther) { v46Log("reject former"); return; }
+  if (S && ns.hostId !== S.hostId && v34LeftOnPurpose.has(ns.hostId)) { v46Log("reject left"); return; }
+  if (S && ns.hostId !== S.hostId && R.present[S.hostId] && !v34LeftOnPurpose.has(S.hostId) && ns.hostId !== myId && S.hostId === myId) return;
+  // v46：結算後若有人已接手房主，忽略舊房主遲到的非結算狀態
+  if (S && S.status === "result" && ns.status !== "result" && ns.hostId !== S.hostId) return;
   // 忽略延遲抵達的舊狀態封包，避免舊 buzz 蓋掉較新的 answer
   if (S && ns.hostId === S.hostId && typeof ns.v === "number" && typeof S.v === "number" && ns.v <= S.v) return;
   R.gotState = true;
+  R.lastStateAt = Date.now();
+  if (S && S.hostId && ns.hostId !== S.hostId) v46FormerHosts.add(S.hostId);
+  if (v46AwaitHost && ns.hostId !== v46AwaitHost.oldId) { v46AwaitHost = null; if (v46AwaitTimer) { clearInterval(v46AwaitTimer); v46AwaitTimer = null; } }
   S = ns;
   const timedObj = currentTimedObj();
   if (timedObj && typeof timedObj.remain === "number") {
@@ -977,6 +1302,7 @@ function pushState() {
   const snap = JSON.parse(JSON.stringify(S));
   R.ch.send({ type: "broadcast", event: "state", payload: snap });
   R.gotState = true;
+  R.lastStateAt = Date.now();
   const timedObj = currentTimedObj();
   if (timedObj && typeof timedObj.remain === "number") {
     L.deadline = Date.now() + timedObj.remain;
@@ -1487,7 +1813,7 @@ function hostExecuteRollMove(p, dice, totalSteps, extraNote) {
   }
 
   S.animSeq++;
-  S.anim = { seq: S.animSeq, type: "roll", playerId: p.id, dice, from, steps: stepsFirst, totalSteps, to: firstTo, lap: triggerSlot, remainingSteps, bunnyNote, overtake: overtakeInfo };
+  S.anim = { seq: S.animSeq, type: "roll", playerId: p.id, dice, from, steps: stepsFirst, totalSteps, to: firstTo, lap: triggerSlot, remainingSteps, bunnyNote, overtake: overtakeInfo, cont: { slot: !!triggerSlot, finalTo, remainingSteps, chain: 0 } };
   const stepNote = totalSteps !== dice ? ("（調整為前進 " + totalSteps + " 格）") : "";
   setBanner("🎲 " + p.name + " 擲出 " + dice + " 點" + stepNote + "！" + bonusText);
   if (extraNote) appendSkillNote(extraNote);
@@ -1687,7 +2013,7 @@ function hostUseItem(playerId, idx, targetId, val) {
       extra = " 傳送到起點，準備拉霸！";
     }
     S.animSeq++;
-    S.anim = { seq: S.animSeq, type: "teleport", playerId: p.id, from, to, lap: to === 0 };
+    S.anim = { seq: S.animSeq, type: "teleport", playerId: p.id, from, to, lap: to === 0, cont: { slot: to === 0, finalTo: to, remainingSteps: 0, chain: 0 } };
     noteItemFx("teleport", "🌀 傳送卡生效！" + p.name + " 被隨機傳送到 #" + to + "「" + TILES[to].short + "」，並觸發那一格的效果", p.id);
     setBanner("🌀 " + p.name + " 隨機傳送到 #" + to + "「" + TILES[to].short + "」！" + extra);
     pushState();
@@ -2337,7 +2663,7 @@ function hostFinishSlot() {
     p.pos = pending;
     S.phase = "moving";
     S.animSeq++;
-    S.anim = { seq: S.animSeq, type: "resume", playerId: pid, from: 0, steps: remSteps, to: pending, lap: false, remainingSteps: 0 };
+    S.anim = { seq: S.animSeq, type: "resume", playerId: pid, from: 0, steps: remSteps, to: pending, lap: false, remainingSteps: 0, cont: { slot: false, finalTo: pending, remainingSteps: 0, chain } };
     setBanner("🚶 " + p.name + " 拉霸結束，繼續走完剩餘 " + remSteps + " 步！");
     pushState();
     setHostTimer(remSteps * 300 + 2100, () => hostResolveLanding(pid, pending, chain));
@@ -4140,7 +4466,7 @@ function hostTriggerChance(p, chainDepth) {
   }
 
   S.phase = "chance";
-  S.chance = { icon: card.icon, title: card.title, desc, delta, playerName: p.name };
+  S.chance = { icon: card.icon, title: card.title, desc, delta, playerName: p.name, playerId: p.id, moveSteps, chainDepth };
   setBanner("🎴 " + p.name + " 抽到命運卡【" + card.title + "】！");
   pushState();
 
@@ -4169,7 +4495,7 @@ function hostTriggerChance(p, chainDepth) {
       }
       S.phase = "moving";
       S.animSeq++;
-      S.anim = { seq: S.animSeq, type: "move", playerId: p.id, from, steps: stepsFirst, to: firstTo, lap: triggerSlot, remainingSteps };
+      S.anim = { seq: S.animSeq, type: "move", playerId: p.id, from, steps: stepsFirst, to: firstTo, lap: triggerSlot, remainingSteps, cont: { slot: !!triggerSlot, finalTo: to, remainingSteps, chain: chainDepth + 1 } };
       setBanner((moveSteps > 0 ? "🚀 " : "🍌 ") + p.name + (moveSteps > 0 ? " 前進 " + moveSteps : " 後退 " + Math.abs(moveSteps)) + " 格！" + lapText);
       pushState();
       // 移動動畫＋落點提示播完後，若經過起點先拉霸，再繼續走剩餘步數
@@ -4858,6 +5184,17 @@ function hostAdvanceToNextTurn() {
   scheduleBotTurnIfNeeded();
 }
 
+
+// v46：結算狀態補送兩次，避免最後一包廣播遺失時有人停在遊戲畫面
+function v46ResendResult() {
+  const code = R && R.code;
+  [500, 1200, 2400, 4000].forEach((ms) => {
+    setTimeout(() => {
+      if (!R || R.code !== code || !isHost() || !S || S.status !== "result") return;
+      pushState();
+    }, ms);
+  });
+}
 function hostEnd(reason) {
   stopHostTimer();
   clearBotTimers();
@@ -4876,6 +5213,7 @@ function hostEnd(reason) {
   minoritySecrets = {};
   S.endReason = reason || "本局結束";
   pushState();
+  v46ResendResult();
 }
 
 /* ---------- v15: 少數派二選一（小遊戲格全場秘密投票） ---------- */
@@ -9013,6 +9351,7 @@ if (DEBUG) {
       S.q = null;
       S.endReason = reason || "本局結束";
       pushState();
+      v46ResendResult();
       return true;
     },
     setStreak: (playerId, n) => {
@@ -10053,7 +10392,16 @@ function v34ClearSession() {
 function v34SendBye() {
   if (!R || !R.ch) return;
   RC.intentional = true;
-  try { R.ch.send({ type: "broadcast", event: "bye", payload: { from: myId } }); } catch (e) {}
+  const payload = { from: myId };
+  if (S && S.hostId === myId) {
+    try { payload.secrets = JSON.parse(JSON.stringify(v46HostSecrets())); } catch (e) {}
+  }
+  const ch = R.ch;
+  const sendBye = () => { try { ch.send({ type: "broadcast", event: "bye", payload }); } catch (e) {} };
+  sendBye();
+  // v46：離開通知多送兩次，避免單一封包遺失時其他人收不到
+  setTimeout(sendBye, 300);
+  setTimeout(sendBye, 900);
 }
 
 function v34OnBye(payload) {
@@ -10165,7 +10513,7 @@ function v34RebuildChannel() {
   ch.on("broadcast", { event: "emote" }, (m) => onRemoteEmote(m.payload));
   ch.on("broadcast", { event: "chat" }, (m) => onRemoteChat(m.payload));
   ch.on("broadcast", { event: "heckle" }, (m) => onRemoteHeckle(m.payload));
-  ch.on("broadcast", { event: "bye" }, (m) => { if (isHost()) v34OnBye(m.payload); });
+  ch.on("broadcast", { event: "bye" }, (m) => { if (isHost()) v34OnBye(m.payload); else v46OnByeAsGuest(m && m.payload); });
   const name = myName() || (v34LoadSession() || {}).name || "玩家";
   ch.subscribe((st) => {
     if (!R || R.ch !== ch || R.gen !== myGen) return;
@@ -10220,8 +10568,44 @@ window.addEventListener("online", () => {
   if (R && !RC.intentional && v34IsMultiplayer() && !v34ChannelJoined()) v34StartReconnect("online");
 });
 
+let v46HelloTimer = null;
+function v46StartGuestHeartbeat() {
+  if (v46HelloTimer) return;
+  v46HelloTimer = setInterval(() => {
+    if (!R || !R.ch || isHost() || RC.intentional) return;
+    if (!v34ChannelJoined()) return;
+    // 只有一陣子沒收到房主狀態時才要求補送，平常不增加流量
+    if (R.lastStateAt && Date.now() - R.lastStateAt < 1800) return;
+    try { R.ch.send({ type: "broadcast", event: "hello", payload: { from: myId, rejoin: true, sync: true } }); } catch (e) {}
+  }, 700);
+}
+v46StartGuestHeartbeat();
+
+// v46：客人太久沒收到任何房主狀態（例如連線悄悄斷掉、補送要求沒回應），就重建連線再要一次狀態
+let v46LastRebuildAt = 0;
+setInterval(() => {
+  if (!R || !R.ch || isHost() || RC.intentional || RC.active) return;
+  if (!R.gotState || !R.lastStateAt) return;
+  if (!v34ChannelJoined()) return;
+  const silent = Date.now() - R.lastStateAt;
+  if (silent < 7000) return;
+  if (Date.now() - v46LastRebuildAt < 10000) return;
+  v46LastRebuildAt = Date.now();
+  try { v34RebuildChannel(); } catch (e) {}
+}, 1000);
+
+let v46LastHelloPush = 0;
 function v34OnHello(payload) {
   if (!isHost() || !S) return;
+  if (payload && payload.sync && Date.now() - v46LastHelloPush < 1500) {
+    const from = payload.from;
+    if (from && S.status === "playing") {
+      const p = rosterP(from);
+      if (p && !p.isBot) { delete v34Offline[from]; v34LeftOnPurpose.delete(from); }
+    }
+    return;
+  }
+  if (payload && payload.sync) v46LastHelloPush = Date.now();
   const from = payload && payload.from;
   if (from && S.status === "playing") {
     const p = rosterP(from);
