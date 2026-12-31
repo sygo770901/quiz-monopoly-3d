@@ -1,4 +1,4 @@
-import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=46";
+import { PartyBoard3D, PAWN_SHAPES, PAWN_COLORS, resolvePawnShape, preloadBoardModels } from "./board3d.js?v=47";
 
 /* =========================================================
    動物大富翁問答派對 — 完整多人連線與遊戲主引擎
@@ -756,6 +756,9 @@ function enterRoom(code, asHost) {
 }
 
 function leaveRoom(silent) {
+  const v47El = document.getElementById("host-change-notice");
+  if (v47El) v47El.hidden = true;
+  clearTimeout(v47NoticeTimer);
   if (!silent) {
     v34SendBye();
     v34ClearSession();
@@ -862,6 +865,28 @@ function onPresence() {
   render();
 }
 
+// v47：換房主通知獨立放在最上層，不被答題或小遊戲視窗蓋住，也不被其他提示蓋掉
+let v47NoticeTimer = null;
+let v47NoticeLast = null;
+function v47ShowHostNotice(next, name) {
+  const key = (R ? R.code : "") + ":" + next;
+  const now = Date.now();
+  if (v47NoticeLast && v47NoticeLast.key === key && now - v47NoticeLast.at < 5000) return;
+  v47NoticeLast = { key, at: now };
+  let el = document.getElementById("host-change-notice");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "host-change-notice";
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "polite");
+    document.body.appendChild(el);
+  }
+  el.textContent = "房主已離開，換 " + name + " 當房主";
+  el.hidden = false;
+  clearTimeout(v47NoticeTimer);
+  v47NoticeTimer = setTimeout(() => { el.hidden = true; v47NoticeTimer = null; }, 3200);
+}
+
 function migrateHost(leftHostId) {
   const oldId = leftHostId || S.hostId;
   const oldName = nameOf(oldId);
@@ -880,7 +905,7 @@ function migrateHost(leftHostId) {
   R.seenHost = false;
   if (v34HostGoneTimer) { clearTimeout(v34HostGoneTimer); v34HostGoneTimer = null; }
   const newName = next === myId ? "你" : cand[0].name;
-  toast("房主已離開，換 " + newName + " 當房主");
+  v47ShowHostNotice(next, cand[0].name || nameOf(next));
   if (next === myId) {
     if (S.status === "playing") {
       // v46：只移除主動離開的人；暫時斷線的人保留，交給原本的斷線寬限處理
@@ -1235,8 +1260,13 @@ function onState(ns) {
   R.gotState = true;
   R.lastStateAt = Date.now();
   if (S && S.hostId && ns.hostId !== S.hostId) v46FormerHosts.add(S.hostId);
+  const v47ChangedHost = !!(S && S.hostId && ns.hostId && S.hostId !== ns.hostId && (S.status === "playing" || S.status === "result" || S.status === "lobby"));
   if (v46AwaitHost && ns.hostId !== v46AwaitHost.oldId) { v46AwaitHost = null; if (v46AwaitTimer) { clearInterval(v46AwaitTimer); v46AwaitTimer = null; } }
   S = ns;
+  if (v47ChangedHost && ns.status !== "lobby") {
+    const nh = (ns.roster || []).find((r) => r.id === ns.hostId) || (R.present && R.present[ns.hostId]);
+    v47ShowHostNotice(ns.hostId, nh ? nh.name : "玩家");
+  }
   const timedObj = currentTimedObj();
   if (timedObj && typeof timedObj.remain === "number") {
     L.deadline = Date.now() + timedObj.remain;
@@ -5188,7 +5218,7 @@ function hostAdvanceToNextTurn() {
 // v46：結算狀態補送兩次，避免最後一包廣播遺失時有人停在遊戲畫面
 function v46ResendResult() {
   const code = R && R.code;
-  [500, 1200, 2400, 4000].forEach((ms) => {
+  [500, 1200, 2400, 4000, 7000, 12000].forEach((ms) => {
     setTimeout(() => {
       if (!R || R.code !== code || !isHost() || !S || S.status !== "result") return;
       pushState();
@@ -10595,6 +10625,7 @@ setInterval(() => {
 }, 1000);
 
 let v46LastHelloPush = 0;
+let v47HelloTrailing = null;
 function v34OnHello(payload) {
   if (!isHost() || !S) return;
   if (payload && payload.sync && Date.now() - v46LastHelloPush < 1500) {
@@ -10602,6 +10633,17 @@ function v34OnHello(payload) {
     if (from && S.status === "playing") {
       const p = rosterP(from);
       if (p && !p.isBot) { delete v34Offline[from]; v34LeftOnPurpose.delete(from); }
+    }
+    // v47：限流期間收到的補送要求，合併成稍後一次補送，不再直接丟掉
+    if (!v47HelloTrailing) {
+      const room = R;
+      const wait = Math.max(50, 1500 - (Date.now() - v46LastHelloPush));
+      v47HelloTrailing = setTimeout(() => {
+        v47HelloTrailing = null;
+        if (!R || R !== room || RC.intentional || !isHost() || !S) return;
+        v46LastHelloPush = Date.now();
+        pushState();
+      }, wait);
     }
     return;
   }
